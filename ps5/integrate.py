@@ -930,6 +930,12 @@ int evo_agc_runtime_hdr_output_active(void)
     application=app / 'core/src/Application.cpp'
     replace(app / 'core/src/screens/LaunchScreen.cpp','#include "pleazyng/hub.hpp"','''#include "pleazyng/hub.hpp"
 #include "pleazyng/dv_output.hpp"
+#include "pleazyng/subtitle_upload.hpp"
+plztv::SubtitleUpload pleazyng_upload_target(const std::string& provider,const std::string& id){
+    plztv::SubtitleUpload upload;
+    upload.resolve<plz::Hub>(provider,id,plz::hub().profileStore.activeId());
+    return upload;
+}
 extern "C" void pleazyng_background(){
     auto &h=plz::hub();h.syncTick();
     auto &app=evo::Application::getInstance();
@@ -1027,6 +1033,9 @@ extern "C" bool pleazyng_room_input(evo::IPlaybackController*,double);''')
 #include "evo_subtitle.h"
 #include "evo_keyboard.h"
 #include "pleazyng/subtitle_store.hpp"
+#include "pleazyng/subtitle_upload.hpp"
+#include "evo_langpref.h"
+plztv::SubtitleUpload pleazyng_upload_target(const std::string&,const std::string&);
 extern "C" const ProsperoSubtitleCue *pleazyng_external_cue(int);
 extern "C" unsigned pleazyng_subtitle_track(void);
 extern "C" int pleazyng_edit_cue(int,const ProsperoSubtitleCue*);

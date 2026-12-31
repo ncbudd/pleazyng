@@ -61,6 +61,17 @@ struct Engine {
     std::string text,copy;
     void editText(const std::string&){typing=true;text.clear();}
     bool keyboard()const{return typing;}
+    void editLanguage(const std::string& t){editText(t);}
+    std::string languageCode(const std::string& t){return t=="fr"?"fra":"";}
+    std::string serverName(){return "Jellyfin";}
+    std::string scope="signed in";
+    std::string uploadScope(){return scope;}
+    std::shared_ptr<plztv::SubtitleReview::Receipt> sent;
+    bool upload(const std::string& dst,const std::string& raw,const std::string& lang,bool forced,bool hearing,
+                std::shared_ptr<plztv::SubtitleReview::Receipt> result){
+        assert(scope==dst && raw==copy && lang=="fra" && forced && hearing && !sent);
+        sent=result;return true;
+    }
     std::string submittedText()const{return text;}
     bool changeLine(int i,const plztv::DialogueCue& c){lines.at(i)=c;return true;}
     bool attach(const plztv::SubtitleReview::Cues& v){
@@ -200,6 +211,18 @@ int main(){
     e.copy=before;e.externalTrack=false;press(T::Select);
     press(T::Next);press(T::Previous);press(T::Select);assert(e.track()==1);
     press(T::Select);assert(e.track()==2 && e.cue(0).start==10.4 && !e.delay && menu.review.changes.empty());
+    menu.choice=R::Upload;press(T::Select);
+    assert(menu.review.sending && menu.choice==R::Language && menu.items==R::ServerCount);
+    menu.choice=R::Send;press(T::Select);assert(!e.sent && menu.review.confirm<0);
+    menu.choice=R::Language;press(T::Select);e.text="fr";e.typing=false;menu.update(e,now);
+    press(T::Next);press(T::Select);press(T::Next);press(T::Select);
+    press(T::Next);press(T::Select);assert(!e.sent);
+    e.scope="other";press(T::Select);assert(!e.sent && menu.hint.find("changed")!=std::string::npos);
+    e.scope="signed in";press(T::Select);press(T::Select);assert(e.sent);
+    press(T::Select);press(T::Select);
+    press(T::Back);assert(menu.choice==R::Upload && !menu.review.sending);
+    e.sent->message="Refused";menu.update(e,now);assert(menu.hint=="Refused" && e.copy==before);
+    assert(!menu.review.receipt);e.sent.reset();
     menu.choice=R::Delete;press(T::Select);assert(!e.copy.empty());
     press(T::Select);assert(e.copy.empty() && e.cue(0).text=="Bienvenue\nà tous");
     menu.choice=R::Edit;press(T::Select);e.text="late";e.typing=false;e.generation++;menu.update(e,now);

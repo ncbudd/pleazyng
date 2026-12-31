@@ -51,6 +51,7 @@ struct ProviderHostScreen {
     static void setPendingProvider(const std::string&){}};
 }
 #include "pleazyng/hub.hpp"
+#include "pleazyng/subtitle_upload.hpp"
 int pleazyng_plex_pin_seconds(){return 93;}
 static bool otherCloudAccount=false;
 int pleazyng_plex_discover_auth(char *auth,size_t,char *device,size_t){
@@ -1222,6 +1223,45 @@ static void pickPersistenceChecks(){
     std::filesystem::remove_all(dir);
 }
 
+static void subtitleUploadChecks(){
+    using H=plz::Hub;
+    plztv::SubtitleUpload dest;
+    auto result=std::make_shared<plztv::SubtitleReview::Receipt>();
+    assert(!dest.resolve<H>("local","i:42","default"));
+    assert(!dest.resolve<H>("plex","track:@first:42","default"));
+    assert(!dest.resolve<H>("jellyfin","i:../../42","default"));
+    assert(dest.resolve<H>("plex","video:@first:42","default"));
+    assert(!dest.send(dest.scope,"abc","../",true,false,result));
+    assert(dest.send(dest.scope,"abc","fra",true,false,result));
+    assert(verb=="POST" && header=="X-Plex-Token: sample" && post=="abc");
+    assert(range=="Content-Type: application/octet-stream");
+    assert(url=="https://plex.example/library/metadata/42/subtitles?title=Pleazyng.fra.srt&format=srt&language=fra&forced=1&hearingImpaired=0");
+    reply("",403);assert(result->message.find("refused")!=std::string::npos);
+    for(bool emby:{false,true}){
+        auto type=emby?"emby":"jellyfin";
+        assert(dest.resolve<H>(type,"i:42","default"));
+        auto scope=dest.scope;
+        assert(dest.resolve<H>(type,"i:42","second"));
+        assert(!dest.send(scope,"abc","eng",false,true,result));
+        switchedAccount=true;
+        if(!emby){
+            assert(dest.resolve<H>(type,"i:42","default"));
+            assert(!dest.send(scope,"abc","eng",false,true,result));
+        }
+        switchedAccount=false;
+        assert(!callback && dest.resolve<H>(type,"i:42","default"));
+        result->message.clear();
+        assert(dest.send(scope,"abc","eng",false,true,result));
+        assert(url==(emby?"https://emby.example.org/emby/Videos/42/Subtitles":"https://jelly.example.org/media/Videos/42/Subtitles"));
+        assert(verb=="POST" && range=="Content-Type: application/json");
+        assert(header==(emby?"X-Emby-Token: test":"Authorization: MediaBrowser test"));
+        assert(post==R"({"Language":"eng","Format":"srt","IsForced":false,"IsHearingImpaired":true,"Data":"YWJj"})");
+        reply("",204);assert(result->message=="Version attached to server");
+    }
+    // Other Hub checks expect an unused request fixture on startup.
+    verb.clear();url.clear();post.clear();range.clear();header.clear();request=nullptr;
+}
+
 static void subtitleStoreChecks(){
     using Store=plztv::SubtitleStore;
     using H=plz::Hub;
@@ -1253,6 +1293,7 @@ static void subtitleStoreChecks(){
 
 int main(int argc,char** argv){
     subtitleStoreChecks();
+    subtitleUploadChecks();
     profileStoreChecks();
     profilePreferenceMigrationChecks();
     profileSwitchChecks();

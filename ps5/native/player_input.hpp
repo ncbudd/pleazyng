@@ -79,6 +79,31 @@ struct PlzEngine {
         },nullptr);
     }
     bool keyboard()const{return evo_keyboard_is_open();}
+    void editLanguage(const std::string& lang)const{
+        draft.clear();
+        evo_keyboard_open("Subtitle language or ISO code",lang.c_str(),40,[](const char *value,void*){
+            draft=value?value:"";
+        },nullptr);
+    }
+    std::string languageCode(const std::string& name)const{
+        char iso[4]{};
+        if(evo_lang_normalize(name.empty()?evo_langpref_subtitle():name.c_str(),iso))return iso;
+        if(name.size()==3 && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz")==std::string::npos)return name;
+        return {};
+    }
+    plztv::SubtitleUpload target()const{
+        const auto& src=p->getSource();
+        return pleazyng_upload_target(src.provider,src.item_id);
+    }
+    std::string serverName()const{
+        auto& provider=p->getSource().provider;
+        return provider=="plex"?"Plex":provider=="emby"?"Emby":"Jellyfin";
+    }
+    std::string uploadScope()const{return target().scope;}
+    bool upload(const std::string& scope,const std::string& raw,const std::string& language,
+                bool forced,bool hearing,const plztv::SubtitleUpload::Receipt& receipt)const{
+        return target().send(scope,raw,language,forced,hearing,receipt);
+    }
     std::string submittedText()const{return std::move(draft);}
     static bool convert(const plztv::DialogueCue& line,ProsperoSubtitleCue& cue){
         if(!plztv::SubtitleReview::valid(line) || line.text.size()>=sizeof(cue.text))return false;

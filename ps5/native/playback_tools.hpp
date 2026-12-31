@@ -71,7 +71,7 @@ struct PlaybackTools {
         chosen=-1;choice=0;preview.clear();
         if(selection==Review){
             static_assert(int(SubtitleReview::Count)<=int(PLZ_SPEED_COUNT));
-            items=SubtitleReview::Count;review.open(e);review.update(e,choices,preview);return;
+            review.open(e);items=review.size();review.update(e,choices,preview);return;
         }
         if(selection==Parametric){
             static_assert(int(ParametricEditor::Count)<=int(PLZ_SPEED_COUNT));
@@ -155,7 +155,11 @@ struct PlaybackTools {
                 "    "+stamp(Dialogue::time(line.start,e.scale(),e.subtitle())):"Dialogue";
         }
         if(choice>=0 && selection==Review){
+            bool upload=review.sending;
             auto msg=review.update(e,choices,preview);
+            items=review.size();
+            if(upload!=review.sending)choice=0;
+            choice=std::min(choice,items-1);
             if(!msg.empty())hint=msg;
         }
         value[Aspect]=e.aspect();
@@ -176,7 +180,11 @@ struct PlaybackTools {
         if(!opened)return false;
         hint.clear();
         if(action==Back){
-            if(choice>=0)choice=-1;
+            if(choice>=0 && selection==Review && review.sending){
+                review.sending=false;review.confirm=-1;items=review.size();
+                choice=SubtitleReview::Upload;review.update(e,choices,preview);
+            }
+            else if(choice>=0)choice=-1;
             else if(selection>Advanced)selection=Advanced;
             else opened=false;
             return true;
@@ -199,7 +207,14 @@ struct PlaybackTools {
         }
         if(e.busy()){hint="Wait for the current seek";return true;}
         if(choice>=0){
-            if(selection==Review){hint=review.input(e,choice,select,reset,sign);return true;}
+            if(selection==Review){
+                bool upload=review.sending;
+                hint=review.input(e,choice,select,reset,sign);
+                if(upload!=review.sending){
+                    choice=0;items=review.size();review.update(e,choices,preview);
+                }
+                return true;
+            }
             if(selection==Parametric){
                 if(!e.pcm())hint="Choose decoded audio to adjust EQ";
                 else hint=param.edit(e,owner,choice,select,reset,sign);

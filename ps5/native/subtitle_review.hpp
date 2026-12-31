@@ -2,14 +2,25 @@
 #pragma once
 #include "dialogue.hpp"
 #include <vector>
-#include <ctime>
+#include <memory>
 #include <cstdint>
 
 namespace plztv {
 struct SubtitleReview {
     using Text=std::string;
     using Cues=std::vector<DialogueCue>;
-    enum Row { Line, Edit, Start, End, Undo, Redo, Save, Version, Load, Export, Delete, Count };
+    enum Row { Line, Edit, Start, End, Undo, Redo, Save, Version, Load, Export, Delete, Upload, Count };
+    enum ServerRow { Language, Forced, Hearing, Send, ServerCount };
+    struct Receipt { Text message; };
+    std::shared_ptr<Receipt> receipt;
+    Text destination,language,description;
+    bool sending=false,forced=false,hearing=false;
+    int size()const{return sending?int(ServerCount):int(Count)-int(destination.empty());}
+    static Text date(const Text& name){
+        Text formatted=name.substr(0,19);
+        if(formatted.size()==19)formatted[13]=formatted[16]=':';
+        return formatted+" UTC";
+    }
     struct Change {int index;DialogueCue before,after;};
     std::vector<Change> changes;
     std::vector<Text> versions;
@@ -66,20 +77,41 @@ struct SubtitleReview {
         return a.start==b.start && a.end==b.end && a.text==b.text;
     }
     template<class E> void open(E& e){
-        if(track!=e.track()){*this={};track=e.track();}
+        if(track!=e.track()){
+            auto active=receipt;
+            *this={};track=e.track();receipt=active;
+        }
+        sending=false;
+        destination=e.uploadScope();
         Dialogue d;d.nearest(e);index=d.index;
         versions=e.revisions();version=0;confirm=-1;typing=false;
     }
     template<class E> Text update(E& e,Text *rows,Text& preview){
         if(track!=e.track()){open(e);return "Subtitle track changed";}
         Text message;
+        if(receipt && !receipt->message.empty()){
+            message=receipt->message;
+            receipt.reset();
+        }
         if(typing && !e.keyboard()){
             typing=false;
             auto text=e.submittedText();
-            if(!text.empty()){
+            if(sending && !text.empty()){
+                auto code=e.languageCode(text);
+                if(!code.empty())language=code;
+                else message="Enter a language name or ISO code";
+            }else if(!text.empty()){
                 auto cue=original;cue.text=std::move(text);
                 message=change(e,original,cue);
             }
+        }
+        if(sending){
+            rows[Language]="Language    "+(language.empty()?Text("Choose"):language);
+            rows[Forced]=Text("Forced    ")+(forced?"On":"Off");
+            rows[Hearing]=Text("Hearing impaired    ")+(hearing?"On":"Off");
+            rows[Send]=receipt?"Uploading…":confirm==Send?"Confirm server upload":"Upload to "+e.serverName();
+            preview=description;
+            return message;
         }
         auto cue=e.cue(index);
         preview=cue.valid()?cue.text:"Choose an external track or restore a saved version";
@@ -94,9 +126,10 @@ struct SubtitleReview {
         rows[Undo]="Undo    "+std::to_string(position);
         rows[Redo]="Redo    "+std::to_string(changes.size()-position);
         rows[Save]="Save new version";
-        rows[Version]=versions.empty()?"No saved versions":"Version "+std::to_string(version+1)+"    "+versions[version].substr(0,19)+" UTC";
+        rows[Version]=versions.empty()?"No saved versions":"Version "+std::to_string(version+1)+"    "+date(versions[version]);
         rows[Load]=confirm==Load?"Confirm replacement of current track":"Restore version";
         rows[Export]="Export current SRT to USB";
+        rows[Upload]=receipt?"Uploading…":"Attach saved version to server";
         rows[Delete]=confirm==Delete?"Confirm deletion of saved version":"Delete version";
         return message;
     }
@@ -116,12 +149,40 @@ struct SubtitleReview {
         int previous=confirm;confirm=-1;
         if(track!=e.track()){open(e);return "Subtitle track changed";}
         if(typing)return {};
+        if(sending){
+            if(receipt)return "Upload in progress";
+            if(row==Language && select){typing=true;e.editLanguage(language);}
+            if(row==Forced)forced=reset?false:!forced;
+            if(row==Hearing)hearing=reset?false:!hearing;
+            if(row!=Send || !select)return {};
+            if(language.empty())return "Choose the subtitle language first";
+            if(previous!=Send){confirm=Send;return "Press Cross again to upload this version";}
+            if(destination.empty() || destination!=e.uploadScope())return "Server changed. Reopen the editor.";
+            auto raw=e.readVersion(versions[version]);
+            Cues check;
+            if(!parse(raw,check))return "Saved version unavailable";
+            auto result=std::make_shared<Receipt>();
+            if(!e.upload(destination,raw,language,forced,hearing,result))return "Could not start upload. Local copy kept.";
+            receipt=result;return "Uploading…";
+        }
+        if(row==Upload && select){
+            if(receipt)return "Upload in progress";
+            if(versions.empty())return "Save a version first";
+            if(destination.empty() || destination!=e.uploadScope())return "Server changed. Reopen the editor.";
+            Cues check;
+            if(!parse(e.readVersion(versions[version]),check))return "Saved version unavailable";
+            description="Version "+std::to_string(version+1)+" · "+date(versions[version])+" · "+
+                std::to_string(check.size())+" lines · "+check.front().text;
+            std::replace(description.begin(),description.end(),'\n',' ');
+            language=e.languageCode({});forced=hearing=false;sending=true;return {};
+        }
         if(row==Version || row==Load || row==Delete){
             if(versions.empty())return "No saved versions";
             if(row==Version){version=reset?0:std::clamp(version+sign,0,int(versions.size())-1);return {};}
             if(!select)return {};
             if(previous!=row){confirm=row;return "Press Cross again to confirm";}
             if(row==Delete){
+                if(receipt)return "Wait for the upload to finish";
                 if(!e.deleteVersion(versions[version]))return "Could not remove version";
                 versions=e.revisions();version=0;return "Deleted saved version";
             }

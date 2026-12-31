@@ -53,7 +53,7 @@ static void plz_player_draw(DrawList& list,const Context& ctx){
     const float left=panel.x+35.2f;
     const bool picking=tools.choice>=0,advanced=tools.selection>T::Advanced;
     const bool top=!picking && !advanced,dialogue=picking && (tools.selection==T::Subtitle || tools.selection==T::Review);
-    const char* heading=picking?tools.label(tools.selection):advanced?"Advanced":"More";
+    const char* heading=picking && tools.selection==T::Review && tools.review.sending?"Attach subtitles":picking?tools.label(tools.selection):advanced?"Advanced":"More";
     ui::text(list,f.semibold,heading,left,65,28,fg);
     if(top)ui::text(list,f.regular,fit(f.regular,tools.title,17,panel.w-70.4f),left,98,17,quiet);
     const float header=top?121.6f:92.8f;
@@ -128,7 +128,8 @@ static void plz_player_draw(DrawList& list,const Context& ctx){
         auto note=tools.hint.empty()?(dialogue?"Left / Right for lines     Cross to apply":
                          "Left / Right to adjust     Cross to apply"):tools.hint;
         if(picking && tools.selection==T::Review && tools.hint.empty()){
-            if(tools.choice==SubtitleReview::Start || tools.choice==SubtitleReview::End)note="Left / Right to adjust by 0.1 s";
+            if(tools.review.sending)note="Cross to select     Circle to return";
+            else if(tools.choice==SubtitleReview::Start || tools.choice==SubtitleReview::End)note="Left / Right to adjust by 0.1 s";
             else if(tools.choice==SubtitleReview::Version)note="Left / Right to choose a version";
             else if(tools.choice!=SubtitleReview::Line)note="Cross to apply";
         }
