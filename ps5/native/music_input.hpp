@@ -13,7 +13,7 @@ static void plz_music_update(PlzEngine& engine){
             std::string s=entry->value;
             return s.size()<=256 && s.find("://")==std::string::npos && s.find_first_of("\r\n")==std::string::npos?s:"";
         };
-        m.artist=tag("artist");m.album=tag("album");m.title=tag("title");
+        m.artist=tag("artist");m.albumTitle=m.album=tag("album");m.title=tag("title");
         if(audio_ctx && audio_ctx->codec_id!=AV_CODEC_ID_NONE){
             m.signal=avcodec_get_name(audio_ctx->codec_id);
             for(auto& c:m.signal)c=char(std::toupper(static_cast<unsigned char>(c)));

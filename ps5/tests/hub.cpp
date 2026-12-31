@@ -855,6 +855,13 @@ static void musicChecks(){
     assert(h.music.lists.at("Favorites").size()==2);
     click("Clear queue");assert(!h.musicFinished());h.back();
     click("Playlists");click("Favorites");click("Play all");
+    {
+        assert(h.music.playlistTitle=="Favorites");
+        Hub restored;restored.loadMusic();assert(restored.music.playlistTitle=="Favorites");
+        Hub::MusicOffer offer;
+        h.exchangeMusic(offer);assert(h.music.playlistTitle.empty());
+        h.exchangeMusic(offer);assert(h.music.playlistTitle=="Favorites");
+    }
     assert(player.getCurrentFilePath()=="./Music/10.flac");
     click("10.flac");click("Remove");assert(h.music.lists.at("Favorites").size()==1);
     auto t=std::make_shared<TitleItem>();t->provider="plex";t->id="track:@first:777";t->title="Plex track";

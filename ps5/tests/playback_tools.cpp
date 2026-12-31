@@ -123,6 +123,7 @@ struct Fixture {
     struct Queue {
         std::vector<Song> queue={{"repeat",1},{"B",2},{"repeat",3},{"D",4},{"E",5},{"F",6}};
         std::vector<size_t> original;
+        std::string playlistTitle;
         size_t index=2;
         bool one=false,repeat=false,bound=true,exhausted=false;
     } music;
@@ -197,6 +198,22 @@ void test(){
 } // namespace audio_fixture
 
 int main(){
+    {
+        using namespace audio_fixture;
+        M view;
+        view.albumTitle="Album";view.refresh(hub);assert(view.source=="Album");
+        hub.music.playlistTitle="Road trip";view.refresh(hub);assert(view.source=="Road trip");
+        hub.music.playlistTitle.clear();
+        std::vector<uint32_t> art(64*192,0xffff0000);
+        std::fill(art.begin()+64*64,art.begin()+64*128,0xff0000ff);
+        view.sample(art.data(),64,192,1);
+        for(auto pixel:view.backdrop)assert((pixel&0xffffff)==0xff);
+        auto center=view.backdrop[view.backdrop.size()/2+M::backdropWidth/2];
+        assert((center>>24)>(view.backdrop.front()>>24));
+        assert((center>>24)>(view.backdrop.back()>>24));
+        view.sample(art.data(),1,1,2);
+        assert((view.backdrop.front()&0xffffff)==0xff0000);
+    }
     audio_fixture::test();
     using T=plztv::PlaybackTools;
     T menu;Engine e;

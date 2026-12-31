@@ -20,7 +20,7 @@
         size_t index=0;
         vector<size_t> original;
         bool one=false;
-        string expected,moveRequested,occurrence;
+        string expected,moveRequested,occurrence,playlistTitle;
         size_t activeListen=0;
         plztv::PlaybackTools::TimedSleep sleep;
         unsigned serial=0;
@@ -174,6 +174,8 @@
         }
         auto i=Party::number(j.get(),"index",4095);
         if(i>=0 && size_t(i)<music.queue.size())music.index=size_t(i);
+        auto source=str(j.get(),"playlistTitle");
+        if(!music.queue.empty() && listName(source))music.playlistTitle=source;
         auto lists=prop(j.get(),"playlists");
         if(cJSON_IsArray(lists))for(auto a=lists->child;a && music.lists.size()<64;a=a->next){
             auto name=str(a,"name");if(!listName(name) || music.lists.count(name))continue;
@@ -206,6 +208,8 @@
             return list;
         };
         cJSON_AddItemToObject(j.get(),"queue",write(music.queue));cJSON_AddItemToObject(j.get(),"history",write(music.history));
+        if(!music.queue.empty() && !music.playlistTitle.empty())
+            cJSON_AddStringToObject(j.get(),"playlistTitle",music.playlistTitle.c_str());
         cJSON_AddItemToObject(j.get(),"repeatOne",cJSON_CreateBool(music.one));
         if(!music.original.empty()){
             auto order=cJSON_CreateArray();
@@ -326,7 +330,7 @@
         music.original.clear();music.queue.insert(at,songs.begin(),songs.end());music.exhausted=false;
         page.hint="Added "+std::to_string(songs.size())+" to the queue";saveMusic();
     }
-    void playSongs(vector<Song> tracks,size_t first,bool shuffle){
+    void playSongs(vector<Song> tracks,size_t first,bool shuffle,string playlist={}){
         if(first>=tracks.size())return;
         auto order=std::move(music.original);music.original.clear();
         if(shuffle){
@@ -337,7 +341,10 @@
             for(auto i:music.original)tracks.push_back(std::move(copy[i]));
         }
         auto old=std::move(music.queue);music.queue=std::move(tracks);
-        if(!startSong(first)){music.queue=std::move(old);music.original=std::move(order);}
+        music.playlistTitle.swap(playlist);
+        if(!startSong(first)){
+            music.queue=std::move(old);music.original=std::move(order);music.playlistTitle.swap(playlist);
+        }
     }
     void newPlaylist(vector<Song> tracks){
         if(music.lists.size()>=64){page.hint="Remove a playlist first.";return;}
@@ -399,9 +406,9 @@
         if(!tracks.empty()){
             add(key.empty()?"Play current":"Play all",tracks[key.empty()?music.index:0].title,"",[this,key]{
                 if(key.empty())startSong(music.index);
-                else playSongs(music.lists.at(key),0,false);
+                else playSongs(music.lists.at(key),0,false,key);
             });
-            add("Shuffle","Play in random order","",[this,key]{playSongs(key.empty()?music.queue:music.lists.at(key),0,true);});
+            add("Shuffle","Play in random order","",[this,key]{playSongs(key.empty()?music.queue:music.lists.at(key),0,true,key.empty()?music.playlistTitle:key);});
         }
         if(key.empty()){
             add("Repeat queue","Restart when the last track ends",music.repeat?"On":"Off",[this]{
@@ -410,7 +417,7 @@
             if(!tracks.empty()){
                 add("Save as playlist","Save the current queue","",[this]{newPlaylist(music.queue);});
                 add("Clear queue","Stop automatic advance","",[this]{
-                    detachQueue();music.original.clear();music.queue.clear();music.index=0;saveMusic();trackList("",false);
+                    detachQueue();music.original.clear();music.queue.clear();music.playlistTitle.clear();music.index=0;saveMusic();trackList("",false);
                 });
             }
         }else{
@@ -431,7 +438,7 @@
                 if(i>=tracks.size())return;
                 show(tracks[i].title,key.empty()?"Queue":"Playlist");
                 add("Play from here","Continue in order","",[this,key,i]{
-                    if(key.empty())startSong(i);else playSongs(music.lists.at(key),i,false);
+                    if(key.empty())startSong(i);else playSongs(music.lists.at(key),i,false,key);
                 });
                 speakerLink(tracks[i]);stationLink(tracks[i]);
                 for(int delta:{-1,1,0}){

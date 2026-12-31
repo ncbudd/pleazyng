@@ -9,6 +9,8 @@
         vector<size_t> order;
         size_t index=0;
         bool one=false,repeat=false;
+        // Local rollback metadata. Never export playlist names to peers.
+        string playlistTitle{};
     };
     struct MusicCheck : std::enable_shared_from_this<MusicCheck> {
         MusicOffer offer;
@@ -261,12 +263,12 @@
         return R"({"ok":true,"state":)"+musicState(p,revision)+"}";
     }
     MusicOffer currentMusic()const{
-        return {music.queue,music.original,music.index,music.one,music.repeat};
+        return {music.queue,music.original,music.index,music.one,music.repeat,music.playlistTitle};
     }
     // Swap only queue state. Never roll back histories or playlists changed
     // while an async provider lookup was running.
     void exchangeMusic(MusicOffer& o){
-        music.queue.swap(o.songs);music.original.swap(o.order);
+        music.queue.swap(o.songs);music.original.swap(o.order);music.playlistTitle.swap(o.playlistTitle);
         std::swap(music.index,o.index);std::swap(music.one,o.one);std::swap(music.repeat,o.repeat);
     }
     bool persistMusic(MusicOffer& o){

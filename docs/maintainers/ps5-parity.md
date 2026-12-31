@@ -299,6 +299,9 @@ tests. Keep device-only qualifications in the console acceptance section of
   provider images and release them when scrolled out of view. A same-album
   fallback requires matching artist and album. Check live artwork coverage
   and compare equivalent frames before claiming a pixel match.
+  The [offscreen music test](../../ps5/QUALIFICATION.md#music-frame-comparison-without-a-console)
+  compares Now Playing and Lyrics against the Flutter reference images.
+  The native renderer still differs in glyph rasterization, icons and blur.
 - **Media conversion:** Flutter's local conversion/remux workflow is described
   as desktop-only in the README, so it is recorded as a platform exclusion
   until a PS5-native use case and output contract are defined.

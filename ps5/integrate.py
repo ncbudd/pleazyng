@@ -1186,7 +1186,7 @@ void PlayerScreen::setFolderQueue(''')
         std::uint32_t backdrop=0;
         if(art && !plztv::playbackTools.lyrics && !panel.visualizer.visible){
             panel.sample(pixels,artWidth,artHeight,version);
-            backdrop=ctx.textures.pixels(panel.backdrop.data(),16,9,version);
+            backdrop=ctx.textures.pixels(panel.backdrop.data(),panel.backdropWidth,panel.backdropHeight,version);
         }
         std::array<uint32_t,4> covers{};
         if(!plztv::playbackTools.lyrics && !panel.visualizer.visible){

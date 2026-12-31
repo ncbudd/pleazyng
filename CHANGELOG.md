@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - PS5 adds Play on during server video playback, timed text subtitles, server-side casting conversion and encrypted receiver recovery from Libraries or Music.
+- PS5 Now Playing shows the playlist or album under Up next. Cover backdrops, playback times and synced lyrics more closely follow the TV layout.
 
 - PS5 can discover Cast receivers directly. Press Square on the Now Playing controls for the paired phone picker. Queue and history rows now show individual covers, and OpenSubsonic adds an artist index and alphabetical album browsing.
 - Send a PS5 music queue to Cast through a paired Android phone or iPhone. Now Playing follows the TV layout more closely, and group followers no longer record a duplicate listen.

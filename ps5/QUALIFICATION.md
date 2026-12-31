@@ -91,11 +91,30 @@ The normal controller suite simulates account responses. It exercises the app HT
 
 11. Play across albums on Plex, Jellyfin, Emby and OpenSubsonic. Check queue and history covers while scrolling, after switching profiles and after a slow response. Missing artwork must never show an unrelated album. Check OpenSubsonic artist and alphabetical album page boundaries.
 
-11. For Music → Play on, open the native receiver list, test manual address entry and reject a fingerprint. Confirm the source keeps playing. Approve the correct receiver, then test seek, pause, repeat, automatic advance and This TV. Check that the previous range URL closes on each new track.
-12. From Plex, Jellyfin and Emby movie and episode details, select Play on. Check that a blocked title still requires the PIN. Cast an MP4 with a saved resume position. Seek, pause and return to This TV. Verify the server position against the remote playhead. Repeat with WebM. Switch profiles or relock parental controls during setup and verify that the receiver loses access. Test an incompatible file and check that it never replaces the local queue.
+12. For Music → Play on, open the native receiver list, test manual address entry and reject a fingerprint. Confirm the source keeps playing. Approve the correct receiver, then test seek, pause, repeat, automatic advance and This TV. Check that the previous range URL closes on each new track.
+13. From Plex, Jellyfin and Emby movie and episode details, select Play on. Check that a blocked title still requires the PIN. Cast an MP4 with a saved resume position. Seek, pause and return to This TV. Verify the server position against the remote playhead. Repeat with WebM. Switch profiles or relock parental controls during setup and verify that the receiver loses access. Test an incompatible file and check that it never replaces the local queue.
 
-13. While playing a server video, open L3 → Play on. Start with a paused source, then with one playing. Confirm that opening the picker leaves the source alone. Test a seek during receiver setup, cancellation, a blocked provider and a receiver timeout. Turn on an adjusted external text subtitle. Check the offset, disable it and return to This TV.
-14. Repeat using server transcoding and a file without a direct-play container. Inspect the receiver requests for a rewritten master, media playlist, MPEG-TS segments and no server credentials. Interrupt playback, reopen Libraries → Resume casting and check position, pause intent and certificate mismatch behavior. Stop and verify the record is gone.
+14. While playing a server video, open L3 → Play on. Start with a paused source, then with one playing. Confirm that opening the picker leaves the source alone. Test a seek during receiver setup, cancellation, a blocked provider and a receiver timeout. Turn on an adjusted external text subtitle. Check the offset, disable it and return to This TV.
+15. Repeat using server transcoding and a file without a direct-play container. Inspect the receiver requests for a rewritten master, media playlist, MPEG-TS segments and no server credentials. Interrupt playback, reopen Libraries → Resume casting and check position, pause intent and certificate mismatch behavior. Stop and verify the record is gone.
+
+## Music frame comparison without a console
+
+On Linux with Mesa software OpenGL 4.5, EGL development headers, g++ and
+Pillow, run the following from the checkout. Supply a prepared EVO player and
+a new output directory.
+
+```sh
+python3 -B ps5/tests/music_frames.py "$player" "$out" >music-frame-report.json
+```
+
+The fixture renders Now Playing and Lyrics using the native draw list, font
+atlases and OpenGL batch renderer at the Flutter reference size of 2400×1350.
+It reads the same cover and timed text as the Flutter test. The report counts
+changed pixels across RGBA and measures the mean absolute RGB channel error
+as a fraction of full scale. Each capture has a separate RGB difference image.
+Any pixel difference returns a nonzero status. Keep host results separate
+from unmodified console captures. The host test cannot measure HDMI output,
+hardware timing, controller latency or receiver interoperability.
 
 ## Playback measurements
 

@@ -19,9 +19,20 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
     const bool large=ui::pleazyngTextScale()>1;
     auto label=[&](const std::string& s,float x,float y,float size,float max,Color c,bool bold=true,Align align=Align::left){
         auto& face=bold?f.semibold:f.regular;
-        ui::text(list,face,fit(face,s,size,max),x,y,size,c,align);
+        ui::text(list,face,fit(face,s,size,max),x,y,size,c,align,-size*.02f);
     };
     auto text=[](const char* key){return ui::pleazyngLocalizedText(key);};
+    // Keep the clock width fixed as narrow and wide digits change.
+    auto clockLabel=[&](const std::string& value,float x,float baseline,float size,Color color,bool right){
+        float step=f.semibold.measure("0",size);
+        auto advance=[&](char ch){return ch>='0' && ch<='9'?step:f.semibold.measure(std::string(1,ch),size);};
+        if(right)for(char ch:value)x-=advance(ch);
+        for(char ch:value){
+            float width=advance(ch);
+            ui::text(list,f.semibold,std::string(1,ch),x+width*.5f,baseline,size,color,Align::center);
+            x+=width;
+        }
+    };
     auto duration=[](double seconds){
         if(!(seconds>=0 && seconds<=31536000))return std::string("--:--");
         int s=int(seconds);
@@ -30,8 +41,7 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
     };
     list.rounded_rect({0,0,1920,1080},0,bg);
     if(!lyrics && backdrop){
-        list.image(backdrop,{0,0,1920,1080},::hui::gfx::kFullUv,Color::rgb(0xffffff,.35f));
-        list.gradient_rect({0,0,1920,1080},0,bg.with_alpha(.08f),bg.with_alpha(.48f));
+        list.image(backdrop,{0,0,1920,1080},::hui::gfx::kFullUv,Color::rgb(0xffffff));
     }
     label(m.clock,1843,66,21,173,fg,true,Align::right);
     if(!lyrics){
@@ -62,9 +72,9 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
         auto detail=m.artist+(m.artist.empty() || m.album.empty()?"":"  ·  ")+m.album;
         label(detail.empty()?m.metadata:detail,musicLeft,627,20.8f,485,body,false);
     }else{
-        label(title,musicTextLeft,321,large?42:51.2f,textWidth,fg);
+        label(title,musicTextLeft,320,large?42:51.2f,textWidth,fg);
         label(m.artist.empty() && m.album.empty()?m.metadata:m.artist,musicTextLeft,360,25.6f,textWidth,secondary);
-        label(m.album,musicTextLeft,m.artist.empty()?354.8f:390.f,20,textWidth,muted,false);
+        label(m.album,musicTextLeft,m.artist.empty()?354.8f:390.4f,20,textWidth,muted,false);
     }
     float x=lyrics?musicLeft:musicTextLeft,w=lyrics?musicCover:textWidth;
     const float centre=(lyrics?412.f:267.f)*1.6f+8;
@@ -74,11 +84,12 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
     list.rounded_rect({x,y,w,heightPx},4.8f,fg.with_alpha(.18f));
     if(fraction>0)list.rounded_rect({x,y,w*fraction,heightPx},4.8f,fg);
     if(!lyrics)list.circle(x+std::clamp(w*fraction,7.2f,w-7.2f),centre,7.2f,fg);
-    label(duration(m.seconds),x,centre+38,19.2f,w*.45f,fg);
-    if(m.duration>0)label("-"+duration(std::abs(m.duration-m.seconds)),x+w,centre+38,19.2f,w*.45f,fg,true,Align::right);
+    clockLabel(duration(m.seconds),x,centre+37,19.2f,fg,false);
+    if(m.duration>0)clockLabel("-"+duration(std::abs(m.duration-m.seconds)),x+w,centre+37,19.2f,fg,true);
     auto button=[&](Rect r,int kind,bool focused,bool enabled,bool on,const char* name=nullptr){
         auto c=focused?bg:enabled?fg:muted.with_alpha(.45f);
-        auto fill=focused?fg:fg.with_alpha(on?.24f:.08f);
+        auto fill=focused?fg:fg.with_alpha(on && kind>=0?.24f:.08f);
+        if(focused)list.shadow({r.x,r.y+8,r.w,r.h},10,24,Color::rgb(0,.32f));
         list.bordered_rect(r,10,fill,1.5f,fg.with_alpha(focused?1:.1f));
         const float cx=r.cx(),cy=r.cy();
         if(name){
@@ -100,7 +111,7 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
         }
         auto line=[&](float a,float b,float d,float e){list.line(cx+a,cy+b,cx+d,cy+e,2.6f,c);};
         if(kind==M::Play && !m.paused){
-            for(int i:{-1,1})list.rounded_rect({cx+i*5.6f-2,cy-11,4,22},2,c);
+            for(int i:{-1,1})list.rounded_rect({cx+i*4.8f-2,cy-9.6f,4,19.2f},2,c);
         }else if(kind==M::Shuffle){
             line(-10,-6,-6,-6);line(-6,-6,6,6);line(6,6,11,6);
             line(-10,6,-6,6);line(-6,6,6,-6);line(6,-6,11,-6);
@@ -133,15 +144,15 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
         for(int i=first;i<last;++i){
             auto& row=s.lines[i];
             bool active=i==s.active,focus=m.focus==M::Lines && i==s.focus;
-            float baseline=506+(i-s.focus)*step+(i>s.focus?6:0);
+            float baseline=506+(i-s.focus)*step+(i<s.focus?-8.4f:i>s.focus?1.2f:0.f);
             float size=active?44.8f:35.2f;
             auto c=active || focus?fg:fg.with_alpha(timed?.45f:.8f);
             auto words=fit(f.semibold,row.text,size,1170);
-            ui::text(list,f.semibold,words,627,baseline,size,c);
+            ui::text(list,f.semibold,words,627,baseline,size,c,Align::left,-size*.02f);
             if(active && !row.words.empty() && words==row.text){
                 size_t end=0;
                 for(auto span:row.words)if(span.start<=s.position)end=span.end;
-                if(end)list.rounded_rect({627,baseline+13,f.semibold.measure(row.text.substr(0,end),size),3},1.5f,fg);
+                if(end)list.rounded_rect({627,baseline+13,f.semibold.measure(row.text.substr(0,end),size,-size*.02f),3},1.5f,fg);
             }
         }
         if(!s.status.empty())label(s.status,627,count?918:506,26,1120,secondary);
@@ -162,7 +173,13 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
             x+=bw+(i==M::Repeat?0.f:9.6f);
         }
         bool expanded=m.focus==M::List;
-        label(text(expanded?"Play queue":"Up next"),musicTextLeft,613,15.2f,textWidth,muted);
+        std::string heading=text(expanded?"Play queue":"Up next");
+        if(!expanded && !m.source.empty()){
+            heading=text("Up next · from ${title}");
+            auto marker=heading.find("${title}");
+            if(marker!=std::string::npos)heading.replace(marker,8,m.source);
+        }
+        label(heading,musicTextLeft,611,15.2f,textWidth,muted);
         if(m.first>=m.total)label(text("End of queue"),musicTextLeft,674,20.8f,textWidth,secondary,false);
         for(int i=m.first;i<std::min(m.total,m.first+4);i++){
             float top=627.2f+(i-m.first)*72;
@@ -181,9 +198,9 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
                 list.image(cover,{musicTextLeft+19.2f,top+8,48,48},{(1-u)*.5f,(1-v)*.5f,u,v},Color::rgb(0xffffff),6.4f);
             }else label(std::to_string(i+1),774,top+40,18,60,focus?bg:muted);
             bool detail=!large && !m.details[row].empty();
-            label(m.rows[row],843,top+(detail?27:40),20,810,focus?bg:i==m.index?fg:body);
-            if(detail)label(m.details[row],843,top+53,18,810,focus?bg:muted,false);
-            if(m.lengths[row])label(duration(m.lengths[row]),1800,top+40,20.8f,124,focus?bg:secondary,true,Align::right);
+            label(m.rows[row],843,top+(detail?27:40),20,810,focus?bg:fg);
+            if(detail)label(m.details[row],843,top+53,19.2f,810,focus?bg:secondary,false);
+            if(m.lengths[row])clockLabel(duration(m.lengths[row]),1796.8f,top+40,20.8f,focus?bg:secondary,true);
         }
         if(expanded)label("L1 / R1   Move       Square   Remove       Cross   Play       Circle   Back",760,959,19,1060,secondary,false);
     }
