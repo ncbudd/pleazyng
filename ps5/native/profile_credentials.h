@@ -11,6 +11,9 @@ extern "C" {
 // credential access until a valid profile can be loaded.
 int pleazyng_profile_credentials_set_active_profile(const char *profile_id);
 
+// A profile switch can rebind the provider store before the UI commits.
+int pleazyng_profile_credentials_is_active(const char *profile_id);
+
 // Reads one encrypted provider record. Returns 1 when data was read, 0 when
 // the profile has no record, and -1 for corrupt, locked, or invalid storage.
 // Legacy internal and removable-media config is claimed by the first profile

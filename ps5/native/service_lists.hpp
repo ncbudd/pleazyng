@@ -2,7 +2,10 @@
 // The console list and each remote list are independent. A Discover ID
 // identifies a cloud title, never a playable rating key on a user's server.
     string traktClient,traktAccess;
-    void forgetTracking(){traktAccess.clear();traktClient.clear();traktPair={};}
+    void forgetTracking(){
+        traktAccess.clear();traktClient.clear();traktPair={};traktScope.clear();
+        traktExpiry=0;traktRefresh.clear();keepTrakt=traktDirty=false;
+    }
     struct TrackingItem {
         string name,id,kind,overview,cover;
         int year=0;
@@ -41,11 +44,10 @@
         string body="{\"code\":\""+traktPair.code+"\",\"client_id\":\""+traktClient+"\"}";
         request("POST","https://api.trakt.tv/oauth/device/token",body,"",[this](const string& data){
             Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
-            auto token=safeId(str(j.get(),"access_token"));
-            if(token.empty() || token.size()>1024 || HomeClock::now()>=traktPair.expires){
+            if(HomeClock::now()>=traktPair.expires || !acceptTrakt(j.get(),false)){
                 forgetTracking();back();page.hint="Sign-in expired or invalid. Connect again.";return;
             }
-            traktAccess=token;traktPair={};back();watchSources(false);
+            traktPair={};back();watchSources(false);
         },true,65536,"trakt-api-key: "+traktClient,false,{"trakt-api-version: 2","Accept: application/json"},
         [this](int code){
             if(code==404 || code==410 || code==409 || code==418){
@@ -80,19 +82,46 @@
         if(*plz_trakt_client)start(plz_trakt_client);
         else prompt("Trakt client ID",start);
     }
-    void traktRequest(const char* method,string path,string body,Result done,bool pairingFlow=false){
+    void traktRequest(string method,string path,string body,Result done,bool pairingFlow=false,bool renewed=false){
         if(traktClient.empty() || (!pairingFlow && traktAccess.empty())){page.hint="Connect Trakt first";return;}
-        request(method,"https://api.trakt.tv"+path,body,pairingFlow?"":"Authorization: Bearer "+traktAccess,
-            std::move(done),true,4u<<20,"trakt-api-key: "+traktClient,false,{"trakt-api-version: 2","Accept: application/json"});
+        if(traktDirty && !rememberService(true,true)){
+            page.hint="Could not save renewed Trakt sign-in. Check storage or forget the saved sign-in.";return;
+        }
+        auto retry=[this,method,path,body,done]{traktRequest(method,path,body,done,false,true);};
+        if(!pairingFlow && !renewed && traktExpiry && std::time(nullptr)+30>=traktExpiry){
+            renewTrakt(retry);return;
+        }
+        auto failed=[this,retry,method,pairingFlow,renewed,scope=traktScope](int status){
+            if(scope!=traktScope)return;
+            if(!pairingFlow && status==401){
+                if(renewed || traktRefresh.empty()){expiredTrakt();return;}
+                if(method=="GET")renewTrakt(retry);
+                else renewTrakt([this]{page.hint="Sign-in renewed. Check the list before retrying.";});
+                return;
+            }
+            page.hint=status>0?"Trakt request failed (HTTP "+std::to_string(status)+")":"Could not connect to Trakt.";
+        };
+        request(method.c_str(),"https://api.trakt.tv"+path,body,pairingFlow?"":"Authorization: Bearer "+traktAccess,
+            [this,scope=traktScope,done=std::move(done)](const string& bytes){
+                if(scope==traktScope)done(bytes);
+            },true,4u<<20,"trakt-api-key: "+traktClient,false,{"trakt-api-version: 2","Accept: application/json"},failed);
     }
     void watchSources(bool remember=true){
         show("Watchlist sources","Each service keeps its own saved titles.",remember);
         add("On this console","Return to the profile watchlist",std::to_string(watchlist.size()),[this]{back();});
         add("Plex Discover","Watchlist from the linked Plex account","",[this]{loadTracking(false,"",0,true);});
-        if(traktAccess.empty())add("Connect Trakt",*plz_trakt_client?"Sign in on your phone. Session only.":"Device sign-in with a Trakt client ID. Session only.","",[this]{traktConnect();});
+        if(traktAccess.empty())add("Connect Trakt",*plz_trakt_client?"Sign in on your phone. Choose whether to remember it.":"Device sign-in with a Trakt client ID.","",[this]{traktConnect();});
         else{
             add("Trakt","Movies and shows","",[this]{loadTracking(true,"",0,true);});
-            add("Disconnect Trakt","Forget this session","",[this]{forgetTracking();watchSources(false);});
+            add(keepTrakt?"Forget saved Trakt sign-in":"Remember Trakt",
+                keepTrakt?"Keep the current session until you switch profiles or close the app":"Save this sign-in in the encrypted profile store","",[this]{
+                if(!rememberService(true,!keepTrakt)){page.hint="Could not update the saved Trakt sign-in.";return;}
+                watchSources(false);
+            });
+            add("Disconnect Trakt","Remove this profile's sign-in","",[this]{
+                if(keepTrakt && !rememberService(true,false)){page.hint="Could not clear the saved Trakt sign-in.";return;}
+                forgetTracking();watchSources(false);
+            });
         }
         for(auto* src:connected(false)){
             string id=src->id;
@@ -105,7 +134,7 @@
     bool trackingAuth(bool trakt,string& scope,string& auth,string& device){
         if(trakt){
             if(traktAccess.empty())return false;
-            scope=serviceScope(traktClient+"\n"+traktAccess);
+            scope=traktScope;
         }else{
             char header[1200]{},client[128]{};
             if(!pleazyng_plex_discover_auth(header,sizeof header,client,sizeof client))return false;

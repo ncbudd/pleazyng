@@ -9,6 +9,11 @@ extern "C" int pleazyng_profile_credentials_set_active_profile(const char* profi
   return plz::profile_credentials::validProfileId(state.id) ? 0 : -1;
 }
 
+extern "C" int pleazyng_profile_credentials_is_active(const char* profile_id) {
+  std::string current;
+  return profile_id && plz::profile_credentials::currentProfile(current) && current == profile_id;
+}
+
 extern "C" int pleazyng_profile_credentials_read(const char* provider, const char* legacy_leaf,
                                                    const char* removable_path, char* output, size_t capacity) {
   return plz::profile_credentials::read(provider, legacy_leaf, removable_path, output, capacity);

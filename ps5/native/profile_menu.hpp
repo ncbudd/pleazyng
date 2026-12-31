@@ -282,7 +282,7 @@
         if(recorder.active())recorder.finish(false);
         party.leave();savedArt.clear();privateRelay={};music={};lastRemoval={};removalOwner.clear();removedBookmark={};
         remoteAuth.clear();remoteBase.clear();remotePages.clear();
-        sonic={};forgetTracking();forgetRequests();login.clear();session.clear();
+        restoreServices();forgetRequests();login.clear();session.clear();
         abandonResolution();panes.clear();restorePending=false;
         collapsedServers.clear();editingLibraries.clear();savedGameQuery.clear();savedGameFilter=0;
         pcTarget.clear();pcShortcut={};localChoices.clear();

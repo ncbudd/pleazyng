@@ -76,6 +76,14 @@ int main() {
     assert(read("plex", out, sizeof out) == 1 && std::string(out) == "profile-A-token");
 
     assert(pleazyng_profile_credentials_set_active_profile(profileC) == 0);
+    assert(pleazyng_profile_credentials_is_active(profileC));
+    assert(!pleazyng_profile_credentials_is_active(profileA));
+    for(auto name:{"trakt","opensubsonic"}){
+        assert(pleazyng_profile_credentials_write(name,"scoped-token",12)==0);
+        assert(read(name,out,sizeof out)==1 && std::string(out)=="scoped-token");
+        auto path=std::string("pleazyng-profile-credentials/")+profileC+"."+name+".enc";
+        assert(readAll(path.c_str()).find("scoped-token")==std::string::npos);
+    }
     writeAll("emby.conf", "host=old.example\ntoken=legacy-secret\nuser_id=legacy-user\n");
     assert(read("emby", out, sizeof out, "emby.conf") == 1);
     assert(std::string(out).find("legacy-secret") != std::string::npos);
@@ -87,7 +95,10 @@ int main() {
     assert(pleazyng_profile_credentials_set_active_profile(profileD) == 0);
     writeAll("emby.conf", "host=must-not-inherit.example\ntoken=second-legacy-token\n");
     assert(read("emby", out, sizeof out, "emby.conf") == 0);
+    assert(read("trakt",out,sizeof out)==0 && read("opensubsonic",out,sizeof out)==0);
     assert(pleazyng_profile_credentials_purge_profile(profileC) == 0);
+    assert(pleazyng_profile_credentials_has(profileC,"trakt")==0);
+    assert(pleazyng_profile_credentials_has(profileC,"opensubsonic")==0);
     assert(pleazyng_profile_credentials_has(profileC, "emby") == 0);
     assert(read("emby", out, sizeof out, "emby.conf") == 0);
     assert(access("emby.conf", F_OK) != 0);

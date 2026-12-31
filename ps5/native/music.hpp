@@ -364,7 +364,7 @@
         if(!music.history.empty())add("Mix from history","Shuffle recently played tracks","",[this]{playSongs(music.history,0,true);});
         if(dashboard)for(auto &c:dashboard->libraries)
             if(c.row.detail=="Music" || c.key.find("/lib:music:")!=string::npos)add(c.row.label,c.row.badge,"Server",c.row.choose);
-        add("OpenSubsonic","Browse music with an API key. Sign-in lasts for this session.","",[this]{
+        add("OpenSubsonic","Browse music with an API key. Remember sign-in for this profile if desired.","",[this]{
             if(sonic.owner.empty())sonicConnect();else sonicHome();
         });
         add("Browse servers","Open a music library or album","",[this]{explore();});

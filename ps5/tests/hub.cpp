@@ -764,9 +764,19 @@ static void musicChecks(){
     h.traktPair.next={};h.update();assert(url=="https://api.trakt.tv/oauth/device/token");
     reply("",400);h.update();assert(!callback && h.traktPair.interval==5);
     h.traktPair.next={};h.update();reply("",429);assert(h.traktPair.interval==10);
-    h.traktPair.next={};h.update();reply(R"({"access_token":"private-token"})");
-    assert(h.traktPair.code.empty());
-    click("Trakt");assert(header=="Authorization: Bearer private-token");
+    h.traktPair.next={};h.update();reply(R"({"access_token":"private-token","refresh_token":"rotate","expires_in":3600})");
+    assert(h.traktPair.code.empty() && !h.keepTrakt);
+    click("Remember Trakt");assert(h.keepTrakt);
+    h.restoreServices();assert(h.keepTrakt && h.traktAccess=="private-token");
+    h.traktExpiry=1;
+    bool resumed=false;
+    h.traktRequest("GET","/sync/watchlist","",[&](const string&){resumed=true;});
+    h.back();reply(R"({"access_token":"late-renewal","refresh_token":"rotate-2","expires_in":3600})");
+    h.restoreServices();assert(!callback && !resumed && h.traktAccess=="late-renewal");
+    h.watchSources();h.traktExpiry=1;
+    click("Trakt");assert(url=="https://api.trakt.tv/oauth/token" && post.find("rotate")!=string::npos);
+    reply(R"({"access_token":"new-token","refresh_token":"rotated","expires_in":3600})");
+    assert(verb=="GET" && header=="Authorization: Bearer new-token");
     reply(R"([{"type":"show","show":{"title":"Test series","ids":{"trakt":11}}}])");
     h.input(evo::PadButtons::TouchPad);assert(kb);kb("series",context);kb=nullptr;h.update();
     reply(R"([{"type":"show","show":{"title":"Next series","ids":{"trakt":12}}},{"type":"show","show":{"title":"Test series","ids":{"trakt":11}}}])");
@@ -775,7 +785,9 @@ static void musicChecks(){
     click("Test series");click("Remove from watchlist");click("Cancel");h.back();
     click("Next series");click("Add to watchlist");click("Confirm");
     assert(post==R"({"shows":[{"ids":{"trakt":12}}]})");reply(R"({"added":{"shows":1}})");
-    h.back();click("Disconnect Trakt");assert(h.traktAccess.empty());
+    h.back();h.restoreServices();
+    assert(h.traktAccess=="new-token" && h.traktRefresh=="rotated" && h.traktExpiry>std::time(nullptr));
+    click("Disconnect Trakt");h.restoreServices();assert(h.traktAccess.empty() && !h.keepTrakt);
     click("Connect Trakt");if(kb){kb("client",context);kb=nullptr;h.update();}
     reply(R"({"user_code":"ABC2","device_code":"cancel","expires_in":60})");
     h.traktPair.next={};h.update();h.back();reply(R"({"access_token":"late"})");h.update();
@@ -784,7 +796,12 @@ static void musicChecks(){
     kb("https://music.example/media/rest/",context);kb=nullptr;h.update();assert(kb && secret);
     kb("private-sonic-key",context);kb=nullptr;h.update();
     assert(verb=="POST" && url=="https://music.example/media/rest/ping.view" && post.find("apiKey=private-sonic-key")!=string::npos);
-    reply(R"({"subsonic-response":{"status":"ok"}})");click("Search");assert(kb);
+    reply(R"({"subsonic-response":{"status":"ok"}})");assert(!h.keepSonic);
+    click("Remember OpenSubsonic");assert(h.keepSonic);
+    auto scoped=h.sonic.owner;h.restoreServices();
+    assert(h.keepSonic && h.sonic.owner==scoped && h.sonic.apiKey=="private-sonic-key");
+    click("Forget saved API key");assert(!h.keepSonic && h.sonic.owner==scoped);
+    click("Search");assert(kb);
     kb("A & B",context);kb=nullptr;h.update();assert(post.find("query=A%20%26%20B")!=string::npos);
     reply(R"({"subsonic-response":{"status":"ok","searchResult3":{"artist":[{"id":"12","name":"Artist"}]}}})");
     click("Artist");assert(url.find("/getArtist.view")!=string::npos);
@@ -813,7 +830,7 @@ static void musicChecks(){
     click("Play all");
     assert(h.music.expected=="evo://subsonic/111" && evo::Application::getInstance().subsonicItem=="111");
     assert(evo::Application::getInstance().played.find("/rest/stream.view?")!=string::npos);
-    h.sonic={};assert(!h.startSong(0));
+    h.restoreServices();assert(!h.keepSonic && h.sonic.owner.empty() && !h.startSong(0));
     assert(h.playbackBookmark("album/111",43.5)==43.5 && h.playbackBookmark("album/111",-2)==43.5);
     assert(h.playbackBookmark("album/111",-1)==-1 && h.playbackBookmark("album/111",-2)==-1);
     auto raw=readSmall("pleazyng-music.json",65536);

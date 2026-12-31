@@ -1403,6 +1403,7 @@ struct Hub {
         pleazyng_profile_credentials_set_active_profile(
             profileStoreReady && profileStore.active()?profileStore.activeId().c_str():nullptr);
         evo_provider_mgr_rebind();
+        restoreServices();
         auto data=readSmall(evo_data_path("pleazyng-library.json"),libraryLimit);
         if(data.empty()){
             firstRun=profileStoreReady && profileStore.profiles().size()==1;
@@ -1627,12 +1628,12 @@ struct Hub {
         }
     }
     using Result=std::function<void(const string&)>;
-    struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit;bool ranged;std::function<void(int)> failure; };
+    struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit;bool ranged;std::function<void(int)> failure;Result stale; };
     void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20,string extraHeader="",bool patch=false,bool video=false){
         request(patch?"PATCH":body.empty()?"GET":"POST",url,body,credential,std::move(done),privateCall,limit,extraHeader,video);
     }
     void request(const char* method,const string& url,const string& body,const string& credential,Result done,
-                 bool privateCall=true,size_t limit=4u<<20,const string& extraHeader="",bool video=false,const vector<string>& otherHeaders={},std::function<void(int)> failure=nullptr){
+                 bool privateCall=true,size_t limit=4u<<20,const string& extraHeader="",bool video=false,const vector<string>& otherHeaders={},std::function<void(int)> failure=nullptr,Result stale=nullptr){
         if(busy || !web(url) || (privateCall && url.compare(0,8,"https://")) ||
            credential.find_first_of("\r\n")!=string::npos){page.hint="Check the server address and credentials";return;}
         const char* headers[10]={"X-Pleazyng-Private: 1",credential.c_str(),nullptr};
@@ -1643,14 +1644,20 @@ struct Hub {
             if(count>=9 || h.empty() || h.find_first_of("\r\n")!=string::npos){page.hint="Invalid request header";return;}
             headers[count++]=h.c_str();
         }
-        auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit,extraHeader.rfind("Range: bytes=",0)==0,std::move(failure)};
+        auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit,extraHeader.rfind("Range: bytes=",0)==0,std::move(failure),std::move(stale)};
         busy=true;
         int status=evo_net_request_async(method,url.c_str(),body.empty()?nullptr:body.c_str(),
             headers,count,
             [](int ok,int code,const char* bytes,size_t size,void* data){
                 std::unique_ptr<Request> r(static_cast<Request*>(data));
                 auto h=r->owner;
-                if(!h->visible || r->generation!=h->generation)return;
+                if(!h->visible || r->generation!=h->generation){
+                    // Only token renewal has a settlement callback. No page
+                    // changes or deferred user commands after navigation.
+                    if(r->stale && ok && code>=200 && code<300 && bytes && size<=r->limit)
+                        r->stale(string(bytes,size));
+                    return;
+                }
                 h->busy=false;h->loading="Connecting";
                 if(h->transferAllowed && !h->transferAllowed())return;
                 if(r->account && code==401){
@@ -1701,6 +1708,7 @@ struct Hub {
 #include "tv_requests.hpp"
 #include "request_inbox.hpp"
 #include "service_lists.hpp"
+#include "service_sessions.hpp"
 #include "server_playlists.hpp"
 #include "plex_sharing.hpp"
     void seerr(bool remember=true){
@@ -1952,7 +1960,7 @@ struct Hub {
         show("Switch to game streaming","Reopen Pleazyng to return to your media.");
         add("Cancel","Keep browsing","",[this]{back();});
         add("Start streaming client","Sign out locally and close the media player","Start",[this,path]{
-            session.clear();sonic={};forgetTracking();forgetRequests();savedArt.clear();login.clear();panes.clear();paneTitles.clear();paneStarts.clear();
+            session.clear();sonic={};keepSonic=false;forgetTracking();forgetRequests();savedArt.clear();login.clear();panes.clear();paneTitles.clear();paneStarts.clear();
             int code=sceSystemServiceLoadExec(path,nullptr);
             home();
             page.hint="Console returned from the streaming client ("+std::to_string(code)+")";

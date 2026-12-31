@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Hub members. The OpenSubsonic key is session-only. Store only scoped IDs
+// Hub members. API keys are kept in memory unless the profile opts in. Store only scoped IDs
 // in queues and playlists. Use a provider source when opening a signed URL.
     struct Subsonic {
         string root,apiKey,owner;
@@ -35,11 +35,8 @@
                 if(key.empty() || key.size()>256 || key.find_first_of("\r\n")!=string::npos){
                     page.hint="Check the API key.";return;
                 }
-                string input=base+"\n"+key;
-                unsigned char digest[32];
-                if(!SHA256(reinterpret_cast<const unsigned char*>(input.data()),input.size(),digest))return;
-                string scope;
-                for(auto byte:digest){scope+="0123456789abcdef"[byte>>4];scope+="0123456789abcdef"[byte&15];}
+                string scope=serviceScope(base+"\n"+key);
+                if(scope.empty())return;
                 Subsonic next{base,key,scope};
                 request("POST",base+"/rest/ping.view",next.params()+"&f=json","",[this,next](const string& data){
                     Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
@@ -114,8 +111,8 @@
             sonicAlbums(prop(prop(r,"albumList2"),"album"),"Recently added",false,offset);
         });
     }
-    void sonicHome(){
-        show("OpenSubsonic","Connected for this session");
+    void sonicHome(bool remember=true){
+        show("OpenSubsonic",keepSonic?"Saved for this profile":"Connected for this session",remember);
         add("Recently added","Browse albums","",[this]{sonicLatest(0);});
         add("Search","Artists, albums and songs","",[this]{
             prompt("Artist, album or song",[this](string q){
@@ -153,5 +150,13 @@
         add("Random mix","50 songs","",[this]{
             sonicRequest("getRandomSongs","&size=50",[this](cJSON* o){sonicTracks(prop(prop(o,"randomSongs"),"song"),"Random mix");});
         });
-        add("Disconnect","Forget this session key","",[this]{sonic={};back();});
+        add(keepSonic?"Forget saved API key":"Remember OpenSubsonic",
+            keepSonic?"Use this session only":"Save the server and API key in the encrypted profile store","",[this]{
+                if(!rememberService(false,!keepSonic)){page.hint="Could not update the saved API key.";return;}
+                sonicHome(false);
+            });
+        add("Disconnect","Remove this profile's API key","",[this]{
+            if(keepSonic && !rememberService(false,false)){page.hint="Could not clear the saved API key.";return;}
+            sonic={};back();
+        });
     }
