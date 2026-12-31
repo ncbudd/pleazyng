@@ -143,7 +143,8 @@ struct Browse {
     // A library owns the two recommendation shelves and the current tab.
     // Artwork still lives only in the visible gallery window.
     string library,libraryName,listScope;
-    int tab=1,control=-1,split=-1;
+    int tab=1,control=-1,split=-1,settling=-1;
+    std::chrono::steady_clock::time_point settleAt;
     vector<Row> ranked;
     // Only opaque catalog identities and positions survive a tab change.
     struct Anchor {string id;int index=0;};
@@ -1532,6 +1533,7 @@ struct Hub {
         else evo_keyboard_open(promptTitle.c_str(),"",510,capture,this);
     }
     void update(){
+        settleLibraryTab();
         pumpSelection();
         finishDisplayCheck();
         if(hdmiControl.running()){
@@ -1918,7 +1920,7 @@ struct Hub {
         show("Switch to game streaming","Reopen Pleazyng to return to your media.");
         add("Cancel","Keep browsing","",[this]{back();});
         add("Start streaming client","Sign out locally and close the media player","Start",[this,path]{
-            session.clear();forgetTracking();forgetRequests();savedArt.clear();login.clear();panes.clear();paneTitles.clear();paneStarts.clear();
+            session.clear();sonic={};forgetTracking();forgetRequests();savedArt.clear();login.clear();panes.clear();paneTitles.clear();paneStarts.clear();
             int code=sceSystemServiceLoadExec(path,nullptr);
             home();
             page.hint="Console returned from the streaming client ("+std::to_string(code)+")";

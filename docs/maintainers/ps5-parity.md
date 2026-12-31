@@ -60,6 +60,7 @@ fixtures that need a matching test harness.
 | D01–D03 | Per-profile download roots, file-linked progress for new server downloads, review before upload, rejection on changed accounts, retry on errors, concurrent playback protection. | Verify Plex timeline and Jellyfin-family stop reports on live services. Existing files lack a reliable source link. Automatic conflict resolution, cross-device download management and resuming interrupted transfers remain open. |
 | G01–G02 | Per-profile host pairing directory and controller settings, bitrate requests wired to both direct clients, input suspension, neutral input and gateway remapping. | Measure negotiated rate and latency with real hosts. Exercise motion, touch, reconnects, rumble, trigger effects and host-side input profiles. |
 | V02, V07, V09 | L3 OSD, profile bookmarks, A/B loop, playback position, sleep timer, audio and subtitle offsets, decoded volume boost. | Test timing against a console decoder and HDMI receiver. Frame stepping, speed processing, subtitle export, speech translation, equalizer and shader workflows remain open. |
+| F04, B04, M03 | Library tabs follow the Flutter settle interval, type size, padding and selected indicator. The music client handles OpenSubsonic API keys, library and radio queries and account-scoped track playback. | Check rapid focus movement on real controllers, verify direct OpenSubsonic playback against authenticated servers and compare actual reference frames. |
 | V10, L07, X06 | Host-side checks only in this change set | Collect console captures, HDMI observations, input latency, sustained frame pacing and simultaneous stream measurements. |
 
 The table identifies changed paths. It does not certify an audit ID as complete.
@@ -181,9 +182,10 @@ tests. Keep device-only qualifications in the console acceptance section of
   persistence fails. Provider action, offline recovery and Flutter workflow
   comparisons remain open.
 - **Music:** native PS5 supports local/server albums, playlists, queues and
-  playback. Flutter additionally exposes Subsonic, device handoff, advanced
-  sound controls, visualizer presets and service-specific discovery. No
-  equivalent native workflows were found in the first source scan.
+  playback. OpenSubsonic supports a session API key, artist and album search,
+  recent albums, songs, playlists, favorites and similar-song stations.
+  Legacy password authentication, device handoff, visualization, shared
+  playlist invites and other provider-specific workflows remain open.
 - **Media conversion:** Flutter's local conversion/remux workflow is described
   as desktop-only in the README, so it is recorded as a platform exclusion
   until a PS5-native use case and output contract are defined.

@@ -46,6 +46,11 @@ int main(){
     assert(udp>=0 && ps5_socket_close(udp)==0);
     assert(fcntl(udp,F_GETFD)<0 && errno==EBADF);
     using Pc=plz::PcStream;
+    Pc::Quality custom{2160,120,true,50};
+    assert(custom.valid() && custom.bitrate()==50000 && custom.height==2160 && custom.fps==120);
+    custom.mbps=151;assert(!custom.valid());
+    custom.mbps=1;assert(!custom.valid());
+    custom.mbps=0;assert(custom.valid() && custom.bitrate()==120000);
     Pc session;
     Pc::Session client(session,".",2,{});
     assert(client.width==3840 && client.height==2160 && client.quality.bitrate()==80000);

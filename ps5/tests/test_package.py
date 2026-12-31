@@ -271,6 +271,9 @@ typedef struct AgcKernelSwVersion {
             tv.generate(out)
             generated = out.read_text()
             self.assertNotIn("cardGap=0.0f", generated)
+            self.assertIn("tabSettleMs=250;", generated)
+            self.assertIn("tabLineWidth=16.0f*1.6f;", generated)
+            self.assertIn("tabLabelSize=12.0f*1.6f;", generated)
             self.assertIn("posterScales[]={0.82f,0.91f,1.0f,1.1f,1.2f};", generated)
 
     def test_tv_tabs_follow_flat_rail_order(self):

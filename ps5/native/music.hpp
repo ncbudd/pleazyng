@@ -10,6 +10,7 @@
         bool bound=false,repeat=false,loaded=false,exhausted=false;
         HomeClock::time_point deadline;
     } music;
+#include "subsonic.hpp"
     static bool isSong(const TitlePtr& item){
         return item && !item->folder && !item->live &&
             ((item->provider=="plex" && item->id.rfind("track:@",0)==0 && !plexScope(item->id).empty()) ||
@@ -46,12 +47,14 @@
         string provider,id;
         if(song.scope.size()!=64 || song.scope.find_first_not_of("0123456789abcdef")!=string::npos ||
            !splitSource(song.ref,provider,id))return false;
+        if(provider=="subsonic")return !safeId(id).empty();
         if(provider=="plex")return id.rfind("track:@",0)==0 && !plexScope(id).empty();
         return (provider=="jellyfin" || provider=="emby") && id.rfind("a:",0)==0 && !safeId(id.substr(2)).empty();
     }
     string songIdentity(const string& ref){
         string provider,id;
         if(!splitSource(ref,provider,id))return {};
+        if(provider=="subsonic")return sonic.owner;
         return ruleIdentity({provider,provider=="plex"?"plz:resume:srv:"+plexScope(id):"v:resume",{},{}});
     }
     static bool listName(const string& name){
@@ -124,7 +127,12 @@
         if(!safeSong(s) || !(server?songIdentity(s.ref)==s.scope:musicPath(s.ref,true))){
             page.hint="Reconnect this library or drive to play "+s.title;return false;
         }
-        bool started=server?ProviderHostScreen::launchRecent(s.ref.c_str(),s.title.c_str(),0):
+        bool started;
+        if(s.ref.rfind("evo://subsonic/",0)==0){
+            auto id=s.ref.substr(s.ref.rfind('/')+1);
+            auto url=sonic.stream(id);
+            started=!url.empty() && Application::getInstance().startPlaybackAsync(url,0,s.title.c_str(),id);
+        }else started=server?ProviderHostScreen::launchRecent(s.ref.c_str(),s.title.c_str(),0):
             Application::getInstance().startPlaybackAsync(s.ref.c_str(),0,s.title.c_str());
         if(!started){page.hint="Could not start this track.";return false;}
         music.index=index;music.expected=s.ref;music.bound=false;music.exhausted=false;
@@ -334,6 +342,9 @@
         if(!music.history.empty())add("Mix from history","Shuffle recently played tracks","",[this]{playSongs(music.history,0,true);});
         if(dashboard)for(auto &c:dashboard->libraries)
             if(c.row.detail=="Music" || c.key.find("/lib:music:")!=string::npos)add(c.row.label,c.row.badge,"Server",c.row.choose);
+        add("OpenSubsonic","Browse music with an API key. Sign-in lasts for this session.","",[this]{
+            if(sonic.owner.empty())sonicConnect();else sonicHome();
+        });
         add("Browse servers","Open a music library or album","",[this]{explore();});
         add("Search","Find artists, albums or tracks","",[this]{search();});
     }

@@ -147,6 +147,16 @@
             evo_provider_set_row_limit(previous);
         }
     }
+    void settleLibraryTab(){
+        auto b=page.browse;
+        if(!b || b->settling<0)return;
+        if(!visible || busy || overlay || submit || !page.gallery || b->control!=b->settling || evo_keyboard_is_open()){
+            b->settling=-1;return;
+        }
+        if(HomeClock::now()<b->settleAt)return;
+        int index=std::exchange(b->settling,-1);
+        if(index!=b->tab && index<5)chooseLibraryControl(index);
+    }
     void chooseLibraryControl(int index){
         auto b=page.browse;
         if(!b || b->library.empty())return;
@@ -188,12 +198,17 @@
         }
         int &control=b->control;
         if(control>=0){
+            if(keys)b->settling=-1;
             if(keys&Circle)openDrawer();
             else if(keys&Down)control=-1;
             else if(keys&Left){if(control==0)openDrawer();else --control;}
             else if(keys&Right)control=std::min(7,control+1);
             else if(keys&Cross)chooseLibraryControl(control);
             else if(keys&Triangle){control=-1;return false;}
+            if((keys&(Left|Right)) && !overlay && control>=0 && control<5 && control!=b->tab){
+                b->settling=control;
+                b->settleAt=HomeClock::now()+std::chrono::milliseconds(plztv::tabSettleMs);
+            }
             return true;
         }
         if(keys&Circle){control=b->tab;return true;}

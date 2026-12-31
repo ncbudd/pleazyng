@@ -40,7 +40,8 @@ struct Application {
     TestSettingsService* getSettingsService(){return &settings;}
     void navigateTo(ScreenId){}
     TestSettingsService settings;
-    std::string played;
+    std::string played,subsonicItem;
+    bool startPlaybackAsync(const std::string& path,double,const std::string&,const std::string& id){played=path;subsonicItem=id;return true;}
     bool startPlaybackAsync(const std::string& path,double,const std::string&){played=path;return true;}
 };
 struct ProviderHostScreen {
@@ -512,7 +513,11 @@ static void dashboardChecks(){
     assert(h.gallery.cards[0]->title=="Summit" && h.gallery.cards[2]->title=="Glacier");
     h.input(Down);h.input(Right);h.input(Down);h.syncGallery();
     assert(h.gallery.focus==2 && h.gallery.slot==2);
-    h.input(Circle);h.input(Right);h.input(Cross);assert(jobs[7].parent=="lib:movies:0");
+    h.input(Circle);h.input(Right);h.settleLibraryTab();
+    assert(jobs.size()==7 && h.page.browse->settling==1);
+    h.input(Right);h.input(Left);
+    h.page.browse->settleAt={};h.settleLibraryTab();
+    assert(jobs[7].parent=="lib:movies:0");
     answer(7,episodes,2);h.input(Down);h.input(Right);assert(h.page.pos==1);
     h.input(Cross);assert(h.page.details && h.page.title=="Glacier");h.input(Circle);
     assert(h.page.browse && h.page.pos==1 && h.page.browse->control==-1);
@@ -671,8 +676,27 @@ static void musicChecks(){
     click("Next series");click("Add to watchlist");click("Confirm");
     assert(post==R"({"shows":[{"ids":{"trakt":12}}]})");reply(R"({"added":{"shows":1}})");
     h.back();click("Disconnect Trakt");assert(h.traktAccess.empty());
+    h.home();click("Music");click("OpenSubsonic");assert(kb);
+    kb("https://music.example/media/rest/",context);kb=nullptr;h.update();assert(kb && secret);
+    kb("private-sonic-key",context);kb=nullptr;h.update();
+    assert(verb=="POST" && url=="https://music.example/media/rest/ping.view" && post.find("apiKey=private-sonic-key")!=string::npos);
+    reply(R"({"subsonic-response":{"status":"ok"}})");click("Search");assert(kb);
+    kb("A & B",context);kb=nullptr;h.update();assert(post.find("query=A%20%26%20B")!=string::npos);
+    reply(R"({"subsonic-response":{"status":"ok","searchResult3":{"artist":[{"id":"12","name":"Artist"}]}}})");
+    click("Artist");assert(url.find("/getArtist.view")!=string::npos);
+    reply(R"({"subsonic-response":{"status":"ok","artist":{"album":[{"id":"7","name":"Live album"}]}}})");
+    click("Live album");
+    reply(R"({"subsonic-response":{"status":"ok","album":{"song":[{"id":"99","title":"Opening"},{"id":"../broken","title":"Bad"}]}}})");
+    click("Opening");click("Start station");assert(post.find("id=99")!=string::npos);
+    reply(R"({"subsonic-response":{"status":"ok","similarSongs2":{"song":[{"id":"111","title":"Second"}]}}})");
+    click("Play all");
+    assert(h.music.expected=="evo://subsonic/111" && evo::Application::getInstance().subsonicItem=="111");
+    assert(evo::Application::getInstance().played.find("/rest/stream.view?")!=string::npos);
+    h.sonic={};assert(!h.startSong(0));
+    assert(h.playbackBookmark("album/111",43.5)==43.5 && h.playbackBookmark("album/111",-2)==43.5);
+    assert(h.playbackBookmark("album/111",-1)==-1 && h.playbackBookmark("album/111",-2)==-1);
     auto raw=readSmall("pleazyng-music.json",65536);
-    for(auto value:{"example.org","Authorization","X-Plex","MediaBrowser","https://","sample"})assert(raw.find(value)==string::npos);
+    for(auto value:{"example.org","Authorization","X-Plex","MediaBrowser","https://","sample","private-sonic-key","apiKey="})assert(raw.find(value)==string::npos);
     std::remove("Music/10.flac");std::remove("Music/2.flac");std::remove("pleazyng-music.json");
 }
 #include "party.cpp"
@@ -1138,8 +1162,8 @@ int main(int argc,char** argv){
         assert(plz::parsePortableSettings(plz::portableSettingsJson(old),restored) && !restored.hasPlayerSettings);
     }
     assert(plz::i18n::supportsLanguage("fr-CA") && !plz::i18n::supportsLanguage("xx-XX"));
-    assert(plz::i18n::text("Settings","fr")=="Paramètres");
-    assert(plz::i18n::text("Settings","es")=="Settings");
+    assert(std::string(plz::i18n::text("Settings","fr"))=="Paramètres");
+    assert(std::string(plz::i18n::text("Settings","es"))=="Settings");
     {
         std::remove("pleazyng-library.json");
         plz::Hub languageView;languageView.home();languageView.languageMenu();

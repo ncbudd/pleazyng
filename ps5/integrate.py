@@ -799,6 +799,36 @@ extern "C" bool pleazyng_queue_finished();''')
     replace(controller,'    setPaused(!isPaused());','    if(!pleazyng_room_input(this,-1))setPaused(!isPaused());')
     replace(controller,'    pb_scrub_hold = 0;\n    seekTo(target);',
             '    pb_scrub_hold = 0;\n    if(!pleazyng_room_input(this,target))seekTo(target);\n    else pp_playback_resume(&g_pp_pb);')
+    # This sanitizer also supplies the stream I/O log and diagnostic path.
+    # Its upstream implementation removes only credentials in the authority.
+    replace(app/'src/evo_error.c','    if (!at) {\n        snprintf(dst, dst_len, "%s", url);',
+            """    if (!at) {
+        const char *query = strstr(url, "/rest/stream.view?");
+        if (query && strstr(query, "apiKey=")) {
+            size_t n = (size_t)(strchr(query, '?') - url);
+            if (n >= dst_len) n = dst_len - 1;
+            memcpy(dst, url, n);
+            dst[n] = 0;
+            return dst;
+        }
+        snprintf(dst, dst_len, "%s", url);""")
+    # Keep OpenSubsonic stream URLs out of local paths and Recent. Reuse
+    # the normal asynchronous worker, spinner, cancellation and failure path.
+    signature='startPlaybackAsync(const std::string& path, double resumeOffset, const std::string& name)'
+    replace(app/'core/include/evo/Application.hpp',signature,signature[:-1]+', const std::string& subsonicId = {})')
+    replace(application,signature,signature[:-1]+', const std::string& subsonicId)')
+    replace(application,'struct AsyncStart {','struct AsyncStart {\n    std::string subsonicId;')
+    replace(application,'    g_astart.name = name;', '    g_astart.name = name;\n    g_astart.subsonicId = subsonicId;')
+    replace(application,'    const bool ok = pb && pb->startPlayback(g_astart.path, g_astart.resume);',"""    bool ok = false;
+    if(pb && !g_astart.subsonicId.empty()){
+        PlaybackSource source;
+        source.url=g_astart.path;source.title=g_astart.name;
+        source.provider="subsonic";source.item_id=g_astart.subsonicId;source.no_history=true;
+        ok=pb->startPlaybackSource(source,0);
+        g_astart.path.clear();
+    }else if(pb)ok=pb->startPlayback(g_astart.path,g_astart.resume);""")
+    replace(application,'    const int rc = pthread_create(&g_astart.thread, &attr, async_start_worker, nullptr);',
+            '    const int rc = pthread_create(&g_astart.thread, &attr, async_start_worker, nullptr);\n    if(rc && !subsonicId.empty()){g_astart.path.clear();pthread_attr_destroy(&attr);return false;}')
     replace(application,'        evo_net_poll();','        evo_net_poll();\n        pleazyng_background();')
     replace(application,'    m_shutdownDone = true;', '    m_shutdownDone = true;\n    pleazyng_stop_background();')
     replace(application,'#include "evo/Application.hpp"','''#include "evo/Application.hpp"

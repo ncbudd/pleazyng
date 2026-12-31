@@ -6,6 +6,7 @@
 #include <string.h>
 #include "evo_provider.h"
 #include "evo_net.h"
+#include "evo_error.h"
 #include "evo_stremio_account.h"
 #include "pleazyng/profile_credentials.h"
 static evo_net_cb pending;
@@ -237,6 +238,9 @@ static void addons(void){
     p->sign_out();assert(!p->is_signed_in());
 }
 int main(void){
+    char safe_url[512];
+    assert(!strcmp(evo_url_sanitize("https://example.org/music/rest/stream.view?v=1.16.1&apiKey=private&id=41",
+        safe_url,sizeof safe_url),"https://example.org/music/rest/stream.view"));
     assert(evo_provider_mgr_init()==7);
     const char *names[]={"iptv","xtream","nuvio","addons","jellyfin","emby","plex"};
     for(int i=0;i<7;i++){

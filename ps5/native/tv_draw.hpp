@@ -240,14 +240,15 @@ static void pleazyngCard(DrawList &list,const Context &ctx,const plztv::Poster &
     const float lift=card.focus.sample(focused,pleazyng_appearance()->still,CardFocus::Clock::now());
     const float dx=lift*focusGrowth(width),dy=lift*focusGrowth(height);
     Rect r{x-.5f*dx,y-.5f*dy,width+dx,height+dy};
-    if(lift>0)list.glow(r,landscapeRadius,20,accent.with_alpha(.33f*lift));
+    const float radius=width>height?landscapeRadius:posterRadius;
+    if(lift>0)list.glow(r,radius,20,accent.with_alpha(.33f*lift));
     auto tex=card.pixels.empty()?0:ctx.textures.pixels(card.pixels.data(),card.width,card.height,
         reinterpret_cast<std::uint64_t>(card.pixels.data()));
     if(tex){
-        draw_art_fit(list,tex,card.width,card.height,r,landscapeRadius,
+        draw_art_fit(list,tex,card.width,card.height,r,radius,
                      kWhite.with_alpha(restBrightness+lift*(1.f-restBrightness)),p.surface_sel,p.surface);
     }else{
-        list.gradient_rect(r,landscapeRadius,kWhite.with_alpha(.12f),kWhite.with_alpha(.055f));
+        list.gradient_rect(r,radius,kWhite.with_alpha(.12f),kWhite.with_alpha(.055f));
         if(auto icon=ctx.textures.icon(std::string("../icons/")+(card.icon.empty()?"icon_list_video":card.icon)+".png"))
             list.image(icon,{r.cx()-25,r.cy()-57,50,50},::hui::gfx::kFullUv,p.text_muted);
         ui::text(list,f.semibold,fit(f.semibold,card.provider,21,width-22),r.cx(),r.cy()+40,
@@ -273,7 +274,7 @@ static void pleazyngCard(DrawList &list,const Context &ctx,const plztv::Poster &
         if(lift<1)list.rounded_rect(bar,0,Color::rgb(platinum,.25f*(1.f-lift)));
     }
     if(focused){
-        list.bordered_rect(r.inset(-1.6f*focusRingGap),landscapeRadius+2,
+        list.bordered_rect(r.inset(-1.6f*focusRingGap),radius+2,
                            kWhite.with_alpha(0),focusOutlineWidthPixels(pleazyng_appearance()->strongFocus),
                            kWhite.with_alpha(focusRingAlpha));
     }
@@ -379,15 +380,24 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
         float x=contentLeft;
         const float room=right-x-(compactTabs?170:0);
         float used=0;
-        for(const auto& name:g->tabs)used+=f.semibold.font->measure(name,23)+46;
+        constexpr float gap=12.8f;
+        for(const auto& name:g->tabs)used+=f.semibold.font->measure(name,tabLabelSize)+2*tabPadding+gap;
         const float scale=std::min(1.f,room/used);
         for(int i=0;i<int(g->tabs.size());++i){
             const auto& name=g->tabs[i];
             const bool focus=i==g->control,active=i==g->tab;
-            const float width=(f.semibold.font->measure(name,23)+38)*scale;
-            list.rounded_rect({x,y,width,49},24,focus?kWhite:active?accent.with_alpha(.48f):p.surface_sel);
-            ui::text(list,f.semibold,name,x+.5f*width,y+32,23*scale,focus?p.bg_top:active?kWhite:p.text_muted,Align::center);
-            x+=width+8*scale;
+            const float width=(f.semibold.font->measure(name,tabLabelSize)+2*tabPadding)*scale;
+            if(focus){
+                Rect r{x,y,width,tabHeight};
+                list.bordered_rect(r,tabFocusRadius,kWhite,focusOutlineWidthPixels(pleazyng_appearance()->strongFocus),
+                                   kWhite.with_alpha(focusRingAlpha));
+            }else if(active){
+                list.rounded_rect({x+tabPadding*scale,y+tabHeight+tabLineGap,tabLineWidth,tabLineHeight},
+                                  tabLineHeight/2,Color::rgb(platinum));
+            }
+            ui::text(list,f.semibold,name,x+.5f*width,y+tabHeight*.5f+tabLabelSize*.34f,tabLabelSize*scale,
+                     focus?p.bg_top:active?kWhite:Color::rgb(textTertiary),Align::center);
+            x+=width+gap*scale;
         }
         if(g->second>=0){
             if(g->second)ui::text(list,f.semibold,g->recentTitle,contentLeft,grid.top-24,25,kWhite);
@@ -516,10 +526,10 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
     const Color ink=Color::rgb(plztv::canvas),accent=Color::rgb(plztv::neutralAccent);
     list.rounded_rect({0,0,1920,1080},0,ink);
     if(!a.solid)list.glow({x,-320,left,480},160,580,accent.with_alpha(.14f));
-    auto tile=[&](Rect r,bool focus,bool selected=false){
+    auto tile=[&](Rect r,bool focus,bool selected=false,float radius=plztv::rowRadius){
         const auto fill=focus?kWhite:(selected?accent.with_alpha(.22f):p.surface);
-        list.rounded_rect(r,16,fill);
-        if(focus && a.strongFocus)list.bordered_rect(r.inset(-5),20,ink.with_alpha(0),4,accent);
+        list.rounded_rect(r,radius,fill);
+        if(focus && a.strongFocus)list.bordered_rect(r.inset(-5),radius+4,ink.with_alpha(0),4,accent);
     };
     auto label=[&](const std::string& value,float px,float py,float size,float width,Color color){
         ui::text(list,f.semibold,fit(f.semibold,value,size,width),px,py,size,color);
@@ -540,7 +550,7 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
             float px=x+(left+10)/6*(k%6),py=337+82*(k/6);
             bool on=v.keyboard && v.key==k;
             Rect box{px,py,(left+10)/6-10,70};
-            tile(box,on);
+            tile(box,on,false,plztv::keyRadius);
             const auto key=k<36?std::string(1,plztv::keyboardKeys[k]):tail[k-36];
             ui::text(list,f.semibold,key,box.cx(),py+44,k<36?26:18,on?ink:kWhite,Align::center);
         }
@@ -596,7 +606,7 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
         for(size_t i=0;i<v.rows.size();i++){
             const auto& r=v.rows[i];
             const float py=215+i*pitch;
-            tile({split,py,width,pitch-9},r.selected);
+            tile({split,py,width,pitch-9},r.selected,false,plztv::tallRowRadius);
             label(r.title,split+23,py+pitch*.39f,25,r.badge.empty()?width-46:width-269,r.selected?ink:kWhite);
             label(r.badge,split+width-223,py+pitch*.39f,18,197,r.selected?ink:accent);
             label(r.description,split+23,py+pitch*.74f,19,width-46,r.selected?ink:p.text_muted);

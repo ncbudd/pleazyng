@@ -19,6 +19,7 @@ def generate(out):
     tokens = (THEME / "ng_tokens.dart").read_text()
     # NgFocusStyle.cardGap is the focus ring inset. Home shelves use the
     # distinct NgTokens.cardGap from the layout constructor below it.
+    typography = tokens
     tokens = extract_constructor(tokens)
     navigation = (ROOT / "lib/navigation/navigation_tabs.dart").read_text()
     lines = ["// Generated from the Flutter TV design and navigation sources.",
@@ -29,6 +30,21 @@ def generate(out):
             raise ValueError(f"Missing TV design constant {name}")
         return match.group(1)
 
+    settle = (ROOT / "lib/ng/tv/kit/ng_tab_settle.dart").read_text()
+    ms = extract(settle, r"ngTabSettle = Duration\(milliseconds: (\d+)\)", "ngTabSettle")
+    lines.append(f"inline constexpr int tabSettleMs={int(ms)};")
+    surfaces = (ROOT / "lib/ng/tv/widgets/ng_surfaces.dart").read_text()
+    tab = surfaces.split("class NgTab extends StatelessWidget {", 1)[1].split("class NgKey ", 1)[0]
+    for name, source, pattern in (
+        ("tabHeight", tab, r"AnimatedContainer\(\s*duration: tokens.focusMove,\s*height: ([\d.]+),"),
+        ("tabPadding", tab, r"EdgeInsets.symmetric\(horizontal: ([\d.]+)\)"),
+        ("tabLineGap", tab, r"const SizedBox\(height: ([\d.]+)\)"),
+        ("tabLineWidth", tab, r"child: Container\(\s*width: ([\d.]+),"),
+        ("tabLineHeight", tab, r"child: Container\(\s*width: [\d.]+,\s*height: ([\d.]+),"),
+        ("tabLabelSize", typography, r"TextStyle tabLabel[^\n]+=> text\(\s*([\d.]+),"),
+    ):
+        metric = extract(source, pattern, name)
+        lines.append(f"inline constexpr float {name}={float(metric)}f*1.6f;")
     guide = (ROOT / "lib/ng/tv/livetv/ng_livetv_guide.dart").read_text()
     for name in ("channelWidth", "rowHeight", "rowGap", "rulerHeight", "stripHeight", "minutesVisible"):
         raw = extract(guide, rf"static const double {name} = ([\d.]+);", name)
@@ -48,6 +64,7 @@ def generate(out):
     # TV widgets use a 1200-wide logical canvas. The native renderer uses 1920.
     for name in ("contentLeft", "contentRightInset", "railSheetLeft", "railSheetInset", "railSheetRadius",
                  "railOpenWidth", "railRestWidth", "railMarkSize", "railIconSize", "railRowHeight",
+                 "tabFocusRadius", "rowRadius", "tallRowRadius", "keyRadius", "panelRadius",
                  "heroTitleSize", "heroArtHeight", "heroHeight", "gridRowPitch", "captionGap", "posterRadius", "cardGap", "landscapeRadius", "buttonHeight"):
         size = extract(tokens, rf"this\.{name} = ([\d.]+),", name)
         lines.append(f"inline constexpr float {name}={float(size)}f*1.6f;")
