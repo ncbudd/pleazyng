@@ -2,6 +2,7 @@
 #include "main10_fixture.h"
 #include <assert.h>
 #include <stdio.h>
+#include <libavutil/time.h>
 #include <libswscale/swscale.h>
 
 extern void test_arm(void);
@@ -582,7 +583,7 @@ int main(int argc,char **argv){
         uint64_t token=f.frameToken;
         assert(!!token==(n<2) && pleazyng_dv_tiled());
         test_present(enhancement->pts);
-        if(!n){plz_fel_reset(&f,0);assert(!f.scratch && !f.scratchBytes);}
+        if(!n){plz_fel_reset(&f,0);assert(!f.scratch && !f.scratchBytes && !f.curveStorage);}
         if(n<2){
             pleazyng_dv_observe_flip(token,enhancement->pts-1);
             assert(!pleazyng_dv_observed());
@@ -591,6 +592,37 @@ int main(int argc,char **argv){
         }
         test_complete(n!=0);
     }
+    // Keep the decoder reference live and exercise the ordinary output
+    // queue after the one-shot probe. Every frame must reach the mock sink.
+    const char *requested=getenv("PLEAZYNG_FEL_FRAMES");
+    int frames=requested?atoi(requested):4;
+    assert(frames>=1 && frames<=43200);
+    void *curves=f.curveStorage;
+    assert(curves && scratch);
+    int late=0;
+    int64_t total=0,peak=0;
+    AVFrame *reference=rectangle(3840,2160,512);
+    for(int n=0;n<frames;n++){
+        int64_t pts=1000000+(int64_t)n*1000000/24;
+        AVFrame *display=av_frame_clone(reference);
+        assert(display);
+        display->pts=enhancement->pts=pts;
+        int64_t start=av_gettime_relative();
+        assert(plz_compose_timed(&f,display,enhancement,md,pts));
+        assert(!f.frameToken && curves==f.curveStorage && scratch==f.scratch);
+        test_present(pts);
+        test_complete(1);
+        int64_t elapsed=av_gettime_relative()-start;
+        total+=elapsed;
+        if(elapsed>peak)peak=elapsed;
+        if(elapsed*24>1000000)late++;
+        assert(plz_row(reference,0,0)[0]==512);
+        av_frame_free(&display);
+    }
+    av_frame_free(&reference);
+    printf("4K FEL compose and mock scanout: %d frames, %d late, %.2f ms mean, %.2f ms peak\n",
+           frames,late,total/(1000.*frames),peak/1000.);
+    plz_fel_reset(&f,0); // The next fixture seeks back to PTS 43.
     AVDOVINLQParams original[3];
     memcpy(original,m->nlq,sizeof(original));
     test_arm();

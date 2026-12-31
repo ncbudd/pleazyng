@@ -311,6 +311,17 @@ class Counters(unittest.TestCase):
         self.assertEqual(hardware.counters(switch, ["tenBit"]), ["tenBit absent"])
         base = dict(switch, rpuOnly=0, baseTenBit=157, tenBit=0)
         self.assertFalse(hardware.counters(base, ["baseTenBit"]))
+        route = dict(base, hevcHardware=0, hevcSoftware=157, toneMapped=157, displayQueried=1, hdrFormats=3)
+        self.assertFalse(hardware.counters(route, ["hevcSoftware", "toneMapped", "baseTenBit"]))
+        self.assertEqual(hardware.counters(route, ["hevcHardware"]), ["hevcHardware absent"])
+        self.assertFalse(hardware.counters(dict(route, displayQueried=0, hdrFormats=0), []))
+        for key, value in (("hevcHardware", 1), ("toneMapped", 156), ("displayQueried", 0),
+                           ("displayQueried", 2), ("hdrFormats", 4)):
+            with self.assertRaises(ValueError):
+                hardware.counters(dict(route, **{key: value}), [])
+        del route["hevcHardware"]
+        with self.assertRaises(ValueError):
+            hardware.counters(route, [])
         self.assertTrue(hardware.counters(base, ["tenBit"]))
         self.assertTrue(hardware.counters(dict(base, baseTenBit=156), ["baseTenBit"]))
         with self.assertRaises(ValueError):

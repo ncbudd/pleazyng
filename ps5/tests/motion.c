@@ -59,6 +59,11 @@ static void check_search(void){
             for(int dy=-4;dy<=4;dy++){
                 uint16_t cost[9];
                 plz_sad_row(&a,&b,16,16,dy,cost);
+                if(av_get_cpu_flags()&AV_CPU_FLAG_SSSE3){
+                    uint16_t accelerated[9];
+                    plz_sad_row_ssse3(&a,&b,16,16,dy,accelerated);
+                    assert(!memcmp(cost,accelerated,sizeof(cost)));
+                }
                 for(int dx=-4;dx<=4;dx++)
                     assert(cost[dx+4]==plz_sad(&a,&b,16,16,dx,dy));
             }

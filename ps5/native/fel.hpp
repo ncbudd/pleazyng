@@ -126,6 +126,7 @@ typedef struct {
     void *packJob;
     uint16_t *scratch;
     size_t scratchBytes;
+    void *curveStorage;
     AVBufferPool *displayPool;
     size_t displayBytes;
     // Only a presenter with atomic DV signalling may bind this at open.
@@ -142,6 +143,7 @@ static void plz_fel_reset(plz_fel *f,int close){
     if(f->probeToken)pleazyng_dv_revoke(f->probeToken);
     f->probeToken=f->frameToken=0;
     av_freep(&f->scratch);
+    av_freep(&f->curveStorage);
     f->scratchBytes=0;
     av_buffer_pool_uninit(&f->displayPool);
     f->displayBytes=0;
@@ -1000,14 +1002,19 @@ static int plz_map_display(plz_fel *f,AVFrame *b,AVFrame *e,plz_curve *t,uint16_
     return 1;
 }
 
+// Workers join before the next picture. Reuse storage, rebuilding all
+// mapping and residual values from the current picture's metadata.
+static plz_curve *plz_frame_curves(plz_fel *f){
+    if(!f->curveStorage)f->curveStorage=av_malloc(3*sizeof(plz_curve));
+    return (plz_curve*)f->curveStorage;
+}
+
 static int plz_compose_planes(plz_fel *f,AVFrame *b,AVFrame *e,const AVDOVIMetadata *md,uint16_t *opponent,
                               const plz_main10_view *native){
     if(!plz_fel_pair_valid(b,e))return 0;
-    plz_curve *t=av_malloc(sizeof(*t)*3);
-    if(!t || !plz_fel_tables(md,t)){av_free(t);return 0;}
-    int ok=plz_map_display(f,b,e,t,opponent,native);
-    av_free(t);
-    return ok;
+    plz_curve *t=plz_frame_curves(f);
+    if(!t || !plz_fel_tables(md,t))return 0;
+    return plz_map_display(f,b,e,t,opponent,native);
 }
 
 static inline int plz_pts_match(const AVFrame *b,int64_t pts){
@@ -1080,17 +1087,16 @@ static inline uint64_t plz_single_source_carrier(plz_fel *f,AVFrame *src,const A
     if(native){
         if(!plz_nv12_10_valid(native,src->width,src->height))return 0;
     }else if(!plz_fel_pair_valid(src,src))return 0;
-    plz_curve *t=av_malloc(3*sizeof(*t));
-    if(!t || !plz_mapping_tables(md,t,profile)){av_free(t);return 0;}
+    plz_curve *t=plz_frame_curves(f);
+    if(!t || !plz_mapping_tables(md,t,profile))return 0;
     plz_auto_output(f,src->width,src->height);
     const int probe=pleazyng_dv_claim();
-    if(!probe && !f->output){av_free(t);return 0;}
+    if(!probe && !f->output)return 0;
     const uint64_t epoch=f->output?pleazyng_dv_epoch(f->output):0;
     const int w=src->width,h=src->height;
     const size_t pixels=(size_t)w*h;
     uint16_t *full=plz_opponent_buffer(f,pixels*3);
     if(full)plz_map_rows(f,src,NULL,t,full,native);
-    av_free(t);
     uint64_t token=0;
     if(probe){
         token=pleazyng_dv_finish_sliced(md,full,w,h,pts,profile,plz_dispatch,f);

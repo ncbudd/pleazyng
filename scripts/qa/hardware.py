@@ -205,7 +205,7 @@ def reports(catalog):
             cases["atomFeed"] = ("Open the public HTTPS /atom.xml. Verify one episode named Atom pulse, MP3 audio "
                                  "and no playback of the alternate video link.")
         if platform == "switch2":
-            cases["main10"] += ". Enable HDR to SDR and run counters with --expect baseTenBit."
+            cases["main10"] += ". Enable HDR to SDR and run counters with --expect hevcSoftware baseTenBit toneMapped. Record displayQueried and hdrFormats separately from actual HDMI output."
             cases["p7fel"] += " Run counters with --expect fel tenBit. Check SDR gradients through a seek."
             cases["feeds"] = ("In Audio and podcasts use X to open HTTPS /feed.xml and /podcast.xml separately. "
                               "Download both episodes. Stop, restart offline and play from the saved position. "
@@ -577,6 +577,9 @@ def counters(data, expect):
         fields = common | {"decoded", "shown", "dropped", "midpointMisses", "seeks",
                            "rebuffers", "serverConverted", "elapsedMs"}
         fields.update(k for k in ("tenBit", "baseTenBit") if k in data)
+        route = {"hevcHardware", "hevcSoftware", "toneMapped", "displayQueried", "hdrFormats"}
+        if route.intersection(data):
+            fields.update(route)
     elif device == "xbox":
         fields = common | {"width", "height", "profile", "sourceFrames", "overBudget",
                            "peakUs", "gpu", "d3d11va"}
@@ -596,6 +599,14 @@ def counters(data, expect):
         raise ValueError("Inconsistent picture counts")
     if data.get("toneMapped", 0) > frames:
         raise ValueError("Inconsistent SDR tone mapping count")
+    if device == "switch2" and "displayQueried" in data:
+        if data["displayQueried"] > 1 or data["hdrFormats"] > 3 or (
+                not data["displayQueried"] and data["hdrFormats"]):
+            raise ValueError("Invalid Switch 2 display capabilities")
+        if data["hevcHardware"] + data["hevcSoftware"] > frames:
+            raise ValueError("Inconsistent HEVC picture counts")
+        if data.get("baseTenBit", 0) > data["toneMapped"]:
+            raise ValueError("Base Main10 frames require HDR conversion")
     if data.get("baseTenBit", 0) > frames - data["fel"] - data["rpuOnly"]:
         raise ValueError("Inconsistent Main10 base picture count")
     if data.get("tenBit", 0) > data["fel"] + data["rpuOnly"]:
@@ -605,7 +616,7 @@ def counters(data, expect):
     for key in expect:
         if key not in fields or not data[key]:
             issues.append(f"{key} absent")
-        elif key in ("fel", "rpuOnly", "tenBit", "baseTenBit", "toneMapped", "gpu", "d3d11va") and data[key] < frames:
+        elif key in ("fel", "rpuOnly", "tenBit", "baseTenBit", "hevcHardware", "hevcSoftware", "toneMapped", "gpu", "d3d11va") and data[key] < frames:
             issues.append(f"{key} covered only {data[key]} of {frames} source frames")
     return issues
 
@@ -925,7 +936,7 @@ def main():
     generated.add_argument("--long", choices=("hevc", "h264"), help="Build and serve a temporary 31-minute UHD test")
     stats = commands.add_parser("counters")
     stats.add_argument("file", type=Path)
-    stats.add_argument("--expect", nargs="+", choices=("fel", "rpuOnly", "tenBit", "baseTenBit", "toneMapped", "d3d11va", "gpu", "midpoints"), default=[])
+    stats.add_argument("--expect", nargs="+", choices=("fel", "rpuOnly", "tenBit", "baseTenBit", "hevcHardware", "hevcSoftware", "toneMapped", "d3d11va", "gpu", "midpoints"), default=[])
     ps5 = commands.add_parser("ps5", help="Review an exported PS5 playback diagnostics file")
     ps5.add_argument("file", type=Path)
     ps5.add_argument("--expect", choices=("fel", "neural", "neural-fast", "grid"), required=True)

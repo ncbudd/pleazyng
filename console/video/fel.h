@@ -2,6 +2,9 @@
 // Portable nested HEVC decoder. No PS5 services, HDMI metadata or x86 intrinsics.
 #pragma once
 #include <stdbool.h>
+#if defined(__ARM_NEON) && defined(__AARCH64EL__)
+#include <arm_neon.h>
+#endif
 #include "portable_fel.h"
 #include "dv_base.h"
 
@@ -155,13 +158,26 @@ static inline bool plz_pack_main10(const AVFrame *f,uint8_t *luma,uint8_t *uv,in
     for(int y=0;y<f->height;y++) {
         const uint16_t *row=(const uint16_t *)(f->data[0]+(ptrdiff_t)y*f->linesize[0]);
         uint8_t *dst=luma+(ptrdiff_t)y*pitch*2;
-        for(int x=0;x<f->width;x++)plz_store_code(dst,x,row[x],1);
+        int x=0;
+#if defined(__ARM_NEON) && defined(__AARCH64EL__)
+        for(;x+8<=f->width;x+=8)
+            vst1q_u8(dst+2*x,vreinterpretq_u8_u16(vshlq_n_u16(vld1q_u16(row+x),6)));
+#endif
+        for(;x<f->width;x++)plz_store_code(dst,x,row[x],1);
     }
     for(int y=0;y<f->height/2;y++) {
         const uint16_t *u=(const uint16_t *)(f->data[1]+(ptrdiff_t)y*f->linesize[1]);
         const uint16_t *v=(const uint16_t *)(f->data[2]+(ptrdiff_t)y*f->linesize[2]);
         uint8_t *dst=uv+(ptrdiff_t)y*pitch*2;
-        for(int x=0;x<f->width/2;x++) {
+        int x=0;
+#if defined(__ARM_NEON) && defined(__AARCH64EL__)
+        for(;x+8<=f->width/2;x+=8) {
+            uint16x8x2_t pairs=vzipq_u16(vshlq_n_u16(vld1q_u16(u+x),6),vshlq_n_u16(vld1q_u16(v+x),6));
+            vst1q_u8(dst+4*x,vreinterpretq_u8_u16(pairs.val[0]));
+            vst1q_u8(dst+4*x+16,vreinterpretq_u8_u16(pairs.val[1]));
+        }
+#endif
+        for(;x<f->width/2;x++) {
             plz_store_code(dst,2*x,u[x],1);
             plz_store_code(dst,2*x+1,v[x],1);
         }

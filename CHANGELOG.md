@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- PS5 motion smoothing distributes work more evenly across CPU cores. Dolby Vision playback reuses memory for per-frame mapping tables.
+- Switch 2 accelerates ten-bit HEVC frame conversion and reports the decoder, HDR conversion and connected display capabilities separately.
+
 - Switch 2 keeps ten-bit colour through HDR-to-SDR tone mapping for software-decoded Main10 video when memory allows.
 
 - PS5 neural motion smoothing now processes four input channels together to reduce GPU work.

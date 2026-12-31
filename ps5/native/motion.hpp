@@ -398,11 +398,16 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
     return PLZ_REFINE_APPLIED;
 }
 
+// Split evenly across both the four- and six-worker pools. Extra bands
+// let idle workers take moving regions when other tiles are stationary.
+enum { PLZ_FLOW_BANDS=24 };
+
 typedef struct {
     const AVFrame *a,*b;
     AVFrame *m;
     plz_refinement *r;
-    int tiles[8],poor[8];
+    int tiles[PLZ_FLOW_BANDS],poor[PLZ_FLOW_BANDS];
+    int ssse3;
 } plz_flow_job;
 
 typedef struct {
@@ -494,6 +499,37 @@ static inline void plz_sad_row(const AVFrame *a,const AVFrame *b,int x,int y,int
     costs[8]=(uint16_t)(ten?(edge+2)>>2:edge);
 }
 
+// Reverse eight horizontal candidates in one byte shuffle. Keep dx=4
+// separate so a search touching the frame edge never reads padding.
+__attribute__((target("ssse3")))
+static void plz_sad_row_ssse3(const AVFrame *a,const AVFrame *b,int x,int y,int dy,uint16_t costs[9]){
+    const int ten=b->format==AV_PIX_FMT_YUV420P10LE;
+    const __m128i reverse=_mm_setr_epi8(14,15,12,13,10,11,8,9,6,7,4,5,2,3,0,1);
+    const __m128i expand=_mm_setr_epi8(7,-1,6,-1,5,-1,4,-1,3,-1,2,-1,1,-1,0,-1);
+    __m128i sum=_mm_setzero_si128();
+    int edge=0;
+    for(int j=2;j<16;j+=4){
+        const uint8_t *p=a->data[0]+(y+j-dy)*a->linesize[0];
+        const uint8_t *q=b->data[0]+(y+j+dy)*b->linesize[0];
+        for(int i=x+2;i<x+16;i+=4){
+            __m128i left,right;
+            if(ten){
+                edge+=abs(((const uint16_t*)p)[i-4]-((const uint16_t*)q)[i+4]);
+                left=_mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(p+2*(i-3))),reverse);
+                right=_mm_loadu_si128((const __m128i*)(q+2*(i-4)));
+            }else{
+                edge+=abs(p[i-4]-q[i+4]);
+                left=_mm_shuffle_epi8(_mm_loadl_epi64((const __m128i*)(p+i-3)),expand);
+                right=_mm_unpacklo_epi8(_mm_loadl_epi64((const __m128i*)(q+i-4)),_mm_setzero_si128());
+            }
+            sum=_mm_add_epi16(sum,_mm_abs_epi16(_mm_sub_epi16(left,right)));
+        }
+    }
+    if(ten)sum=_mm_srli_epi16(_mm_add_epi16(sum,_mm_set1_epi16(2)),2);
+    _mm_storeu_si128((__m128i*)costs,sum);
+    costs[8]=(uint16_t)(ten?(edge+2)>>2:edge);
+}
+
 // Pair the two predictions for each pixel and accumulate in 32 bits.
 // One final rounding step gives the same result as the scalar path.
 static inline __m128i plz_blend8(__m128i still,__m128i warp,unsigned weight){
@@ -521,7 +557,8 @@ static void plz_motion_rows(void *arg,int job,int thread,int jobs,int threads){
             if(zero>32){
                 for(int u=-4;u<=4;u++){
                     uint16_t costs[9];
-                    plz_sad_row(a,b,x,y,u,costs);
+                    if(ctx->ssse3)plz_sad_row_ssse3(a,b,x,y,u,costs);
+                    else plz_sad_row(a,b,x,y,u,costs);
                     // Keep the original tie order and runner-up confidence.
                     for(int v=-4;v<=4;v++){
                         if(!u && !v)continue;
@@ -630,12 +667,13 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         s->refine=av_mallocz(sizeof(*s->refine));
     // Both ANVIL models target SDR. Preserve HDR transfer and gamut
     // through the full-resolution motion confidence path.
-    s->work=(plz_flow_job){.a=a,.b=b,.m=m,.r=try_anvil?s->refine:NULL};
+    s->work=(plz_flow_job){.a=a,.b=b,.m=m,.r=try_anvil?s->refine:NULL,
+                           .ssse3=av_get_cpu_flags()&AV_CPU_FLAG_SSSE3};
     if(b->height>=480 && !s->workers)avpriv_slicethread_create(&s->workers,&s->work,plz_motion_rows,NULL,b->height>=2160?6:4);
-    if(s->workers)avpriv_slicethread_execute(s->workers,8,0);
+    if(s->workers)avpriv_slicethread_execute(s->workers,PLZ_FLOW_BANDS,0);
     else plz_motion_rows(&s->work,0,0,1,1);
     int tiles=0,poor=0;
-    for(int i=0;i<8;i++){tiles+=s->work.tiles[i];poor+=s->work.poor[i];}
+    for(int i=0;i<PLZ_FLOW_BANDS;i++){tiles+=s->work.tiles[i];poor+=s->work.poor[i];}
     // Treat a widespread matching failure as an edit, not a pan.
     ok=tiles && poor*3<tiles;
     if(ok && eligible && s->anvil_cooldown){

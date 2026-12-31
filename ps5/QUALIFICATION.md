@@ -115,6 +115,19 @@ The Main10 conversion test compares every RGBA pixel of an aligned 4K surface wi
 
 **ANVIL-S Fast** and **ANVIL-M Fast** use full-resolution motion and apply a lower-resolution correction. A 3840 × 2160 input starts with 16 × 16 motion-aligned averages, reflected padding to 240 × 144 and a bilinear correction on all three full-size output planes. A deadline miss halves both inference dimensions, up to two steps (128 × 80, then 64 × 48 after padding), while leaving full-resolution motion search intact. Fast tries the smaller graph on the next pair and keeps the active model weights in memory. If motion alone exhausts the budget or the smallest graph still misses, it backs off for up to 24 eligible midpoints. Restoring one resolution step requires 120 consecutive corrections using at most three quarters of the interval. Read the reported graph size and measure cadence, ANVIL use and playback recovery on PS5 and PS5 Pro.
 
+The motion search divides pictures into 24 bands for the four- and
+six-worker pools. SSSE3 handles eight horizontal candidates per vector,
+with the ninth candidate kept scalar at the edge. The motion test checks
+the costs against the SSE2 and scalar implementations at both bit depths.
+
+Set `PLEAZYNG_FEL_FRAMES=7200` when running `ps5/tests/controller.sh` to
+exercise five minutes of 24 fps timestamps without pacing. Each iteration
+keeps a decoder reference alive, applies a synthetic 1920 × 1080 residual
+to a 3840 × 2160 base and checks the 12-bit carrier at the simulated sink.
+Timing includes reconstruction, packing and simulated scanout, excluding
+HEVC decoding and physical HDMI. The test checks storage reuse, then
+flushes before seeking back to the single-layer fixtures.
+
 Set `PLEAZYNG_FAST_FRAMES=7200` when running `ps5/tests/controller.sh` for 7,200 intervals per Fast model using alternating, shifted 4K 10-bit test frames. The host test runs without pacing or decode. It reports applied corrections, deadline stops, late midpoints and the mean time for applied corrections. The skipped count reports recovery midpoints separately. Keep full-rate, real-content console qualification separate.
 
 The 2026-12-28 host run applied 6,658/7,200 S Fast corrections at 20.65 ms mean, with 83 deadline stops, 459 recovery skips and 112 late midpoints. M Fast applied 6,934/7,200 at 19.30 ms, with 22 stops, 244 skips and 35 late midpoints. These are unpaced host measurements without decode; they do not establish PS5 or PS5 Pro playback cadence.

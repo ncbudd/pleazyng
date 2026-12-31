@@ -446,9 +446,14 @@ edit("main.c","        uiDrawNotices(app.notice_views,", "        if(app.player)
 
 # Count what reached the presenter, excluding previews, stale queue entries
 # and skipped midpoints. The standalone JSON never includes source paths.
-edit("video.h", "    unsigned shown;", """    unsigned fel, rpu, ten_bit, base_ten_bit, midpoints, budget_misses;
+edit("video.h", "    unsigned shown;", """    unsigned fel, rpu, ten_bit, base_ten_bit, hevc_hw, hevc_sw, tone_mapped, midpoints, budget_misses;
     unsigned shown;""")
 edit("video.c","        v->stats.shown++;","""        v->stats.shown++;
+        if (v->fmt->streams[v->stream]->codecpar->codec_id == AV_CODEC_ID_HEVC) {
+            if (v->decoder_open) ++v->stats.hevc_hw;
+            else ++v->stats.hevc_sw;
+        }
+        if (v->hdr_convert && v->hdr != HDR_NONE && plzHdrShaderReady()) ++v->stats.tone_mapped;
         if (v->shown.plz.used) {
             if (v->shown.plz.wide) ++v->stats.ten_bit;
             if (v->shown.plz.residual) ++v->stats.fel;
@@ -471,12 +476,21 @@ edit("main.c","    VideoStats s = playerStats(app->player);",r'''    VideoStats 
     appConfigPath(path, sizeof(path), "last-playback.json");
     FILE *stats_file=fopen(path,"w");
     if(stats_file) {
+        // Borrow the active window's display. A format mask describes
+        // capabilities only. Never infer an active HDMI transfer from it.
+        Vi2Display *display=NULL;
+        Vi2DisplayModeCapability modes={0};
+        NWindow *window=nwindowGetDefault();
+        int queried=window && R_SUCCEEDED(nwindowGetVi2Display(window,&display)) && display &&
+            R_SUCCEEDED(vi2QueryDisplayModeCapability(display,&modes));
         fprintf(stats_file,
             "{\"schema\":1,\"platform\":\"switch2\",\"session\":%lld,\"decoded\":%u,\"shown\":%u,"
             "\"dropped\":%u,\"fel\":%u,\"rpuOnly\":%u,\"tenBit\":%u,\"baseTenBit\":%u,\"midpoints\":%u,"
+            "\"hevcHardware\":%u,\"hevcSoftware\":%u,\"toneMapped\":%u,\"displayQueried\":%d,\"hdrFormats\":%u,"
             "\"midpointMisses\":%u,\"seeks\":%u,\"rebuffers\":%u,\"serverConverted\":%d,"
             "\"elapsedMs\":%llu,\"error\":%d}\n",
-            (long long)plzSoak.session,s.decoded,s.shown,s.dropped,s.fel,s.rpu,s.ten_bit,s.base_ten_bit,s.midpoints,s.budget_misses,
+            (long long)plzSoak.session,s.decoded,s.shown,s.dropped,s.fel,s.rpu,s.ten_bit,s.base_ten_bit,s.midpoints,
+            s.hevc_hw,s.hevc_sw,s.tone_mapped,queried,queried?(unsigned)(modes.hdr_output_formats&3):0,s.budget_misses,
             app->seeks,playerRebuffers(app->player),!!app->playing_converted,
             (unsigned long long)((nowNs()-app->started)/1000000),!!(error && error[0]));
         fclose(stats_file);
