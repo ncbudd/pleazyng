@@ -3,6 +3,28 @@ import { createDvr, setupDvr } from "./dvr.js";
 import { parsePrivateProfile } from "./private-profile.js";
 export const demoServer = "https://demo.jellyfin.org/stable";
 const pageSize = 40;
+const maxOpenSubsonicResponseBytes = 8 * 1024 * 1024;
+
+async function openSubsonicJson(response) {
+  const advertised = Number(response.headers.get("content-length"));
+  if (Number.isFinite(advertised) && advertised > maxOpenSubsonicResponseBytes) throw new Error("Music response too large");
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("Missing music response");
+  const decoder = new TextDecoder();
+  let size = 0, body = "";
+  try {
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxOpenSubsonicResponseBytes) throw new Error("Music response too large");
+      body += decoder.decode(value, {stream:true});
+    }
+    return JSON.parse(body + decoder.decode());
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
 
 function layerFlag(flag) {
   return flag === true || flag === 1 || flag === "1" || flag === "true";
@@ -87,7 +109,7 @@ export async function connect(provider, address, username, password, privateProx
     if (!token || token.length > 1800) throw new Error("Missing or oversized OpenSubsonic API key");
     const params = new URLSearchParams({apiKey:token, v:"1.16.1", c:"Pleazyng-Vega", f:"json"});
     const response = await request("/rest/ping.view?" + params.toString());
-    const envelope = (await response.json())["subsonic-response"];
+    const envelope = (await openSubsonicJson(response))["subsonic-response"];
     if (envelope?.status !== "ok") throw new Error("OpenSubsonic authentication failed");
   } else if (plex) {
     token = password.trim();
@@ -157,7 +179,7 @@ export async function connect(provider, address, username, password, privateProx
     if (openSubsonic) {
       const params = (values = {}) => new URLSearchParams({apiKey:token, v:"1.16.1", c:"Pleazyng-Vega", f:"json", ...values});
       const call = async (method, values = {}) => {
-        const data = await (await request("/rest/" + method + ".view?" + params(values).toString())).json();
+        const data = await openSubsonicJson(await request("/rest/" + method + ".view?" + params(values).toString()));
         const envelope = data?.["subsonic-response"];
         if (envelope?.status !== "ok") throw new Error("OpenSubsonic music request failed");
         if (!token) throw new Error("Music session closed");
@@ -183,12 +205,27 @@ export async function connect(provider, address, username, password, privateProx
         const rows = artistCache.slice(start, start + pageSize);
         return {items:sonicRows(rows, "artist"), more:start + pageSize < artistCache.length};
       }
-      if (mode === "albums" || mode === "recent") {
-        const values = {type:mode === "recent" ? "newest" : "alphabeticalByName", size:String(pageSize), offset:String(start)};
+      if (mode === "albums" || mode === "recent" || mode === "frequent") {
+        const type = mode === "recent" ? "newest" : mode === "frequent" ? "frequent" : "alphabeticalByName";
+        const values = {type, size:String(pageSize), offset:String(start)};
         const envelope = await call("getAlbumList2", values);
         const rows = envelope.albumList2?.album;
         const count = Array.isArray(rows) ? rows.length : rows ? 1 : 0;
         return {items:sonicRows(rows, "album"), more:count === pageSize};
+      }
+      if (mode === "starredTracks" || mode === "starredAlbums" || mode === "starredArtists") {
+        const envelope = await call("getStarred2");
+        const starred = envelope.starred2 || {};
+        const key = mode === "starredTracks" ? "song" : mode === "starredAlbums" ? "album" : "artist";
+        const kind = mode === "starredTracks" ? "track" : mode === "starredAlbums" ? "album" : "artist";
+        const rows = Array.isArray(starred[key]) ? starred[key] : starred[key] ? [starred[key]] : [];
+        return {items:sonicRows(rows.slice(start, start + pageSize), kind), more:start + pageSize < rows.length};
+      }
+      if (mode === "playlists") {
+        const envelope = await call("getPlaylists");
+        const rows = Array.isArray(envelope.playlists?.playlist)
+          ? envelope.playlists.playlist : envelope.playlists?.playlist ? [envelope.playlists.playlist] : [];
+        return {items:sonicRows(rows.slice(start, start + pageSize), "playlist"), more:start + pageSize < rows.length};
       }
       if (!validSonicId(target)) throw new Error("Invalid OpenSubsonic browse target");
       if (mode === "artist") {
@@ -205,6 +242,14 @@ export async function connect(provider, address, username, password, privateProx
         if (!album || album.id !== target) throw new Error("OpenSubsonic returned a different album");
         const rows = Array.isArray(album.song) ? album.song : album.song ? [album.song] : [];
         const items = sonicRows(rows.slice(start, start + pageSize), "track", album.artist || "");
+        return {items, more:start + pageSize < rows.length};
+      }
+      if (mode === "playlist") {
+        const envelope = await call("getPlaylist", {id:target});
+        const playlist = envelope.playlist;
+        if (!playlist || playlist.id !== target) throw new Error("OpenSubsonic returned a different playlist");
+        const rows = Array.isArray(playlist.entry) ? playlist.entry : playlist.entry ? [playlist.entry] : [];
+        const items = sonicRows(rows.slice(start, start + pageSize), "track");
         return {items, more:start + pageSize < rows.length};
       }
       throw new Error("Unsupported OpenSubsonic music view");
@@ -510,7 +555,11 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       byId("music-mode").value = musicBrowseMode;
       byId("music-search").hidden = !(openSubsonic && musicMode === "search");
       byId("music-back").hidden = !(openSubsonic && musicStack.length);
-      byId("library-label").textContent = music ? "Tracks" : "Videos";
+      byId("library-label").textContent = !music ? "Videos" : openSubsonic ? ({
+        search:"Tracks", artists:"Artists", albums:"Albums", recent:"Recent albums", frequent:"Most played albums",
+        starredTracks:"Starred tracks", starredAlbums:"Starred albums", starredArtists:"Starred artists",
+        playlists:"Playlists", artist:"Albums", album:"Tracks", playlist:"Tracks",
+      }[musicMode] || "Tracks") : "Tracks";
       byId("watch").textContent = music ? "Play track" : "Play video";
       page = result;
       start = offset;
@@ -524,7 +573,8 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
       if (openSubsonic && page.items.length) {
         list.onchange = () => {
           const selected = page?.items[list.selectedIndex];
-          byId("watch").textContent = selected?.kind === "artist" ? "Open artist" : selected?.kind === "album" ? "Open album" : "Play track";
+          byId("watch").textContent = selected?.kind === "artist" ? "Open artist" :
+            selected?.kind === "album" ? "Open album" : selected?.kind === "playlist" ? "Open playlist" : "Play track";
         };
         list.onchange();
       } else {
@@ -679,7 +729,7 @@ export function setupLibrary(play, clear, privateRequest, privateStorage = () =>
     const owner = session, item = page.items[list.selectedIndex];
     if (!item) return;
     if (playingMusic) {
-      if (provider === "OpenSubsonic" && (item.kind === "artist" || item.kind === "album")) {
+      if (provider === "OpenSubsonic" && ["artist", "album", "playlist"].includes(item.kind)) {
         musicStack.push({mode:musicMode, browseMode:musicBrowseMode, target:musicTarget, query:musicQuery, start});
         musicMode = item.kind;
         musicTarget = item.id;

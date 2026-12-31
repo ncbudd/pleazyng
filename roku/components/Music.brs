@@ -57,9 +57,24 @@ function OpenSubsonicRows(data as dynamic, mode as string) as object
             if GetInterface(groups.artist, "ifArray") <> invalid then rows = groups.artist
             else if GetInterface(groups.artist, "ifAssociativeArray") <> invalid then rows.Push(groups.artist)
         end if
-    else if mode = "albums" or mode = "recent"
+    else if mode = "albums" or mode = "recent" or mode = "frequent"
         result = envelope.albumList2
         if GetInterface(result, "ifAssociativeArray") <> invalid then rows = result.album
+    else if mode = "starredAlbums"
+        result = envelope.starred2
+        if GetInterface(result, "ifAssociativeArray") <> invalid then rows = result.album
+    else if mode = "starredArtists"
+        result = envelope.starred2
+        if GetInterface(result, "ifAssociativeArray") <> invalid then rows = result.artist
+    else if mode = "playlists"
+        result = envelope.playlists
+        if GetInterface(result, "ifAssociativeArray") <> invalid then rows = result.playlist
+    else if mode = "playlist"
+        result = envelope.playlist
+        if GetInterface(result, "ifAssociativeArray") <> invalid and result.id = m.musicTarget then rows = result.entry
+    else if mode = "starredTracks"
+        result = envelope.starred2
+        if GetInterface(result, "ifAssociativeArray") <> invalid then rows = result.song
     else if mode = "artist"
         result = envelope.artist
         if GetInterface(result, "ifAssociativeArray") <> invalid and result.id = m.musicTarget then rows = result.album
@@ -75,16 +90,19 @@ end function
 
 function OpenSubsonicEntry(row as dynamic, mode as string) as dynamic
     if GetInterface(row, "ifAssociativeArray") = invalid then return invalid
-    if mode = "artists"
+    if mode = "artists" or mode = "starredArtists"
         if not SafeOpenSubsonicValue(row.id, 2048) or GetInterface(row.name, "ifString") = invalid or row.name.Trim() = "" then return invalid
         return {title:row.name, action:"musicArtist", id:row.id}
-    else if mode = "albums" or mode = "recent" or mode = "artist"
+    else if mode = "albums" or mode = "recent" or mode = "frequent" or mode = "starredAlbums" or mode = "artist"
         if not SafeOpenSubsonicValue(row.id, 2048) or GetInterface(row.name, "ifString") = invalid or row.name.Trim() = "" then return invalid
         name = row.name
         artist = row.artist
         if mode = "artist" and m.musicArtistName <> "" then artist = m.musicArtistName
         if GetInterface(artist, "ifString") <> invalid and artist.Trim() <> "" then name = artist.Trim() + " — " + name
         return {title:name, action:"musicAlbum", id:row.id, artist:artist}
+    else if mode = "playlists"
+        if not SafeOpenSubsonicValue(row.id, 2048) or GetInterface(row.name, "ifString") = invalid or row.name.Trim() = "" then return invalid
+        return {title:row.name, action:"musicPlaylist", id:row.id}
     else if mode = "album" and GetInterface(row.artist, "ifString") = invalid and m.musicAlbumArtist <> ""
         return MusicTrack({id:row.id, title:row.title, artist:m.musicAlbumArtist}, false, true)
     end if
@@ -97,6 +115,11 @@ function OpenSubsonicHomeRows() as object
         {title:"Browse artists", action:"musicMode", mode:"artists"},
         {title:"Browse albums", action:"musicMode", mode:"albums"},
         {title:"Recent albums", action:"musicMode", mode:"recent"},
+        {title:"Most played albums", action:"musicMode", mode:"frequent"},
+        {title:"Starred tracks", action:"musicMode", mode:"starredTracks"},
+        {title:"Starred albums", action:"musicMode", mode:"starredAlbums"},
+        {title:"Starred artists", action:"musicMode", mode:"starredArtists"},
+        {title:"Playlists", action:"musicMode", mode:"playlists"},
         {title:"Back to Pleazyng", action:"home"}
     ]
 end function
@@ -156,6 +179,15 @@ sub LoadMusic(page as integer)
             albumType = "alphabeticalByName"
             if m.musicMode = "recent" then albumType = "newest"
             path = OpenSubsonicPath(m.server, m.mediaToken, "getAlbumList2", {type:albumType, size:"24", offset:start})
+        else if m.musicMode = "frequent"
+            path = OpenSubsonicPath(m.server, m.mediaToken, "getAlbumList2", {type:"frequent", size:"24", offset:start})
+        else if Left(m.musicMode, 7) = "starred"
+            path = OpenSubsonicPath(m.server, m.mediaToken, "getStarred2", invalid)
+        else if m.musicMode = "playlists"
+            path = OpenSubsonicPath(m.server, m.mediaToken, "getPlaylists", invalid)
+        else if m.musicMode = "playlist"
+            if not SafeOpenSubsonicValue(m.musicTarget, 2048) then return
+            path = OpenSubsonicPath(m.server, m.mediaToken, "getPlaylist", {id:m.musicTarget})
         else if m.musicMode = "artist"
             if not SafeOpenSubsonicValue(m.musicTarget, 2048) then return
             path = OpenSubsonicPath(m.server, m.mediaToken, "getArtist", {id:m.musicTarget})
@@ -196,7 +228,7 @@ function MusicRows(data as dynamic, plex as boolean, page as integer, openSubson
         end if
         if GetInterface(rows, "ifArray") <> invalid
             displayRows = rows
-            localPaging = openSubsonic and (mode = "artists" or mode = "artist" or mode = "album")
+            localPaging = openSubsonic and (mode = "artists" or mode = "artist" or mode = "album" or mode = "playlist" or Left(mode, 7) = "starred" or mode = "playlists")
             if localPaging
                 startIndex = page * 24
                 displayRows = []

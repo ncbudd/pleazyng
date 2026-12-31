@@ -4,7 +4,7 @@
 
 - Windows checks now provision a pinned GnuPG verifier before downloading Java and checking its signature.
 
-- Roku and Vega now browse OpenSubsonic artists, albums and recent albums, open album tracks, and keep track search and playback. The API key stays in the active connection session.
+- OpenSubsonic music now includes playlists, starred artists/albums/tracks and most-played albums in Flutter, Roku and Vega, alongside artist/album browsing and search. Roku and Vega keep the API key in the active connection session.
 
 - Standalone Cast music handoff now sends queues up to 4,096 tracks in acknowledged 32-item, 48 KiB chunks. Playback starts at the selected occurrence, and Pleazyng keeps the sender playing until the complete receiver queue is confirmed.
 

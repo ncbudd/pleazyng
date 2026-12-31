@@ -252,6 +252,9 @@ class OpenSubsonicSourceAdapter extends SourceAdapter {
         _folder('artists', 'Artists'),
         _folder('albums', 'Albums'),
         _folder('recent', 'Recently added'),
+        _folder('frequent', 'Most played albums'),
+        _folder('starred', 'Starred music'),
+        _folder('playlists', 'Playlists'),
       ]);
     }
     if (parent == 'artists') {
@@ -269,10 +272,14 @@ class OpenSubsonicSourceAdapter extends SourceAdapter {
             ),
       ], next: offset + 200 < artists.length ? '${offset + 200}' : null);
     }
-    if (parent == 'albums' || parent == 'recent') {
+    if (parent == 'albums' || parent == 'recent' || parent == 'frequent') {
       final size = 200;
       final response = await _request('getAlbumList2', {
-        'type': parent == 'recent' ? 'newest' : 'alphabeticalByName',
+        'type': switch (parent) {
+          'recent' => 'newest',
+          'frequent' => 'frequent',
+          _ => 'alphabeticalByName',
+        },
         'size': '$size',
         'offset': '$offset',
       });
@@ -294,8 +301,62 @@ class OpenSubsonicSourceAdapter extends SourceAdapter {
             ),
       ], next: albums.length == size ? '${offset + size}' : null);
     }
+    if (parent == 'playlists') {
+      const size = 200;
+      final response = await _request('getPlaylists');
+      final playlists = _items(sourceMap(response['playlists']), 'playlist');
+      return SourcePage([
+        for (final value in playlists.skip(offset).take(size))
+          if (_validId(sourceMap(value)['id']) && '${sourceMap(value)['name'] ?? ''}'.trim().isNotEmpty)
+            _folder(
+              _folderId('playlist', sourceMap(value)['id']),
+              '${sourceMap(value)['name']}',
+              parent: parent,
+              author: '${sourceMap(value)['owner'] ?? ''}',
+              coverId: _validId(sourceMap(value)['coverArt']) ? '${sourceMap(value)['coverArt']}' : null,
+              identifiers: {
+                'subsonicId': '${sourceMap(value)['id']}',
+                if (_validId(sourceMap(value)['coverArt'])) 'coverArt': '${sourceMap(value)['coverArt']}',
+              },
+            ),
+      ], next: offset + size < playlists.length ? '${offset + size}' : null);
+    }
+    if (parent == 'starred') {
+      const size = 200;
+      final response = await _request('getStarred2');
+      final starred = sourceMap(response['starred2']);
+      final entries = <SourceEntry>[
+        for (final value in _items(starred, 'artist'))
+          if (_validId(sourceMap(value)['id']) && '${sourceMap(value)['name'] ?? ''}'.trim().isNotEmpty)
+            _folder(
+              _folderId('artist', sourceMap(value)['id']),
+              'Artist — ${sourceMap(value)['name']}',
+              parent: parent,
+              identifiers: {'subsonicId': '${sourceMap(value)['id']}'},
+            ),
+        for (final value in _items(starred, 'album'))
+          if (_validId(sourceMap(value)['id']) && '${sourceMap(value)['name'] ?? ''}'.trim().isNotEmpty)
+            _folder(
+              _folderId('album', sourceMap(value)['id']),
+              'Album — ${sourceMap(value)['name']}',
+              parent: parent,
+              author: '${sourceMap(value)['artist'] ?? ''}',
+              coverId: _validId(sourceMap(value)['coverArt']) ? '${sourceMap(value)['coverArt']}' : null,
+              identifiers: {
+                'subsonicId': '${sourceMap(value)['id']}',
+                if (_validId(sourceMap(value)['coverArt'])) 'coverArt': '${sourceMap(value)['coverArt']}',
+              },
+            ),
+        for (final value in _items(starred, 'song'))
+          if (_validId(sourceMap(value)['id'])) _song(sourceMap(value), parent: parent),
+      ];
+      return SourcePage(
+        entries.skip(offset).take(size).toList(),
+        next: offset + size < entries.length ? '${offset + size}' : null,
+      );
+    }
     final parts = parent.split(':');
-    if (parts.length != 2 || !const {'artist', 'album'}.contains(parts.first) || parts.last.isEmpty) {
+    if (parts.length != 2 || !const {'artist', 'album', 'playlist'}.contains(parts.first) || parts.last.isEmpty) {
       throw const SourceException(SourceFailure.invalidData);
     }
     final String itemId;
@@ -305,6 +366,17 @@ class OpenSubsonicSourceAdapter extends SourceAdapter {
       throw const SourceException(SourceFailure.invalidData);
     }
     if (itemId.isEmpty || itemId.length > 2048) throw const SourceException(SourceFailure.invalidData);
+    if (parts.first == 'playlist') {
+      final response = await _request('getPlaylist', {'id': itemId});
+      final playlist = sourceMap(response['playlist']);
+      if ('${playlist['id'] ?? ''}' != itemId) throw const SourceException(SourceFailure.invalidData);
+      final songs = _items(playlist, 'entry');
+      const size = 200;
+      return SourcePage([
+        for (final value in songs.skip(offset).take(size))
+          if (_validId(sourceMap(value)['id'])) _song(sourceMap(value), parent: parent),
+      ], next: offset + size < songs.length ? '${offset + size}' : null);
+    }
     if (parts.first == 'artist') {
       final response = await _request('getArtist', {'id': itemId});
       final artist = sourceMap(response['artist']);
