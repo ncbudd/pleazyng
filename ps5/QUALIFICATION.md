@@ -372,6 +372,17 @@ remaining pairs. The motion tests compare these paths with scalar results
 for tight 8-bit and 10-bit rows, reflected edges, both color ranges and
 BT.601/BT.709. Time these stages separately from the graph and copies.
 
+At 512 × 512 input pixels or more, the PS5 runtime tries a mapped
+OpenAGC arena. A decoder borrows the input and output ranges from
+preparation through CPU correction. It flushes the input before submission
+and invalidates the output after the fence. A timeout keeps the arena
+unavailable until the previous submission retires. Another decoder must
+wait for its next attempt. The ordinary copy path remains available on
+smaller graphs and when mapping or placement fails. At UHD the two
+avoided staging buffers total 379.69 MiB. The arena itself is unchanged.
+The generic OpenAGC test checks mapped lifetime and synchronization.
+Use console measurements to evaluate bandwidth and cadence.
+
 Three paired RX 9070 XT host runs compared the previous shader with the
 new input layout and direct weight reads. Median 4K graph time fell from
 86.60 to 73.57 ms for ANVIL-S and from 156.51 to 131.85 ms for ANVIL-M.

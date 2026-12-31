@@ -140,6 +140,8 @@ class GraphQueue {
     const plz_spec& spec;
     const int w,h;
     const Layout layout;
+    AgcMemory memory;
+    uint8_t *mapped;
     bool busy=false,reuse=false,failed=false,late=false;
     int32_t fail(int32_t code){failed=true;return code;}
     int32_t retire(float *dst,uint64_t timeoutNs){
@@ -151,7 +153,12 @@ class GraphQueue {
         }
         busy=false;
         const auto& out=layout.tensors[spec.count];
-        if(dst && (code=agcReadBuffer(arena,out.offset,dst,out.bytes()))!=AGC_OK)return fail(code);
+        if(dst){
+            code=mapped && dst==static_cast<void*>(mapped+out.offset)
+                ?agcInvalidateMemory(memory,out.offset,out.bytes())
+                :agcReadBuffer(arena,out.offset,dst,out.bytes());
+            if(code!=AGC_OK)return fail(code);
+        }
         if((code=agcResetCommandBuffer(cmd))!=AGC_OK)return fail(code);
         if((code=agcResetFence(fence))!=AGC_OK)return fail(code);
         reuse=true;
@@ -160,9 +167,19 @@ class GraphQueue {
     }
 public:
     GraphQueue(AgcQueue q,AgcCommandBuffer c,AgcComputePipeline p,AgcBuffer weights,AgcBuffer storage,
-               AgcFence f,const plz_spec& graph,int width,int height)
+               AgcFence f,const plz_spec& graph,int width,int height,
+               AgcMemory backing=nullptr,void *address=nullptr)
         :queue(q),cmd(c),pipeline(p),model(weights),arena(storage),fence(f),spec(graph),
-         w(width),h(height),layout(Layout::plan(graph,width,height,256)){}
+         w(width),h(height),layout(Layout::plan(graph,width,height,256)),
+         memory(backing),mapped(static_cast<uint8_t*>(address)){}
+    int borrow(float*& input,float*& output){
+        if(!memory || !mapped || !layout.bytes || failed)return PLZ_REFINE_UNAVAILABLE;
+        // A timed-out dispatch retains exclusive GPU ownership until retirement.
+        if(busy && drain(0)!=AGC_OK)return PLZ_REFINE_DEADLINE;
+        input=reinterpret_cast<float*>(mapped+layout.tensors[0].offset);
+        output=reinterpret_cast<float*>(mapped+layout.tensors[spec.count].offset);
+        return PLZ_REFINE_APPLIED;
+    }
     GraphQueue(const GraphQueue&)=delete;
     GraphQueue& operator=(const GraphQueue&)=delete;
     bool inFlight()const{return busy;}
@@ -190,7 +207,9 @@ public:
         const auto& in=layout.tensors[0];
         if(!queue || !fence || !cmd || !pipeline || !model || !arena || model==arena ||
            !layout.bytes || !src || bytes!=in.bytes())return AGC_ERROR_INVALID_ARGUMENT;
-        int32_t code=agcWriteBuffer(arena,in.offset,src,bytes);
+        int32_t code=mapped && src==static_cast<void*>(mapped+in.offset)
+            ?agcFlushMemory(memory,in.offset,bytes)
+            :agcWriteBuffer(arena,in.offset,src,bytes);
         if(code!=AGC_OK)return fail(code);
         code=recordGraph(cmd,pipeline,model,arena,spec,w,h,reuse);
         if(code!=AGC_OK)return fail(code);

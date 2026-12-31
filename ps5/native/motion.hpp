@@ -825,6 +825,9 @@ static int plz_interpolate(plz_motion *s,const AVFrame *b,int64_t pts,int64_t st
         else if(r){
             if(s->compute){
                 result=plz_refine(r,a,b,m,deadline,s->compute,modelQuality,factor);
+                // Release borrowed GPU ranges after the final CPU reader,
+                // including invalid output, deadline and allocation failures.
+                if(s->compute->end_frame)s->compute->end_frame(s->compute);
                 // A rejected dispatch may still succeed through CPU fallback.
                 s->anvil_gpu=result==PLZ_REFINE_APPLIED;
             }

@@ -43,6 +43,8 @@ struct Session {
   int quality = 0, width = 0, height = 0;
   const plz_spec* spec = nullptr;
   AgcBuffer model = nullptr, arena = nullptr;
+  AgcMemory backing = nullptr;
+  void* mapped = nullptr;
   AgcCommandBuffer command = nullptr;
   AgcFence fence = nullptr;
   plzanvil::GraphQueue* graph = nullptr;
@@ -54,6 +56,9 @@ class Runtime {
   AgcQueue queue_ = nullptr;
   plzanvil::Pipeline pipeline_;
   Session session_;
+  // Protected by mutex_. Only one decoder may write the shared arena or
+  // consume its output between prepare and end_frame.
+  plz_compute* borrower_ = nullptr;
   // One packed model per runtime. Changing Fast resolution rebuilds the
   // queue resources but does not need to read the same weights from disk.
   const plz_spec* cachedSpec_ = nullptr;
@@ -114,6 +119,14 @@ class Runtime {
       if (agcDestroyBuffer(session_.arena) != AGC_OK) return false;
       session_.arena = nullptr;
     }
+    if (session_.mapped) {
+      if (agcUnmapMemory(session_.backing) != AGC_OK) return false;
+      session_.mapped = nullptr;
+    }
+    if (session_.backing) {
+      if (agcDestroyMemory(session_.backing) != AGC_OK) return false;
+      session_.backing = nullptr;
+    }
     if (session_.model) {
       if (agcDestroyBuffer(session_.model) != AGC_OK) return false;
       session_.model = nullptr;
@@ -149,8 +162,24 @@ class Runtime {
     if (result != AGC_OK) return false;
     desc.flags = AGC_BUFFER_CREATE_UPLOAD_BIT | AGC_BUFFER_CREATE_READBACK_BIT;
     desc.size = layout.bytes;
-    result = agcCreateBuffer(device_, &desc, &session_.arena);
-    if (result != AGC_OK) return false;
+    // At UHD the two host mirrors would cost 379.7 MiB and two copies
+    // per attempt. Keep the ordinary upload/readback path for tiny Fast
+    // graphs and for backends that cannot place a mapped arena.
+    AgcMemoryDesc memory = AGC_MEMORY_DESC_INIT;
+    memory.size = layout.bytes;
+    if (width * height >= 512 * 512 && agcCreateMemory(device_, &memory, &session_.backing) == AGC_OK) {
+      if (agcMapMemory(session_.backing, 0, layout.bytes, &session_.mapped) == AGC_OK) {
+        if (agcCreatePlacedBuffer(device_, &desc, session_.backing, 0, &session_.arena) != AGC_OK) {
+          if (agcUnmapMemory(session_.backing) != AGC_OK) return false;
+          session_.mapped = nullptr;
+        }
+      }
+      if (!session_.arena) {
+        if (agcDestroyMemory(session_.backing) != AGC_OK) return false;
+        session_.backing = nullptr;
+      }
+    }
+    if (!session_.arena && agcCreateBuffer(device_, &desc, &session_.arena) != AGC_OK) return false;
     AgcCommandBufferDesc commandDesc = AGC_COMMAND_BUFFER_DESC_INIT;
     commandDesc.queue_type = kAgcQueueCompute;
     commandDesc.capacity_dwords = 65536;
@@ -165,7 +194,7 @@ class Runtime {
     session_.spec = spec;
     session_.graph = new (std::nothrow) plzanvil::GraphQueue(
         queue_, session_.command, pipeline_.get(), session_.model, session_.arena, session_.fence, *spec, width,
-        height);
+        height, session_.backing, session_.mapped);
     return session_.graph != nullptr;
   }
 
@@ -198,6 +227,7 @@ class Runtime {
     if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
     std::lock_guard<std::mutex> guard(mutex_);
     if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
+    if (borrower_) return PLZ_REFINE_DEADLINE;
     if (!ensureDevice()) return PLZ_REFINE_UNAVAILABLE;
     // Do not publish smaller buffers with the previous dimensions when
     // draining the old queue or preparing the new session fails.
@@ -206,7 +236,17 @@ class Runtime {
     if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
     size_t inputBytes = size_t(width) * height * 8 * sizeof(float);
     size_t outputBytes = size_t(width) * height * 4 * sizeof(float);
-    if (frame->width != width || frame->height != height || !frame->input || !frame->output) {
+    if (session_.mapped) {
+      float *input = nullptr, *output = nullptr;
+      int result = session_.graph->borrow(input, output);
+      if (result != PLZ_REFINE_APPLIED) return result;
+      std::free(frame->input);
+      std::free(frame->output);
+      frame->input = input;
+      frame->output = output;
+      frame->end_frame = endFrame;
+      borrower_ = frame;
+    } else if (frame->width != width || frame->height != height || !frame->input || !frame->output) {
       void *input = std::malloc(inputBytes), *output = std::malloc(outputBytes);
       if (!input || !output) {
         std::free(input);
@@ -230,6 +270,7 @@ class Runtime {
 
   int execute(plz_compute* frame, int64_t deadline, int64_t (*now)(void)) {
     std::lock_guard<std::mutex> guard(mutex_);
+    if (borrower_ && borrower_ != frame) return PLZ_REFINE_DEADLINE;
     int ready = ensureSession(frame->quality, frame->width, frame->height, deadline, now);
     if (ready != PLZ_REFINE_APPLIED) return ready;
     plz_compute dispatch = *frame;
@@ -237,8 +278,20 @@ class Runtime {
     return plzanvil::GraphQueue::execute(&dispatch, deadline, now);
   }
 
+  static void endFrame(plz_compute* frame) {
+    auto* self = static_cast<Runtime*>(frame->owner);
+    std::lock_guard<std::mutex> guard(self->mutex_);
+    if (self->borrower_ != frame) return;
+    frame->input = frame->output = nullptr;
+    frame->input_bytes = frame->output_bytes = 0;
+    frame->end_frame = nullptr;
+    frame->run = nullptr;
+    self->borrower_ = nullptr;
+  }
+
   static void release(plz_compute* frame) {
     if (!frame) return;
+    if (frame->end_frame) frame->end_frame(frame);
     Runtime* self = static_cast<Runtime*>(frame->owner);
     if (self) {
       std::lock_guard<std::mutex> guard(self->mutex_);

@@ -19,7 +19,11 @@ static AVFrame *picture(int offset){
             f->data[c][y*f->linesize[c]+x]=offset<0?0:c?128:pattern(x+offset,y);
     return f;
 }
-static int calls;
+static int calls,finished;
+static void finished_frame(plz_compute *frame){
+    assert(frame->input && frame->output);
+    ++finished;
+}
 static int prepare_calls,prepared_quality,prepared_width,prepared_height;
 static int prepare_deadline(plz_compute *frame,int quality,int width,int height,
                             int64_t deadline,int64_t (*now)(void)){
@@ -471,6 +475,7 @@ int main(int argc,char **argv){
     float *input=av_malloc(112*96*8*sizeof(float)),*output=av_malloc(112*96*4*sizeof(float));
     assert(input && output);
     plz_compute frame={1,112,96,input,output,112*96*8*sizeof(float),112*96*4*sizeof(float),NULL,reject};
+    frame.end_frame=finished_frame;
     assert(!plz_compute_matches(&frame,2,112,96) && !plz_compute_matches(&frame,1,96,96));
     for(int i=0;i<3;i++){
         m.compute=&frame;
@@ -485,13 +490,13 @@ int main(int argc,char **argv){
         plz_motion_reset(&m);plz_motion_reset(&base);
         assert(!m.compute);
     }
-    assert(calls==2);
+    assert(calls==2 && finished==3);
     ++frame.input_bytes;
     m.compute=&frame;
     assert(!plz_interpolate(&m,a,0,0));
     assert(plz_interpolate(&m,b,41666,0) && m.anvil_used && m.anvil_gpu && !m.anvil_unavailable);
     plz_motion_reset(&m);
-    assert(!m.anvil_gpu && !m.anvil_unavailable);
+    assert(!m.anvil_gpu && !m.anvil_unavailable && finished==4);
     // A descriptor mismatch rejects the GPU. Attribute the retry to the CPU.
     --frame.input_bytes;
     model_path=argv[1];

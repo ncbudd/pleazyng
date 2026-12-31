@@ -6,7 +6,8 @@
 enum {PLZ_REFINE_UNAVAILABLE,PLZ_REFINE_APPLIED,PLZ_REFINE_DEADLINE};
 
 // Bound to a decoder while motion smoothing is enabled. Input and output are
-// reusable host spans; queue storage stays separate after a fence timeout.
+// either reusable host spans or borrowed arena ranges until end_frame.
+// An outstanding fence prevents the next borrower from touching the arena.
 // The clock and deadline use the same monotonic microseconds as the decoder.
 typedef struct plz_compute {
     int quality,width,height;
@@ -18,6 +19,7 @@ typedef struct plz_compute {
     int (*prepare)(struct plz_compute *,int quality,int width,int height,
                    int64_t deadline,int64_t (*now)(void));
     void (*release)(struct plz_compute *);
+    void (*end_frame)(struct plz_compute *);
 } plz_compute;
 
 // These bind a per-decoder span to the process-owned PS5 compute runtime.

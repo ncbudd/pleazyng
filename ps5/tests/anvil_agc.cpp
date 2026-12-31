@@ -126,7 +126,35 @@ static void checkResize(const AgcShaderReflection& ref){
     if(prepare(1,112,96,0)!=PLZ_REFINE_APPLIED || prepare(2,64,48,0)!=PLZ_REFINE_UNAVAILABLE ||
        !plz_compute_matches(&frame,1,112,96))std::exit(1);
     if(std::rename(hidden,model) || prepare(2,64,48,0)!=PLZ_REFINE_APPLIED)std::exit(1);
+    // The host validator executes ownership transitions and fences only.
+    // A second decoder must not change models under the first one's CPU
+    // writers or readers, including after a command has finished.
+    plz_compute other{};
+    if(!plz_agc_compute_attach(&other))std::exit(1);
+    for(int quality:{1,2}){
+        if(prepare(quality,3840,2160,0)!=PLZ_REFINE_APPLIED || !frame.end_frame ||
+           !plz_compute_matches(&frame,quality,3840,2160))std::exit(1);
+        frame.input[0]=0.5f;
+        frame.input[frame.input_bytes/sizeof(float)-1]=0.75f;
+        if(other.prepare(&other,1,112,96,0,tick)!=PLZ_REFINE_DEADLINE ||
+           frame.input[0]!=0.5f || frame.input[frame.input_bytes/sizeof(float)-1]!=0.75f)std::exit(1);
+        clock=0;
+        if(frame.run(&frame,2,tick)!=PLZ_REFINE_DEADLINE)std::exit(1);
+        frame.end_frame(&frame);
+        if(frame.input || frame.output || frame.run || frame.end_frame)std::exit(1);
+        if(prepare(quality,3840,2160,0)!=PLZ_REFINE_APPLIED || !frame.end_frame ||
+           frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED)std::exit(1);
+        if(other.prepare(&other,1,112,96,0,tick)!=PLZ_REFINE_DEADLINE)std::exit(1);
+        frame.end_frame(&frame);
+        if(other.prepare(&other,1,112,96,0,tick)!=PLZ_REFINE_APPLIED || other.end_frame)std::exit(1);
+    }
+    // Releasing a decoder between alignment and submission must unlock
+    // the arena without attempting to free the borrowed ranges.
+    if(prepare(1,640,480,0)!=PLZ_REFINE_APPLIED || !frame.end_frame)std::exit(1);
     plz_agc_compute_detach(&frame);
+    if(other.prepare(&other,2,240,144,0,tick)!=PLZ_REFINE_APPLIED)std::exit(1);
+    plz_agc_compute_detach(&other);
+    std::puts("Mapped 4K arena, timeout retirement, decoder exclusion and early detach passed");
     std::puts("ANVIL resize, timeout, model reuse and failed switch recovery passed");
 }
 
