@@ -946,7 +946,10 @@ bool pleazyng_music_panel(plztv::MusicPanel& panel,plztv::MusicPanel::Command co
         auto data=panel.visualizer.setting();
         return !pleazyng_profile_credentials_write("visualizer",data.c_str(),data.size());
     }
+    if(command==plztv::MusicPanel::ToggleGroup)
+        return h.toggleGroup(evo::Application::getInstance().getPlaybackController());
     if(command==plztv::MusicPanel::Refresh){
+        panel.group=h.groupLabel();
         h.restoreQueueSleep();
         panel.clock.clear();
         if(h.appearance.clock){
@@ -974,7 +977,7 @@ extern "C" void pleazyng_background(){
     h.offlineTick(app.getPlaybackController(),app.isPlaybackStarting());
     using Remote=plz::CompanionHost;
     auto event=h.companionTick();
-    if(event.action==Remote::None && !h.companion.enabled())return;
+    if(event.action==Remote::None && !h.companion.enabled() && h.group.id.empty())return;
     auto sm=app.getScreenManager();
     if(!sm)return;
     auto current=sm->getCurrentScreenId();
@@ -985,7 +988,7 @@ extern "C" void pleazyng_background(){
         return;
     }
     if(event.action==Remote::None || event.action==Remote::MusicConnect ||
-       event.action==Remote::MusicHistory || app.isPlaybackStarting())return;
+       event.action==Remote::MusicGroup || event.action==Remote::MusicHistory || app.isPlaybackStarting())return;
     if(current==evo::ScreenId::MainMenu && !h.visible)return;
     if(auto key=h.companionButton(event.action)){
         sm->handleInput(key,key,0);

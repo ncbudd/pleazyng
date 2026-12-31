@@ -28,8 +28,13 @@
                 bytes=object({{"client",traktClient},{"access",traktAccess},{"refresh",traktRefresh},
                               {"expiry",std::to_string(traktExpiry)}});
             }else{
-                if(!validSonic(sonic.root,sonic.apiKey))return false;
-                bytes=object({{"server",sonic.root},{"key",sonic.apiKey}});
+                if(sonic.user.empty()){
+                    if(!validSonic(sonic.root,sonic.apiKey))return false;
+                    bytes=object({{"server",sonic.root},{"key",sonic.apiKey}});
+                }else{
+                    if(!validSonic(sonic.root,sonic.password) || !Party::validText(sonic.user,128))return false;
+                    bytes=object({{"server",sonic.root},{"user",sonic.user},{"password",sonic.password}});
+                }
             }
             if(bytes.empty() || pleazyng_profile_credentials_write(name,bytes.data(),bytes.size()))return false;
         }else if(pleazyng_profile_credentials_remove(name))return false;
@@ -57,8 +62,15 @@
                 traktScope=serviceScope(client+"\n"+access);keepTrakt=true;
             }else{
                 string base=str(data.get(),"server"),key=str(data.get(),"key");
-                if(!validSonic(base,key))continue;
-                sonic={base,key,serviceScope(base+"\n"+key)};keepSonic=true;
+                if(key.empty()){
+                    auto user=str(data.get(),"user"),secret=str(data.get(),"password");
+                    if(!Party::validText(user,128) || !validSonic(base,secret))continue;
+                    sonic={base,"",serviceScope(base+"\nuser\n"+user),user,secret};
+                }else{
+                    if(!validSonic(base,key))continue;
+                    sonic={base,key,serviceScope(base+"\n"+key)};
+                }
+                keepSonic=!sonic.owner.empty();
             }
         }
     }

@@ -63,6 +63,7 @@ private:
     Key discovery{},pair{},hostNonce{},session{};
     Text client,context;
     std::set<Text> allowed;
+    Text peerUser;
     uint64_t sent=0,received=0;
     bool paired=false,ready=false;
     static void put(unsigned char* dst,uint64_t n,int len){
@@ -99,8 +100,9 @@ public:
     CompanionProtocol(const CompanionProtocol&)=delete;
     CompanionProtocol& operator=(const CompanionProtocol&)=delete;
     ~CompanionProtocol(){clear();}
+    const Text& authenticatedUser()const{return peerUser;}
     void reset(){
-        sent=received=0;ready=false;
+        peerUser.clear();sent=received=0;ready=false;
         OPENSSL_cleanse(session.data(),session.size());
         OPENSSL_cleanse(hostNonce.data(),hostNonce.size());
     }
@@ -173,6 +175,7 @@ public:
         ready=derive(secret,pair.data(),pair.size(),salt,"plezy-session-v1") &&
             derive(session,secret.data(),secret.size(),"","encryption");
         OPENSSL_cleanse(secret.data(),secret.size());
+        if(ready)peerUser=user;
         return ready;
     }
     bool packet(bool sending,const Text& input,Text& output){

@@ -1709,6 +1709,7 @@ struct Hub {
 #include "companion_menu.hpp"
 #include "music.hpp"
 #include "music_connect.hpp"
+#include "music_group.hpp"
 #include "live.hpp"
 #include "photos.hpp"
 #include "reader.hpp"

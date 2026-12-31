@@ -5,7 +5,7 @@
     using Identity=CompanionProtocol::Identity;
     using Backend=CompanionProtocol::Backend;
     Companion companion;
-    string companionAccount,companionSource,companionCode,companionServer;
+    string companionAccount,companionSource,companionCode,companionServer,companionListener;
     HomeClock::time_point companionUntil{},companionCheck{};
     unsigned companionPage=0;
     bool companionShowing()const{
@@ -18,7 +18,7 @@
         companionUntil=HomeClock::now()+std::chrono::minutes(2);
     }
     void stopCompanion(){
-        resetMusicPeer(true);companionServer.clear();
+        resetMusicPeer(true);companionServer.clear();companionListener.clear();
         hideCompanion();companion.stop();companionAccount.clear();companionSource.clear();
         OPENSSL_cleanse(companionCode.data(),companionCode.size());companionCode.clear();
     }
@@ -72,7 +72,7 @@
         if(result.user.empty())return {};
         return result;
     }
-    void enableCompanion(const CompanionAccount& a,const Identity& identity){
+    void enableCompanion(const CompanionAccount& a,const Identity& identity,const string& listener={}){
         if(!page.companionMenu || a.binding.empty() || companionCredentials(a.source).binding!=a.binding ||
            identity.server.empty()){
             page.hint="Could not verify the selected account. Reconnect and try again.";return;
@@ -80,6 +80,7 @@
         // A different server, user or Plex Home roster invalidates old capabilities.
         string scope=a.source+"\n"+identity.server+"\n"+identity.user;
         for(const auto& id:identity.members)scope+="\n"+id;
+        if(!listener.empty())scope+="\nlistener:"+listener;
         scope=serviceScope(scope);
         char saved[130]{};
         int found=pleazyng_profile_credentials_read("companion",nullptr,nullptr,saved,sizeof saved);
@@ -94,14 +95,14 @@
         string code=fresh?CompanionProtocol::randomId():record.substr(96);
         char ip[40]{};
         evo_keyboard_local_ip(ip,sizeof ip);
-        if(!companion.start(ip,identity,code,installation)){
+        if(!companion.start(ip,identity,code,installation,listener)){
             page.hint="Cannot start the receiver. Check the console’s private LAN address.";return;
         }
         record=scope+installation+code;
         if(fresh && pleazyng_profile_credentials_write("companion",record.data(),record.size())){
             stopCompanion();page.hint="Could not save the pairing on this profile.";return;
         }
-        resetMusicPeer(true);companionServer=identity.server;
+        resetMusicPeer(true);companionServer=identity.server;companionListener=listener;
         companionAccount=a.binding;companionSource=a.source;companionCode=code;
         companionSettings(false);
         if(fresh)showCompanion();
@@ -115,7 +116,23 @@
         if(plex)headers={a.device,"X-Plex-Product: Pleazyng"};
         request("GET",plex?"https://clients.plex.tv/api/v2/home/users":a.base+"/System/Info/Public","",a.auth,
             [this,a,plex](const string& body){
-                if(plex){enableCompanion(a,companionHome(body));return;}
+                if(plex){
+                    auto home=companionHome(body);
+                    if(home.server.empty() || companionCredentials("plex").binding!=a.binding){
+                        page.hint="Could not verify this Plex Home.";return;
+                    }
+                    // The administrator signs the Home identity. The account token
+                    // determines whose personal log the PS5 can actually share.
+                    request("GET","https://plex.tv/api/v2/user","",a.auth,[this,a,home](const string& raw){
+                        auto user=CompanionProtocol::parse(raw);
+                        string uuid=privateJsonString(user.get(),"uuid");
+                        if(!home.members.count(uuid) || safeId(uuid).empty() || cJSON_IsTrue(prop(user.get(),"guest")))
+                            uuid.clear();
+                        enableCompanion(a,home,uuid);
+                    },true,256<<10,a.device,false,{"Accept: application/json","X-Plex-Product: Pleazyng"},
+                        [this,a,home](int){enableCompanion(a,home);});
+                    return;
+                }
                 auto info=CompanionProtocol::parse(body);
                 enableCompanion(a,{Backend::MediaBrowser,privateJsonString(info.get(),"Id"),a.user,{}});
             },true,256<<10,"Accept: application/json",false,headers);
@@ -162,7 +179,7 @@
             if(companion.connected())hideCompanion();
             if(page.companionMenu)page.hint=companionStatus();
         }
-        if(event.action==Companion::MusicConnect || event.action==Companion::MusicHistory)return event;
+        if(event.action==Companion::MusicGroup || event.action==Companion::MusicConnect || event.action==Companion::MusicHistory)return event;
         if(companionBlocked() || (page.companionMenu && event.action!=Companion::Back))return {};
         return event;
     }

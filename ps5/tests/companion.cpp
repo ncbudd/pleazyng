@@ -20,7 +20,7 @@ int main(int argc,char** argv){
     assert(p.configure(identity,code,id));
     H host;
     assert(!host.start("0.0.0.0",identity,code,id));
-    assert(host.start("127.0.0.1",identity,code,id));
+    assert(host.start("127.0.0.1",identity,code,id,"UserB"));
     std::cout<<host.address()<<' '<<code<<' '<<id<<"\n"<<p.beacon("192.168.1.2",5151,1800000000)<<std::endl;
     auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(15);
     int received=0;

@@ -257,6 +257,7 @@
         if(music.expected.empty())return false;
         if(!music.bound || music.exhausted)return true;
         if(auto song=activeListen();song && !song->finished){song->finished=true;saveMusic();}
+        if(!group.id.empty() && !group.leader)return true;
         size_t next=music.index+(music.one?0:1);
         if(next==music.queue.size() && music.repeat)next=0;
         // playback_finished stays true at EOF. Do not keep opening a
@@ -448,7 +449,7 @@
         });
         if(dashboard)for(auto &c:dashboard->libraries)
             if(c.row.detail=="Music" || c.key.find("/lib:music:")!=string::npos)add(c.row.label,c.row.badge,"Server",c.row.choose);
-        add("OpenSubsonic","Browse music with an API key. Remember sign-in for this profile if desired.","",[this]{
+        add("OpenSubsonic","Sign in with an API key or a username and password.","",[this]{
             if(sonic.owner.empty())sonicConnect();else sonicHome();
         });
         add("Browse servers","Open a music library or album","",[this]{explore();});

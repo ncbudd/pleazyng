@@ -15,7 +15,7 @@ public:
         Forward, Rewind, Next, Previous, Intro, Credits, Louder, Quieter, Mute, Volume,
         NextTab, PreviousTab, Discover, Libraries, SearchTab, Downloads, Settings, Home,
         Search, Subtitles, Audio, Quality, Fullscreen, Ping, Pong, Device, Disconnect,
-        Ack, Sync, MusicHistory=46, MusicConnect=47, None=-1 };
+        Ack, Sync, MusicGroup=45, MusicHistory=46, MusicConnect=47, None=-1 };
     struct Event { Action action=None;Text payload; };
 private:
     CompanionProtocol protocol;
@@ -24,8 +24,11 @@ private:
     Time deadline{},locked{},announce{};
     Text ip,rx,tx,part;
     int fragment=0;
-    bool advertised=false,mediaAccount=false,peerHistory=false;
-    Text peerName;
+    bool advertised=false,mediaAccount=false,peerHistory=false,peerGroup=false;
+    Text peerName,historyUser;
+    bool historyAllowed()const{
+        return mediaAccount || (!historyUser.empty() && protocol.authenticatedUser()==historyUser);
+    }
     static bool nonblocking(int fd){
         int flags=fcntl(fd,F_GETFL,0);
         return flags>=0 && fcntl(fd,F_SETFL,flags|O_NONBLOCK)==0;
@@ -39,7 +42,7 @@ private:
         return privateIPv4(host);
     }
     void disconnect(){
-        peerHistory=false;peerName.clear();
+        peerHistory=peerGroup=false;peerName.clear();
         drop(sock);rx.clear();tx.clear();part.clear();fragment=0;
         phase=Http;protocol.reset();
     }
@@ -113,8 +116,8 @@ private:
             if(opcode!=1 || !protocol.authenticate(data))return false;
             phase=Ready;failures=0;deadline=now+std::chrono::seconds(90);
             return sendJson(R"({"type":"authSuccess"})") &&
-                sendJson(Text(R"({"t":36,"d":{"name":"Pleazyng PS5","id":"ps5","platform":"ps5","role":"host","musicConnectVersion":1)")+
-                    (mediaAccount?R"(,"musicHistoryVersion":1}})":"}}"));
+                sendJson(Text(R"({"t":36,"d":{"name":"Pleazyng PS5","id":"ps5","platform":"ps5","role":"host","musicConnectVersion":1,"musicGroupVersion":1)")+
+                    (historyAllowed()?R"(,"musicHistoryVersion":1}})":"}}"));
         }
         Text clear;
         if(opcode!=2 || !protocol.packet(false,data,clear))return false;
@@ -128,13 +131,15 @@ private:
         if(kind==Device){
             auto data=cJSON_GetObjectItemCaseSensitive(msg.get(),"d");
             auto value=cJSON_GetObjectItemCaseSensitive(data,"musicHistoryVersion");
-            peerHistory=mediaAccount && cJSON_IsNumber(value) && value->valuedouble==1;
+            peerHistory=historyAllowed() && cJSON_IsNumber(value) && value->valuedouble==1;
+            value=cJSON_GetObjectItemCaseSensitive(data,"musicGroupVersion");
+            peerGroup=cJSON_IsNumber(value) && value->valuedouble==1;
             peerName=privateJsonString(data,"name");return true;
         }
         if(kind==Pong || kind==Ack)return true;
         if(kind==Disconnect)return false;
         if(!sendJson(R"({"t":38,"d":null})"))return false;
-        if(kind<=Fullscreen || kind==MusicConnect || (kind==MusicHistory && peerHistory)){
+        if(kind<=Fullscreen || kind==MusicConnect || (kind==MusicGroup && peerGroup) || (kind==MusicHistory && peerHistory)){
             event.action=Action(kind);event.payload=std::move(clear);
         }
         return true;
@@ -175,20 +180,24 @@ public:
     CompanionHost()=default;
     ~CompanionHost(){stop();}
     bool enabled()const{return server>=0;}
+    bool groupReady()const{return connected() && peerGroup;}
     bool historyReady()const{return connected() && peerHistory;}
     const Text& historyDevice()const{return peerName;}
+    bool roomFor(size_t bytes)const{return connected() && bytes<=65535-tx.size();}
     bool writable()const{return connected() && tx.size()<32000;}
     bool connected()const{return phase==Ready;}
     bool broadcasting()const{return advertised;}
     Text address()const{return ip+":"+std::to_string(port);}
     void stop(){
         disconnect();drop(udp);drop(server);ip.clear();port=failures=0;
-        locked={};announce={};advertised=false;protocol.clear();
+        locked={};announce={};advertised=false;protocol.clear();historyUser.clear();
     }
     bool start(const Text& host,const CompanionProtocol::Identity& identity,
-               const Text& capability,const Text& installation){
+               const Text& capability,const Text& installation,const Text& listener={}){
         stop();
         if(!lan(host) || !protocol.configure(identity,capability,installation))return false;
+        historyUser=identity.backend==CompanionProtocol::Backend::PlexHome && identity.members.count(listener)?
+            listener:Text{};
         mediaAccount=identity.backend==CompanionProtocol::Backend::MediaBrowser;
         sockaddr_in local{};local.sin_family=AF_INET;local.sin_addr.s_addr=inet_addr(host.c_str());
         socklen_t size=sizeof local;

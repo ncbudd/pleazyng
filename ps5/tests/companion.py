@@ -43,7 +43,7 @@ def receive(file):
 
 
 def music_exchange(sock, send, read):
-    sock.sendall(send(1, 36, dict(name='Phone', musicHistoryVersion=1)))
+    sock.sendall(send(1, 36, dict(name='Phone', musicHistoryVersion=1, musicGroupVersion=1)))
     sent, received = 2, 3
 
     def request(op, **fields):
@@ -131,6 +131,59 @@ def music_exchange(sock, send, read):
         received += 1
     assert len(history([scope])) == 2
 
+    # Same single-frame group messages as MusicGroupExchange, both roles.
+    def publish(op, **payload):
+        nonlocal sent, received
+        sock.sendall(send(sent, 45, dict(version=1, op=op, group=group, **payload)))
+        sent += 1
+        assert read(received)['t'] == 38
+        received += 1
+
+    def expect(op):
+        nonlocal received
+        message = read(received)
+        received += 1
+        assert message['t'] == 45 and message['d']['op'] == op, message
+        assert message['d']['version'] == 1
+        return message['d']
+
+    group = os.urandom(16).hex()
+    small = dict(queue, items=tracks[:2], order=[1, 0], cursor=0)
+    publish('prepare', snapshot=small)
+    probe = expect('probe')
+    assert probe['group'] == group
+    publish('clock', sent=probe['sent'], received=2000, replied=2001)
+    expect('ready')
+    publish('anchor', sequence=1, sent=2001, snapshot=dict(small, position=3700))
+    assert expect('joined')['sequence'] == 1
+    publish('anchor', sequence=1, sent=2001, snapshot=dict(small, position=0, playing=False))
+    publish('anchor', sequence=2, sent=900000, snapshot=dict(small, position=0, playing=False))
+    aligned = request('state')
+    assert aligned['playing'] and 3700 <= aligned['position'] < 5000
+    publish('anchor', sequence=2, sent=2001, snapshot=dict(small, position=2000, playing=False))
+    assert expect('joined')['sequence'] == 2
+    assert request('state')['position'] == 2000
+    publish('anchor', sequence=3, sent=2001, snapshot=dict(small, repeat='off'))
+    expect('leave')
+    publish('prepare', snapshot=small)  # retired session cannot reopen
+    assert not request('state')['playing']
+    # Controller fixture invokes the PS5's Now Playing group action.
+    sock.sendall(send(sent, 0))
+    sent += 1
+    assert read(received)['t'] == 38
+    received += 1
+    prepare = expect('prepare')
+    group = prepare['group']
+    assert prepare['snapshot']['items'] == small['items']
+    publish('probe', sent=315)
+    clock = expect('clock')
+    assert clock['sent'] == 315 and clock['received'] <= clock['replied']
+    publish('ready')
+    anchor = expect('anchor')
+    assert anchor['sequence'] == 1 and anchor['snapshot']['position'] == 2000
+    publish('joined', sequence=1)
+    publish('leave')
+
 
 def test(host, backend):
     address, code, installation = host.stdout.readline().split()
@@ -190,8 +243,9 @@ def test(host, backend):
                 return frame(2, enc.encrypt(struct.pack('>IQ', 2, index), json.dumps({'t': cmd, 'd': data}).encode(), None))
             assert read(0)['type'] == 'authSuccess'
             info = read(1)
+            assert info['d']['musicGroupVersion'] == 1
             assert info['t'] == 36 and info['d']['musicConnectVersion'] == 1
-            assert (info['d'].get('musicHistoryVersion') == 1) == (backend in ('media', 'music-peer'))
+            assert (info['d'].get('musicHistoryVersion') == 1) == (backend in ('home', 'media', 'music-peer'))
             sock.sendall(frame(9, b'ok') + send(0, 34))
             assert receive(file) == b'ok' and read(2)['t'] == 35
             if attempt == 'music':
@@ -218,7 +272,7 @@ if __name__ == '__main__':
             finally:
                 if process.poll() is None:
                     process.terminate()
-        print('Encrypted Music Connect queue handoff, control and two-way listening history passed')
+        print('Encrypted Music Connect, two-way listening history and both group roles passed')
         sys.exit(0)
     for backend in ('home', 'direct', 'media'):
         with subprocess.Popen([sys.argv[1], backend], stdout=subprocess.PIPE, text=True) as process:

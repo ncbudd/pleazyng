@@ -1,52 +1,84 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Hub members. API keys are kept in memory unless the profile opts in. Store only scoped IDs
+// Hub members. Credentials are kept in memory unless the profile opts in. Store only scoped IDs
 // in queues and playlists. Use a provider source when opening a signed URL.
     struct Subsonic {
         string root,apiKey,owner;
-        string params()const{return "v=1.16.1&c=Pleazyng&apiKey="+encode(apiKey);}
+        string user{},password{};
+        string params()const{
+            string query="v=1.16.1&c=Pleazyng";
+            if(!apiKey.empty())return query+"&apiKey="+encode(apiKey);
+            if(user.empty() || password.empty())return {};
+            // Subsonic 1.13+ challenge parameters. Never put the password
+            // itself in a URL or reuse a salt for the next request.
+            auto salt=CompanionProtocol::randomId();
+            if(salt.empty())return {};
+            auto material=password+salt;
+            unsigned char digest[EVP_MAX_MD_SIZE];unsigned bytes=0;
+            bool ok=EVP_Digest(material.data(),material.size(),digest,&bytes,EVP_md5(),nullptr)==1;
+            OPENSSL_cleanse(material.data(),material.size());
+            if(!ok || bytes!=16)return {};
+            return query+"&u="+encode(user)+"&t="+CompanionProtocol::hex(digest,bytes)+"&s="+salt;
+        }
         string stream(const string& id)const{
             if(owner.empty() || safeId(id).empty())return {};
-            string url=root+"/rest/stream.view?"+params()+"&id="+encode(id);
+            auto query=params();if(query.empty())return {};
+            string url=root+"/rest/stream.view?"+query+"&id="+encode(id);
             return web(url)?url:string{};
         }
     } sonic;
     using SonicResult=std::function<void(cJSON*)>;
     void sonicRequest(string method,string fields,SonicResult done){
-        if(sonic.owner.empty()){page.hint="Reconnect OpenSubsonic.";return;}
-        request("POST",sonic.root+"/rest/"+method+".view",sonic.params()+"&f=json"+fields,"",
+        auto query=sonic.params();
+        if(sonic.owner.empty() || query.empty()){page.hint="Reconnect OpenSubsonic.";return;}
+        request("POST",sonic.root+"/rest/"+method+".view",query+"&f=json"+fields,"",
             [this,owner=sonic.owner,done=std::move(done)](const string& data){
                 if(sonic.owner!=owner)return;
                 Json root(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
                 auto result=prop(root.get(),"subsonic-response");
                 if(str(result,"status")!="ok"){
-                    page.hint="OpenSubsonic rejected the request. Check the API key and server support.";return;
+                    page.hint="OpenSubsonic rejected the request. Check the credentials and server support.";return;
                 }
                 done(result);
             },true,4u<<20,"Content-Type: application/x-www-form-urlencoded",false,{"Accept: application/json"});
     }
-    void sonicConnect(){
-        prompt("OpenSubsonic HTTPS server",[this](string base){
+    void sonicSignIn(Subsonic next){
+        auto query=next.params();
+        if(next.owner.empty() || query.empty()){page.hint="Could not prepare sign-in.";return;}
+        request("POST",next.root+"/rest/ping.view",query+"&f=json","",[this,next](const string& data){
+            Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
+            if(str(prop(j.get(),"subsonic-response"),"status")!="ok"){
+                page.hint="Sign-in failed. Check the credentials and authentication method.";return;
+            }
+            sonic=next;sonicHome(false);
+        },true,65536,"Content-Type: application/x-www-form-urlencoded");
+    }
+    void sonicLogin(bool legacy){
+        prompt("OpenSubsonic HTTPS server",[this,legacy](string base){
             if(base.size()>512 || origin(base).empty() || base.find_first_of("?#")!=string::npos ||
                base.find("/../")!=string::npos){page.hint="Use an HTTPS server address without a query.";return;}
             while(base.back()=='/')base.pop_back();
             if(base.size()>=5 && base.substr(base.size()-5)=="/rest")base.resize(base.size()-5);
             if(origin(base).empty()){page.hint="Check the server address.";return;}
+            if(legacy){
+                prompt("Username",[this,base](string user){
+                    if(!Party::validText(user,128)){page.hint="Check the username.";return;}
+                    prompt("Password",[this,base,user](string secret){
+                        if(!validSonic(base,secret)){page.hint="Check the password.";return;}
+                        sonicSignIn({base,"",serviceScope(base+"\nuser\n"+user),user,secret});
+                    },true);
+                });
+                return;
+            }
             prompt("OpenSubsonic API key",[this,base](string key){
-                if(key.empty() || key.size()>256 || key.find_first_of("\r\n")!=string::npos){
-                    page.hint="Check the API key.";return;
-                }
-                string scope=serviceScope(base+"\n"+key);
-                if(scope.empty())return;
-                Subsonic next{base,key,scope};
-                request("POST",base+"/rest/ping.view",next.params()+"&f=json","",[this,next](const string& data){
-                    Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
-                    if(str(prop(j.get(),"subsonic-response"),"status")!="ok"){
-                        page.hint="Sign-in failed. This connection requires OpenSubsonic API key support.";return;
-                    }
-                    sonic=next;sonicHome();
-                },true,65536,"Content-Type: application/x-www-form-urlencoded");
+                if(!validSonic(base,key)){page.hint="Check the API key.";return;}
+                sonicSignIn({base,key,serviceScope(base+"\n"+key)});
             },true);
         });
+    }
+    void sonicConnect(){
+        show("OpenSubsonic","Choose a sign-in method");
+        add("API key","OpenSubsonic","",[this]{sonicLogin(false);});
+        add("Username and password","Subsonic token authentication over HTTPS","",[this]{sonicLogin(true);});
     }
     static string sonicTitle(cJSON* item){
         string title=str(item,"title");
@@ -152,13 +184,13 @@
         add("Random mix","50 songs","",[this]{
             sonicRequest("getRandomSongs","&size=50",[this](cJSON* o){sonicTracks(prop(prop(o,"randomSongs"),"song"),"Random mix");});
         });
-        add(keepSonic?"Forget saved API key":"Remember OpenSubsonic",
-            keepSonic?"Use this session only":"Save the server and API key in the encrypted profile store","",[this]{
-                if(!rememberService(false,!keepSonic)){page.hint="Could not update the saved API key.";return;}
+        add(keepSonic?(sonic.user.empty()?"Forget saved API key":"Forget saved password"):"Remember OpenSubsonic",
+            keepSonic?"Use this session only":"Save sign-in in the encrypted profile store","",[this]{
+                if(!rememberService(false,!keepSonic)){page.hint="Could not update saved credentials.";return;}
                 sonicHome(false);
             });
-        add("Disconnect","Remove this profile's API key","",[this]{
-            if(keepSonic && !rememberService(false,false)){page.hint="Could not clear the saved API key.";return;}
+        add("Disconnect","Remove this profile's saved sign-in","",[this]{
+            if(keepSonic && !rememberService(false,false)){page.hint="Could not clear saved credentials.";return;}
             sonic={};back();
         });
     }

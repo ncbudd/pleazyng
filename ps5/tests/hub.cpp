@@ -915,7 +915,7 @@ static void musicChecks(){
     reply(R"({"user_code":"ABC2","device_code":"cancel","expires_in":60})");
     h.traktPair.next={};h.update();h.back();reply(R"({"access_token":"late"})");h.update();
     assert(h.traktAccess.empty() && h.traktPair.code.empty());
-    h.home();click("Music");click("OpenSubsonic");assert(kb);
+    h.home();click("Music");click("OpenSubsonic");click("API key");assert(kb);
     kb("https://music.example/media/rest/",context);kb=nullptr;h.update();assert(kb && secret);
     kb("private-sonic-key",context);kb=nullptr;h.update();
     assert(verb=="POST" && url=="https://music.example/media/rest/ping.view" && post.find("apiKey=private-sonic-key")!=string::npos);
@@ -954,6 +954,20 @@ static void musicChecks(){
     assert(h.music.expected=="evo://subsonic/111" && evo::Application::getInstance().subsonicItem=="111");
     assert(evo::Application::getInstance().played.find("/rest/stream.view?")!=string::npos);
     h.restoreServices();assert(!h.keepSonic && h.sonic.owner.empty() && !h.startSong(0));
+    h.home();click("Music");click("OpenSubsonic");click("Username and password");assert(kb);
+    kb("https://music.example/media",context);kb=nullptr;h.update();assert(kb);
+    kb("DJ & Friends",context);kb=nullptr;h.update();assert(kb && secret);
+    kb("my-password",context);kb=nullptr;h.update();
+    assert(post.find("&u=DJ%20%26%20Friends&t=")!=string::npos && post.find("my-password")==string::npos);
+    auto salt=post.substr(post.find("&s=")+3,32);
+    assert(CompanionProtocol::validHex(salt));
+    reply(R"({"subsonic-response":{"status":"ok"}})");assert(!h.keepSonic);
+    auto signedUrl=h.sonic.stream("1");
+    assert(signedUrl.find("&t=")!=string::npos && signedUrl.find("my-password")==string::npos &&
+           signedUrl.find(salt)==string::npos && signedUrl!=h.sonic.stream("1"));
+    click("Remember OpenSubsonic");h.restoreServices();
+    assert(h.keepSonic && h.sonic.user=="DJ & Friends" && h.sonic.password=="my-password");
+    click("Forget saved password");h.restoreServices();assert(h.sonic.owner.empty());
     assert(h.playbackBookmark("album/111",43.5)==43.5 && h.playbackBookmark("album/111",-2)==43.5);
     assert(h.playbackBookmark("album/111",-1)==-1 && h.playbackBookmark("album/111",-2)==-1);
     auto raw=readSmall("pleazyng-music.json",65536);
@@ -1474,8 +1488,9 @@ static void musicPeerFixture(){
     auto until=Hub::HomeClock::now()+std::chrono::seconds(20);
     while(Hub::HomeClock::now()<until){
         auto event=h.companionTick();
-        if(stopped && !h.companion.connected()){
-            assert(h.music.history.size()==2 && h.page.hint=="Listening history synced.");
+        if(event.action==CompanionHost::Up)assert(h.toggleGroup(&p));
+        if(stopped && event.action==CompanionHost::MusicGroup && h.music.history.size()==2){
+            assert(h.page.hint=="Listening history synced.");
             Hub persisted;persisted.home();persisted.loadMusic();
             assert(persisted.music.history.size()==2 && persisted.music.history.back().listened==4300);
             auto duplicate=persisted.music.history.back();
@@ -1483,7 +1498,10 @@ static void musicPeerFixture(){
             assert(persisted.mergeListens({duplicate}) && persisted.music.history.size()==2);
             assert(persisted.music.history.back().listened==4300 && persisted.music.history.back().finished);
             ++duplicate.started;assert(!persisted.mergeListens({duplicate}));
-            assert(persisted.music.history.back().started!=duplicate.started);return;
+            assert(persisted.music.history.back().started!=duplicate.started);stopped=false;
+        }
+        if(!stopped && !h.companion.connected() && h.oldGroups.size()==2){
+            assert(h.group.id.empty() && p.paused);return;
         }
         if(h.musicPeerTick(&p,event,false,p.active,!p.active,true)){
             stopped=true;h.listeningHistory();
@@ -1510,6 +1528,14 @@ static void musicPeerFixture(){
 static void companionChecks(){
     using namespace plz;
     using R=CompanionHost;
+    Hub::MusicGroup clock;
+    clock.probe=100;
+    assert(!clock.observe(99,230,231,121) && !clock.observe(100,230,229,121));
+    assert(clock.observe(100,230,231,121) && clock.best==20 && clock.offset==120);
+    clock.probe=200;
+    assert(clock.observe(200,500,501,260) && clock.offset==120);
+    clock.probe=400;
+    assert(!clock.observe(400,800,801,1500));
     Hub h;h.home();
     const auto oldAddress=localAddress;
     localAddress="127.0.0.1";
@@ -1526,6 +1552,24 @@ static void companionChecks(){
     auto home=R"({"id":1,"users":[{"uuid":"owner","admin":true},{"uuid":"user"}]})";
     otherCloudAccount=true;reply(home);assert(!h.companion.enabled());
     otherCloudAccount=false;click("Plex Home");reply(home);
+    assert(url=="https://plex.tv/api/v2/user" && header=="X-Plex-Token: cloud");
+    reply(R"({"uuid":"owner"})");assert(h.companionListener=="owner");
+    auto libraries=std::make_shared<Hub::ListenView>();
+    libraries->sources.push_back({"Records","first","2"});
+    libraries->sources.push_back({"Revoked","second","3"});
+    auto accounts=h.listenAccounts(libraries);
+    auto hash=plz::Hub::serviceScope(R"(["plex","first","plex.owner","owner"])");
+    assert(accounts.size()==1 && accounts.count(hash));
+    auto entry=CompanionProtocol::parse(R"({"id":"12345678-1234-1234-1234-123456789abc","started":1700000000000,"listened":250,"finished":false,"item":{"kind":"track","id":"43","title":"Sample","serverId":"first","backend":"plex"}})");
+    cJSON_AddStringToObject(entry.get(),"account",hash.c_str());
+    Hub::Song song;
+    assert(h.readListen(entry.get(),song,accounts) && song.ref=="evo://plex/track:@first:43");
+    auto wrong=accounts;wrong.at(hash).first="second";
+    assert(!h.readListen(entry.get(),song,wrong));
+    h.companionListener="user";
+    assert(!h.readListen(entry.get(),song,h.listenAccounts(libraries)));
+    h.companionListener="owner";otherCloudAccount=true;
+    assert(h.listenAccounts(libraries).empty());otherCloudAccount=false;
     plztv::LinkView view;
     assert(h.companion.enabled() && h.linkView(view) && view.companion && view.code.size()==32);
     auto code=view.code;
@@ -1533,7 +1577,7 @@ static void companionChecks(){
     h.input(evo::PadButtons::Circle);
     assert(!h.linkView(view) && h.page.companionMenu);
     click("Stop receiving");assert(!h.companion.enabled());
-    click("Plex Home");reply(home);
+    click("Plex Home");reply(home);reply(R"({"uuid":"owner"})");
     assert(h.companion.enabled() && !h.companionShowing());
     click("Show pairing code");assert(h.linkView(view) && code==view.code);
     h.companionUntil=Hub::HomeClock::now();assert(!h.linkView(view));

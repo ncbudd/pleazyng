@@ -78,7 +78,7 @@
         bool playing=false;
         unsigned serial=0;
         HomeClock::time_point until{};
-        bool adjusted=false;
+        bool adjusted=false,groupStart=false;
     } startingMusic;
     // A reconnect loses incomplete frames, not a commit already dispatched
     // to the player. A profile or pairing change revokes everything.
@@ -86,8 +86,9 @@
     void resetMusicPeer(bool revoke){
         channel={};checking.reset();listenSync={};
         startingMusic.id.clear();
+        if(!group.id.empty())group.revoked=true;
         if(revoke){
-            readyMusic={};startingMusic={};frozen={};musicReceipts.clear();
+            readyMusic={};if(!startingMusic.groupStart)startingMusic={};frozen={};musicReceipts.clear();
         }
     }
     string musicSource(const string& provider,const string& server)const{
@@ -325,7 +326,11 @@
     }
     void finishMusicStart(bool success,const string& result){
         for(auto& pair:musicReceipts)if(pair.first==startingMusic.ticket)pair.second=success?1:0;
-        channel.answer(startingMusic.id,result);startingMusic={};
+        if(startingMusic.groupStart){
+            group.opening=false;
+            if(!success)group.revoked=true;
+        }else channel.answer(startingMusic.id,result);
+        startingMusic={};
     }
     template<class Player> void confirmMusic(Player *p,bool opening,bool onPlayer){
         auto& pending=startingMusic;
@@ -339,6 +344,7 @@
         auto& song=o.songs[o.index];
         auto& src=p->getSource();
         if("evo://"+src.provider+"/"+src.item_id!=song.ref)return;
+        if(pending.groupStart && !pending.playing && !p->isPaused())p->setPaused(true);
         if(!pending.adjusted){
             if(!validOffer(o)){finishMusicStart(false,outcome(false));return;}
             pending.adjusted=true;
@@ -360,6 +366,7 @@
         music.expected=music.queue[music.index].ref;music.exhausted=false;
         music.deadline=pending.until;musicTick(p,false);
         const bool ok=music.bound;
+        if(ok && pending.groupStart)group.revision=musicRevision(p);
         finishMusicStart(ok,ok && pending.ticket.empty()?musicControlled(p,pending.revision):outcome(ok));
     }
     template<class Player> string openMusic(Player *p,MusicOffer offer,const string& id,
@@ -469,6 +476,7 @@
             return outcome(true);
         }
         if(op=="state")return musicState(p,known);
+        if(!group.id.empty() && !group.leader)return outcome(false);
         auto revision=musicRevision(p);
         if(revision.empty())return outcome(false);
         if(op=="prepare")return verifyMusic(id,revision,op,prop(message,"queue"));
@@ -505,6 +513,8 @@
     }
     template<class Player> bool musicPeerTick(Player *p,const Companion::Event& event,bool opening,
                                               bool onPlayer,bool onHome,bool pcm){
+        if(!group.id.empty() || event.action==Companion::MusicGroup)
+            groupTick(p,event,opening,onPlayer,onHome);
         if(!companion.enabled())return false;
         auto now=HomeClock::now();
         if(!readyMusic.ticket.empty() && now>=readyMusic.until)readyMusic={};

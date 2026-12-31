@@ -122,6 +122,9 @@ static bool plz_music_input(PlzEngine& engine,uint32_t pressed,uint64_t now){
         if(m.focus==Panel::Controls)return false;
         m.focus=Panel::Controls;return true;
     }
+    if(m.focus==Panel::Controls && (pressed&Triangle) && !m.group.empty()){
+        command(Panel::ToggleGroup);return true;
+    }
     if(m.focus==Panel::Upcoming){
         if((pressed&Up) && m.selected==m.index+1)m.focus=Panel::Controls;
         else if(pressed&(Up|Down))m.move(pressed&Up?-1:1);
