@@ -8,6 +8,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <future>
+#include <chrono>
 #include <vector>
 
 #define CHECK(call) do { int result=(call); if(result!=AGC_OK){ \
@@ -100,6 +102,15 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
         std::exit(1);
     }
     CHECK(graph.drain(1000000));
+    // The fence signaled, but the remaining budget elapsed before the
+    // output copy. No stale pixels and no further drain should be needed.
+    elapsed=0;
+    if(frame.run(&frame,4,tick)!=PLZ_REFINE_DEADLINE || graph.inFlight() || pixels[0]!=-8.f){
+        std::fprintf(stderr,"%dx%d: expired fence copied stale output or retained ownership\n",w,h);
+        std::exit(1);
+    }
+    elapsed=0;
+    if(frame.run(&frame,5,tick)!=PLZ_REFINE_DEADLINE || graph.inFlight())std::exit(1);
     if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED || graph.inFlight()){
         std::fprintf(stderr,"%dx%d: graph did not recover after drain\n",w,h);
         std::exit(1);
@@ -108,7 +119,7 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
     CHECK(agcDestroyCommandBuffer(cmd));
     CHECK(agcDestroyBuffer(arena));
     CHECK(agcDestroyBuffer(model));
-    std::printf("OpenAGC validated 5 frames of %d dispatches at %dx%d\n",layout.passes,w,h);
+    std::printf("OpenAGC validated 7 frames of %d dispatches at %dx%d\n",layout.passes,w,h);
 }
 
 // Exercise actual per-decoder bindings against the command validator.
@@ -147,6 +158,27 @@ static void checkResize(const AgcShaderReflection& ref){
     // writers or readers, including after a command has finished.
     plz_compute other{};
     if(!plz_agc_compute_attach(&other))std::exit(1);
+    // Pause a second decoder inside configure after it acquires the lock.
+    // The first must be able to skip both preparation and dispatch without
+    // needing the second decoder to finish its work.
+    static std::promise<void> locked,release;
+    static int ticks=0;
+    auto holder=std::async(std::launch::async,[&](){
+        return other.prepare(&other,2,64,48,100,[]()->int64_t{
+            if(++ticks==2){
+                locked.set_value();
+                if(release.get_future().wait_for(std::chrono::seconds(5))!=std::future_status::ready)
+                    std::exit(1);
+            }
+            return ticks;
+        });
+    });
+    if(locked.get_future().wait_for(std::chrono::seconds(5))!=std::future_status::ready)std::exit(1);
+    if(prepare(2,64,48,100)!=PLZ_REFINE_DEADLINE ||
+       frame.run(&frame,100,tick)!=PLZ_REFINE_DEADLINE)std::exit(1);
+    release.set_value();
+    if(holder.get()!=PLZ_REFINE_APPLIED || prepare(2,64,48,0)!=PLZ_REFINE_APPLIED)std::exit(1);
+    std::puts("Contended playback preparation and dispatch skipped without blocking");
     for(int quality:{1,2}){
         if(prepare(quality,3840,2160,0)!=PLZ_REFINE_APPLIED || !frame.end_frame ||
            !plz_compute_matches(&frame,quality,3840,2160))std::exit(1);

@@ -446,8 +446,13 @@ At 512 × 512 input pixels or more, the PS5 runtime tries a mapped
 OpenAGC arena. A decoder borrows the input and output ranges from
 preparation through CPU correction. It flushes the input before submission
 and invalidates the output after the fence. A timeout keeps the arena
-unavailable until the previous submission retires. Another decoder must
-wait for its next attempt. The ordinary copy path remains available on
+unavailable until the previous submission retires. During timed playback,
+a decoder that finds the shared GPU runtime busy keeps its motion midpoint
+instead of waiting behind another decoder. The runtime polls outstanding
+work before aligning a new pair. If a fence signals after the deadline,
+the runtime resets it and skips output readback or cache invalidation.
+A deadline reached during readback also discards the correction.
+The ordinary copy path remains available on
 smaller graphs and when mapping or placement fails. At UHD the two
 avoided staging buffers total 284.77 MiB. The arena itself is unchanged.
 The generic OpenAGC test checks mapped lifetime and synchronization.

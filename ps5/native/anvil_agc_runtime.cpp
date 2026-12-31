@@ -221,12 +221,21 @@ class Runtime {
     return PLZ_REFINE_APPLIED;
   }
 
+  // A different decoder may be waiting for its GPU fence under this lock.
+  // Live playback must keep its motion midpoint instead of waiting behind it.
+  bool acquire(std::unique_lock<std::mutex>& guard, int64_t deadline) {
+    if (deadline) return guard.try_lock();
+    guard.lock();
+    return true;
+  }
+
   int configure(plz_compute* frame, int quality, int width, int height, int64_t deadline, int64_t (*now)(void)) {
     if ((quality != 1 && quality != 2) || width < 16 || width > 4096 || height < 16 || height > 2160 ||
         ((width | height) & 15))
       return PLZ_REFINE_UNAVAILABLE;
     if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
-    std::lock_guard<std::mutex> guard(mutex_);
+    std::unique_lock<std::mutex> guard(mutex_, std::defer_lock);
+    if (!acquire(guard, deadline)) return PLZ_REFINE_DEADLINE;
     if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
     if (borrower_) return PLZ_REFINE_DEADLINE;
     if (!ensureDevice()) return PLZ_REFINE_UNAVAILABLE;
@@ -235,6 +244,9 @@ class Runtime {
     int ready = ensureSession(quality, width, height, deadline, now);
     if (ready != PLZ_REFINE_APPLIED) return ready;
     if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
+    // Check copied sessions before doing CPU alignment too. A late command
+    // must release the shared arena before either path can use it again.
+    if (session_.graph->inFlight() && session_.graph->drain(0) != AGC_OK) return PLZ_REFINE_DEADLINE;
     size_t inputBytes = size_t(width) * height * 6 * sizeof(float);
     size_t outputBytes = size_t(width) * height * 3 * sizeof(float);
     if (session_.mapped) {
@@ -270,7 +282,8 @@ class Runtime {
   }
 
   int execute(plz_compute* frame, int64_t deadline, int64_t (*now)(void)) {
-    std::lock_guard<std::mutex> guard(mutex_);
+    std::unique_lock<std::mutex> guard(mutex_, std::defer_lock);
+    if (!acquire(guard, deadline)) return PLZ_REFINE_DEADLINE;
     if (borrower_ && borrower_ != frame) return PLZ_REFINE_DEADLINE;
     int ready = ensureSession(frame->quality, frame->width, frame->height, deadline, now);
     if (ready != PLZ_REFINE_APPLIED) return ready;

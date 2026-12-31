@@ -144,7 +144,7 @@ class GraphQueue {
     uint8_t *mapped;
     bool busy=false,reuse=false,recorded=false,failed=false,late=false;
     int32_t fail(int32_t code){failed=true;return code;}
-    int32_t retire(float *dst,uint64_t timeoutNs){
+    int32_t retire(float *dst,uint64_t timeoutNs,int64_t deadline=0,int64_t (*now)()=nullptr){
         if(!busy)return AGC_ERROR_INVALID_STATE;
         int32_t code=agcWaitFence(fence,timeoutNs);
         if(code!=AGC_OK){
@@ -153,7 +153,10 @@ class GraphQueue {
         }
         busy=false;
         const auto& out=layout.tensors[spec.count];
-        if(dst){
+        // A successful wait may return after the decoder deadline. Retire
+        // the fence normally but skip the 4K readback or cache invalidation.
+        const bool expired=deadline && now()>=deadline;
+        if(dst && !expired){
             code=mapped && dst==static_cast<void*>(mapped+out.offset)
                 ?agcInvalidateMemory(memory,out.offset,out.bytes())
                 :agcReadBuffer(arena,out.offset,dst,out.bytes());
@@ -168,7 +171,7 @@ class GraphQueue {
         if((code=agcResetFence(fence))!=AGC_OK)return fail(code);
         reuse=true;
         late=false;
-        return AGC_OK;
+        return expired?AGC_ERROR_TIMEOUT:AGC_OK;
     }
 public:
     GraphQueue(AgcQueue q,AgcCommandBuffer c,AgcComputePipeline p,AgcBuffer weights,AgcBuffer storage,
@@ -204,8 +207,8 @@ public:
         // Charge upload, recording and submission against the same deadline.
         int64_t us=deadline?std::max<int64_t>(0,deadline-now()):500000;
         int32_t rc=graph.finish(frame->output,frame->output_bytes,
-                                uint64_t(std::min<int64_t>(us,500000))*1000);
-        if(rc==AGC_ERROR_TIMEOUT || graph.busy)return PLZ_REFINE_DEADLINE;
+                                uint64_t(std::min<int64_t>(us,500000))*1000,deadline,now);
+        if(rc==AGC_ERROR_TIMEOUT || graph.busy || (deadline && now()>=deadline))return PLZ_REFINE_DEADLINE;
         return rc==AGC_OK?PLZ_REFINE_APPLIED:PLZ_REFINE_UNAVAILABLE;
     }
     int32_t submit(const float *src,size_t bytes,int64_t deadline=0,int64_t (*now)()=nullptr){
@@ -234,12 +237,13 @@ public:
         busy=true;
         return AGC_OK;
     }
-    int32_t finish(float *dst,size_t bytes,uint64_t remainingNs){
+    int32_t finish(float *dst,size_t bytes,uint64_t remainingNs,
+                   int64_t deadline=0,int64_t (*now)()=nullptr){
         if(!busy || late)return AGC_ERROR_INVALID_STATE;
-        if(!dst || bytes!=layout.tensors[spec.count].bytes() ||
+        if((deadline && !now) || !dst || bytes!=layout.tensors[spec.count].bytes() ||
            remainingNs==AGC_RUNTIME_INFINITE_TIMEOUT)return AGC_ERROR_INVALID_ARGUMENT;
         if(!remainingNs){late=true;return AGC_ERROR_TIMEOUT;}
-        return retire(dst,remainingNs);
+        return retire(dst,remainingNs,deadline,now);
     }
     int32_t drain(uint64_t timeoutNs){
         if(timeoutNs==AGC_RUNTIME_INFINITE_TIMEOUT)return AGC_ERROR_INVALID_ARGUMENT;
