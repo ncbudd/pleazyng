@@ -430,8 +430,10 @@ decode path for H.264/VP9/AV1/VP8 only.
 - **HEVC**: upstream KaiVideo maps `AV_CODEC_ID_HEVC` to `SWFRAME_HEVC`
   and decodes through `avcodec` (`video.c:594-623`). Pleazyng adds a
   no-firmware slot-2 service trial for SDR Main with a bounded packet replay
-  and automatic software fallback; the public GSV1 gate can still refuse it.
-  See [Switch 2 HEVC notes](../../console/switch2/HEVC.md).
+  and automatic software fallback; it tries the public creator and, after a
+  refusal, GSV root command `904` ForSystem with the same decoder commands.
+  The public GSV1 gate can still refuse both. See
+  [Switch 2 HEVC notes](../../console/switch2/HEVC.md).
 - Presentation uses the libnx CPU framebuffer on the default window:
   `framebufferCreate(&g_fb, nwindowGetDefault(), ..., RGBA_8888, 2)` in
   `gfx_switch.c`, with a GL/GPU path (`gfx_gl_switch.c`) behind

@@ -75,7 +75,9 @@ tracing.
 ## 3. Full player build and smoke run
 
 `console/switch2/build.sh` was also run locally to produce the complete
-30 MiB `pleazyng-switch2.nro` (30,669,194 bytes, SHA-256
+30 MiB `pleazyng-switch2.nro` (build `0.1.1-for-system`, 30,669,194 bytes,
+SHA-256 `bc4ceaf7891f7d570de0abf7e553d9369a956f32ab88a1938e12b3591ea01b3b`;
+the earlier `0.1.0-emulation` build was
 `24d34c6549b363c7df3a14e520bc0c8910bec3558b683a375325ee6c2d1a4339`).
 The build's host fixtures passed, including HEVC service rejection/fallback,
 FEL, podcast, party relay, and HDR GLES readback. Launching the NRO with the

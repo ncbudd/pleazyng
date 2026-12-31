@@ -12,10 +12,14 @@ typedef uint64_t u64;
 typedef int64_t s64;
 typedef unsigned u32, Result, ViddecCodec, GsvDecodeImagePreference;
 typedef struct { unsigned type; } Descriptor;
+typedef struct { unsigned session; } TipcService;
+typedef unsigned Handle;
+typedef struct { TipcService s; unsigned initialized; } ViddecDecoder;
 typedef struct { unsigned pool; void *backing; u64 backing_size; Descriptor descriptor; } VideoDecoderImage;
 typedef struct {
     unsigned gsv_initialized, nv_initialized, sync_open, viddec_initialized, decoder_open;
-    unsigned sync, decoder, tiling, image_count, started;
+    unsigned sync, tiling, image_count, started;
+    ViddecDecoder decoder;
     VideoDecoderImage images[4];
     void *work;
     u64 work_size;
@@ -30,8 +34,27 @@ typedef struct {
 #define VIDEO_DECODER_MAX_FRAME_RATE 60
 #define VIDEO_DECODER_PIXEL_RATE 248832000ull
 #define MAKERESULT(m,n) 1u
+#define LibnxError_NotInitialized 0
+#define LibnxError_BadInput 1
+#define LibnxError_OutOfMemory 2
 #define R_FAILED(r) ((r)!=0)
 #define R_SUCCEEDED(r) ((r)==0)
+#define INVALID_HANDLE 0xffffffffu
+#define InfoType_ProgramId 0
+#define CUR_PROCESS_HANDLE 0
+#define SfOutHandleAttr_HipcMove 0
+#define gsvCheckVideoDecoderAccess() 0xdeadu
+#define gsvReleaseVideoDecoderAccess() ((void)0)
+#define gsvGetServiceSession() ((TipcService*)0)
+#define gsvExit() ((void)0)
+#define appletGetAppletResourceUserId() 0ull
+#define svcGetInfo(...) ((void)0)
+#define tipcDispatchIn(...) 0xdeadu
+#define tipcDispatch(...) 0xdeadu
+#define tipcCreate(s,h) do { (void)(s); (void)(h); } while(0)
+#define tipcClose(s) do { (void)(s); } while(0)
+#define viddecExit() ((void)0)
+#define viddecDecoderClose(d) ((void)(d))
 #define ViddecTilingMode_PitchLinear 1
 #define ViddecOutputFormat_Nv12 3
 #define GsvCpuImageType_Nv12PitchLinear 10

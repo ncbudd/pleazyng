@@ -75,7 +75,13 @@ SDK table has no HEVC work-size entry, so `console/switch2/hevc_service.h`
 reserves 320 MiB of work memory, the requested NV12 image pools and a bounded
 packet queue, then uses the same SDK submission, sync, copy and shutdown
 operations as other codecs. A refusal ends the trial; no firmware changes are
-made. The service can still reject every request on a given system.
+made. The service can still reject every request on a given system. If the public
+creator path refuses slot 2, `hevc_service.h` closes it and retries through
+GSV root `904` (the ForSystem creator) with the same candidate input set as
+the probe, then opens the decoder session from that creator. It keeps the GSV
+root reference until both creator and decoder close. This second route is
+also served by the host fixture with the ForSystem call stubbed as rejected;
+a console run is needed to know whether it is admitted.
 
 FFmpeg converts stream configuration and samples to Annex B. A failed open
 keeps the original FFmpeg route. After startup, the player keeps
