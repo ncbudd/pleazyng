@@ -80,3 +80,48 @@ proves the offsets and that the unused ioctl path does not disturb boot. It
 does **not** prove console kernel text is writable, and the ioctl's four-byte
 payload prefix still ties payload bytes 2..3 to the length field, so it is not
 yet a drop-in transport for arbitrary HDMI packets.
+
+## Exact local build notes
+
+The working build under `/home/keith/Documents/code/task-scratch/ps5-vsif-20261230` used:
+
+```sh
+curl -L -o kernel.elf https://raw.githubusercontent.com/pulpito-bc/disasm/main/kernel.elf
+curl -L -o hypervisor.elf https://raw.githubusercontent.com/pulpito-bc/disasm/main/hypervisor.elf
+sha256sum kernel.elf hypervisor.elf   # must match the table above
+python3 - <<'PY'
+from pathlib import Path
+elf = Path('kernel.elf').read_bytes()
+raw = elf + b'\0' * (0x3e72040 - len(elf))
+Path('kernel_raw_1422.bin').write_bytes(raw)
+b = bytearray(raw)
+b[0x66ce83:0x66ce87] = b'\xff' * 4
+b[0x66ced0] = 0x10
+b[0x66ced8] = 0x00
+Path('kernel_raw_1422_icc.bin').write_bytes(b)
+PY
+```
+
+QEMU 8.2.2 was configured with
+`--target-list=x86_64-softmmu --enable-debug --disable-docs --disable-werror
+--disable-libnfs --disable-curl --disable-libiscsi --disable-libssh`,
+then built with `ninja -C build qemu-system-x86_64`. The public harness's
+`hvmodel.patch` was applied, and `hw/misc/aeolia_hpet.c` was extended with the
+`belize-glue` and `ari-stub` models described above (registered with the
+existing `aeolia-hpet`/`titania-f0` types). The resulting
+`qemu-system-x86_64` is copied to
+`qemu-system-x86_64-hvmodel` because `session157r6.sh` selects that name.
+
+`harness/trampoline/cr3_sites.txt` must exist before the boot; generate it by
+disassembling the raw image with base `0xffffffff80200000`, selecting every
+`mov %reg,%cr3` between `0xffffffff80210000` and `0xffffffff80ef0000`, and
+writing one `0xADDR reg` line per instruction. All other harness files come
+from the pinned `Redomic/PS5-1422-REHOST` checkout. The harness creates a
+temporary disk image, runs the GDB P14 graft, and leaves QEMU parked after
+the serial marker; `pkill -f '^.*qemu-system-x86_64-hvmodel'` (with one QEMU
+only) cleans up the emulator process.
+
+The emulator has no real ICC mailbox/MMIO model, so it can verify kernel
+boot, addresses, ioctl offset patches and dispatcher logic against the real
+binary, but cannot prove that a console TV accepts a Dolby Vision packet or
+that the helper's kernel writes are permitted. Those remain hardware tests.

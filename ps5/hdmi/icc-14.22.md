@@ -90,3 +90,47 @@ A kernel sender that already passed the availability check before step 2 can
 still race; the quiet mutex/busy/register window narrows it but true
 in-kernel arbitration would need a kernel dispatcher operation. The helper's
 `flock` (`/tmp/pleazyng-icc-helper.lock`) serializes Pleazyng helpers only.
+
+## Generic sender vs user-reachable wrappers
+
+`icc_send_msg_c53d60` (`0xffffffff80c53d60`) is a generic frame builder:
+arguments are `(request_buffer, service, type, payload, payload_len,
+reply_buffer, reply_len)`. It accepts at most `0x7e5` input and `0x7e3`
+reply bytes, zeroes the 0x7f0-byte header, sets byte 1 to service, word at
++2 to type and word at +8 to payload_len+12, copies the payload at +12 and
+routes to the same two dispatch paths after checking the global availability
+and flags. No user ioctl calls it with an arbitrary service/type and large
+payload: `ioctl__icc_indicator` uses service 9 with 0..2-byte payloads,
+`ioctl__icc_hdmi` builds fixed service-0x10 type-0x100/0x101 requests, and
+`ioctl__icc_configuration` hardcodes service 2/type 0x42/0x43 with a 4-byte
+payload prefix tied to the length field.
+
+`icc_msg_dispatch_locked` (`0xffffffff80c524a0`) is the normal locked sender.
+Disassembly shows it calls `mtx_lock_sleep_fast_path(state+0x70)`, waits while
+`state+0x1080 == 1` using `cv_wait(state+0x78, state+0x58)`, then sets
+`state+0x1080 = 1`, rejects active `state+0x1082`/`state+0x1084`, and
+delegates to `icc_send_msg_port_io` (`0xffffffff80c53900`) and
+`icc_send_msg_and_poll_reply` (`0xffffffff80c53680`). The clear-busy path is
+inside those functions and wakes the condition variable. Because a userland
+helper cannot call `mtx_lock_sleep_fast_path` or `cv_broadcast`, it cannot use
+`state+0x1080` as its own gate without risking a permanently sleeping kernel
+caller.
+
+`icc_query_wait_response` (`0xffffffff80c52f40`) is the slow path taken by
+the dispatcher when any of `+0x1081`, `+0x1082` or `+0x1084` is nonzero. It
+still locks and uses the mailbox; that is why writing `+0x1082` is not a safe
+userland gate.
+
+## Helper and tests
+
+The userland helper `ps5/dv-helper/dv_helper.c` implements the only safe
+userland protocol described above: reject active power/query flags, clear
+availability, require mutex lock word/busy/SOW/SOR quiet for fifteen 100-us
+samples, write the mailbox directly, and restore availability. The exclusive
+`flock` name is `/tmp/pleazyng-icc-helper.lock`. `ps5/tests/test_dv_helper_source.py`
+guards the important invariants (no write to `state+0x1082`; checks on
+`0x1081`/`0x1084`; mutex and quiet sampling; file lock). The application
+driver's `dv owner:` log lines remain the qualification evidence to collect
+on a real console. Static/emulated validation in this repository stops at
+proving the kernel boot, addresses, state layout and patch offsets; actual
+ICC mailbox/HDMI behavior still requires hardware.

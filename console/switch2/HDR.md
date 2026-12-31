@@ -1,8 +1,12 @@
 # Switch 2 native HDR output
 
 `prepare.py` calls `prepare_hdr.py` after the graphics overlay. The overlay adds
-`native_hdr.c`, `hdr_output.c`, `hdr_policy.h`, and the GL hooks in
-`gfx_gl.c`, `gfx_gl_switch.c`, `gfx.h`, and `main.c`.
+`native_hdr.c`, `native_hdr.h`, `hdr_output.c`, `hdr_output.h`, `hdr_policy.h`,
+and the GL hooks in `gfx_gl.c`, `gfx_gl_switch.c`, `gfx.h`, `gfx.c`,
+`main.c`, `app_settings.c`, `settings.c`, and `settings.h`. The player
+Makefile gets `-Wl,--wrap=gsvCreateImage` and `-Wl,--wrap=vi2PresentLayer`.
+`prepare.py` copies the files and `prepare_hdr.py` applies the source edits;
+`switch2_probe.h` records the live VI2 status for hardware qualification.
 
 ## Interface facts
 
@@ -38,11 +42,21 @@ rejection or presentation refusal falls back to SDR for the session.
 
 ## Qualification still needed
 
-The overlay compiles the shader and host-tests the PQ/curve/packing math. A
-console run must verify the VI2 status values, TV HDR switch, RGB10A2 scanout
-colours, low-latency transition between SDR and HDR frames, and sustained 4K
-output. `switch2_probe` now records `hdrStatus`, `peak`, and `white` in its
-detail string for that run.
+`console/tests/hdr_policy.c` checks PQ conversion, the BT.2390 curve and
+RGB10A2 packing; `console/tests/hdr_gles.c` renders four Main10 panes, swaps
+texture assignments, reads the packed bytes back and checks SDR UI white plus
+a UI-only frame on a Mesa pbuffer whenever EGL/GLES development libraries are
+present. `console/switch2/build.sh` also validates the video, GLES and native
+HDR shaders with `glslangValidator` and builds the checked source with the
+wrapped GSV symbols.
+
+A console run must still verify the VI2 status values, TV HDR switch,
+RGB10A2 scanout colours, low-latency transition between SDR and HDR frames,
+and sustained 4K output. `switch2_probe` records `hdrStatus`, `peak`, and
+`white` for that run. The full player NRO builds locally and boots to the
+Eglantine GSV/GPU HLE stubs (`console/switch2/emulation/README.md`), while
+Eglantine returns `hdrDisplay=none` for the bare probe; neither result
+qualifies the TV path.
 
 ## Playback evidence
 

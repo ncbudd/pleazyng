@@ -367,6 +367,9 @@ Reference checkouts (pinned commits):
 | [ouncebrew/kaihen](https://github.com/ouncebrew/kaihen) | Switch 2 homebrew enabler | `06cebd58840ec691919f2cd509a69a965ee418e6` |
 | [nx2-stremio](https://github.com/capibawa/nx2-stremio) | Switch 2 HDR VI2/GSV protocol reference | `074bcfa98e63997a6b48f35a06915ab7db4e1a6b` |
 | [ouncebrew/FFmpeg](https://github.com/ouncebrew/FFmpeg) | Switch 2 GSV H.265 gate analysis | `d598c6d553b32cf0d7825951c35ce3fb285eebc4` |
+| [Eglantine](https://github.com/Eglantine-Community/Eglantine) | Switch 2 HLE emulator for local NRO smoke tests | `e3a926aba9b07b22a7604cd9edf9c5a3ef78b55b` |
+| [pulpito-bc/disasm](https://github.com/pulpito-bc/disasm) | Public PS5 14.22 kernel/hypervisor disassembly artifacts | `baf0bdd2f45ab7bf3f273271ebf0246732b63d75` |
+| [Redomic/PS5-1422-REHOST](https://github.com/Redomic/PS5-1422-REHOST) | QEMU rehost harness for the genuine PS5 14.22 kernel | `e13f07822a832005385dd7fce86eac14b9b08c8e` |
 | [TheElixZammuto/moonlight-xbox](https://github.com/TheElixZammuto/moonlight-xbox) | Xbox Developer Mode game streaming | `353ebdde73df2c4067a5d118fdc611ff8dac155d` |
 | [jellyfin/jellyfin-xbox](https://github.com/jellyfin/jellyfin-xbox) | Xbox media client | `44c3118e6d0ed592f7b3fe47f1ead6e90b9a2879` |
 | [sharktie/nuvio-uwp-vlc](https://github.com/sharktie/nuvio-uwp-vlc) | Xbox Developer Mode LibVLC player | `395d48780804f1a1289b610baf92ab9a85640fc1` |
@@ -407,6 +410,11 @@ service (`nx/include/switch2/services/viddec.h`). Measured facts:
 - **Work memory**: at 3840x2160 about 272 MiB pitch-linear or 308 MiB
   block-linear, plus about 12 MiB per NV12 image
   (`videoDecoderCreate` note). That is a large fixed cost on a handheld.
+- **ForSystem path**: root command `904`
+  (`InitializeVideoDecoderContextForSystem(u32)`) and image-pool commands
+  `921`/`922` are documented by Switchbrew. The probe exercises `904` with
+  candidate inputs and tries codec slot 2 on any returned creator; a console
+  run is required to determine whether this bypasses the normal bitmask.
 
 `decoder.h` states the service "parses the bitstream and runs the decoder
 hardware"; client CPU memory backs the image pools. This is a true hardware
@@ -419,8 +427,11 @@ decode path for H.264/VP9/AV1/VP8 only.
 - `videoDecoderCreate` for the console decoder, `videoDecoderSubmit` for
   samples, `videoDecoderGetFrame` + `videoDecoderCopyFrame` to NV12
   (`video.c:350-421`).
-- **HEVC is software-only**: `AV_CODEC_ID_HEVC` maps to
-  `SWFRAME_HEVC` and decodes through `avcodec` (`video.c:594-623`).
+- **HEVC**: upstream KaiVideo maps `AV_CODEC_ID_HEVC` to `SWFRAME_HEVC`
+  and decodes through `avcodec` (`video.c:594-623`). Pleazyng adds a
+  no-firmware slot-2 service trial for SDR Main with a bounded packet replay
+  and automatic software fallback; the public GSV1 gate can still refuse it.
+  See [Switch 2 HEVC notes](../../console/switch2/HEVC.md).
 - Presentation uses the libnx CPU framebuffer on the default window:
   `framebufferCreate(&g_fb, nwindowGetDefault(), ..., RGBA_8888, 2)` in
   `gfx_switch.c`, with a GL/GPU path (`gfx_gl_switch.c`) behind
@@ -462,6 +473,12 @@ adds plugin hot-reload and crash reports.
   native PQ/HLG composition; a console hardware qualification run is still
   required to establish the actual display handshake and sustained output.
 - **Dolby Vision / FEL**: no evidence anywhere in the checked sources.
+- **Offline firmware/emulation**: [firmware acquisition notes](../../console/switch2/FIRMWARE.md),
+  [HEVC notes](../../console/switch2/HEVC.md), [native HDR notes](../../console/switch2/HDR.md),
+  and the [local probe/player harness](../../console/switch2/emulation/README.md).
+  The official 23.0.1 update is encrypted `NHR0`; GSV1 still requires a
+  console-derived dump. Eglantine builds/runs the probe and boots the full
+  player to its GSV/GPU HLE stubs.
 
 ## Xbox Series S/X
 
@@ -553,10 +570,14 @@ paths and their qualification status are described above.
 1. **Xbox** — Verify the capability grant on both models. Evaluate a custom FFmpeg
    D3D11VA decoder and D3D11 HDR10 renderer mirroring Moonlight, and verify
    `ProtectionCapabilities.IsTypeSupported` for HEVC/HDR10 on hardware.
-2. **Switch 2** — Measure the existing `viddec` hardware decoder for
-   H.264/VP9/AV1 with the 4K30 service cap, keep FFmpeg software HEVC, and
-   present through libounce's framebuffer or OunceVK. Plan 272+ MiB decode
-   work memory at 4K.
-3. Do not advertise native HDR10 on Switch 2 or Dolby Vision on either
+2. **Switch 2** — Run the probe and full NRO on a console to measure the
+   existing `viddec` hardware decoder for H.264/VP9/AV1 with the 4K30 service
+   cap, determine whether root command 904 admits HEVC, and qualify the
+   active slot-2 trial/fallback. Use the [local harness](../../console/switch2/emulation/README.md)
+   for NRO builds/probe flow; Eglantine's HLE stops at its GSV/GPU stubs.
+3. **PS5 14.22** — Use the [QEMU kernel rehost](../../ps5/hdmi/emulation.md)
+   and [ICC map](../../ps5/hdmi/icc-14.22.md) for static/emulated checks;
+   qualify the helper and screen path on a controlled 14.22 console.
+4. Do not advertise native HDR10 on Switch 2 or Dolby Vision on either
    platform until a wire capture or display-mode verification demonstrates
    it, consistent with the native DV qualification policy.
