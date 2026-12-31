@@ -15,7 +15,7 @@ typedef struct {
     int64_t last_output_ns;
     uint64_t reserved;
     double fps;
-    bool pending, copy_failed;
+    bool pending, replay_needed;
     bool fallback_access, fallback_creator_open, owns_gsv;
     TipcService fallback_creator;
 } PlzHevcTrial;
@@ -25,7 +25,25 @@ static void plzHevcClear(PlzHevcTrial *t)
     while (t->count) av_packet_free(&t->packets[--t->count]);
     t->bytes = t->since_output = 0;
     t->pending = true;
-    t->copy_failed = false;
+    t->replay_needed = false;
+}
+
+// The decoder returns pictures in presentation order. Check the retained
+// access units before a later picture can advance the replay cutoff or
+// discard the preceding GOP. Packet order and nominal FPS are unreliable
+// for B pictures and variable frame rates.
+static bool plzHevcMissedPicture(const PlzHevcTrial *t, int64_t pts_ns, int64_t skip_until_ns,
+                                 AVRational time_base)
+{
+    if (!t->pending && pts_ns <= t->last_output_ns) return true;
+    for (unsigned i = 0; i < t->count; ++i) {
+        const AVPacket *p = t->packets[i];
+        if (p->pts == AV_NOPTS_VALUE || (p->flags & AV_PKT_FLAG_DISCARD)) continue;
+        int64_t expected = av_rescale_q(p->pts, time_base, (AVRational){1, 1000000000});
+        if (expected >= skip_until_ns && expected < pts_ns &&
+            (t->pending || expected > t->last_output_ns)) return true;
+    }
+    return false;
 }
 
 // Keep the previous keyframe until the next one reaches the presentation

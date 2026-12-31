@@ -92,8 +92,15 @@ route is admitted.
 FFmpeg converts stream configuration and samples to Annex B. A failed open
 keeps the original FFmpeg route. After startup, the player keeps
 compressed packets back to the most recent keyframe that reached the
-display queue. This covers reordered pictures still in flight. A refused
-submission, timeout, failed copy, incomplete drain or 24 packets without
+display queue. Before accepting each hardware picture, the player checks
+for earlier presentation timestamps in retained packets. It ignores seek
+preroll, discard-only packets and packets without a presentation timestamp.
+This catches a missing picture even when the decoder continues returning
+success. Checking before advancing the keyframe preserves the previous
+group of pictures for replay. Repeated or backward output timestamps also
+trigger recovery. This check makes no fixed frame rate assumption.
+
+A refused submission, timeout, failed copy, incomplete drain or 24 packets without
 output triggers software replay. Reaching the history limit (256 packets
 or 16 MiB of payload) also switches playback to software, even on a
 healthy decoder with a long keyframe interval. FFmpeg uses the filtered
@@ -106,9 +113,16 @@ The emulatable test path is `console/tests/hevc_service.c` (run by
 compiles the generated submission path with a fake service and real FFmpeg
 HEVC packets, covering admission, refusal at command `201`, partial image
 setup, submit refusal, timeout, copy failure, stalled output and incomplete
-drain. It checks all 64 presentation timestamps across four groups of
-pictures with B frames, including after a midstream switch. The standalone probe
-reports the raw service result for a synthetic configuration; it cannot
+drain. The fixture also injects missing pictures at startup, before a
+keyframe, after a seek and during drain, plus a repeated timestamp. It
+checks presentation order across four groups of B-frame video and verifies
+that the decoder releases every acquired image. Every software-recovered
+picture must match the Y, U and V checksums from an uninterrupted FFmpeg
+decode of the original MP4. Set `PLZ_HEVC_UHD=1` to run the same cases at
+3840 × 2160 instead of the default 160 × 96. The service is simulated at
+both sizes.
+
+The standalone probe reports the raw service result for a synthetic configuration; it cannot
 establish that a picture was decoded. For a console run, use the moving SDR
 HEVC fixture and check displayed frames with
 `hardware.py counters last-playback.json --expect hevcHardware`.

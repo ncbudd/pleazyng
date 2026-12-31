@@ -45,6 +45,16 @@ def prepare_hevc(src, edit):
          """        if (v->hevc.reserved && f.timestamp_ns < v->skip_until_ns &&
             f.timestamp_ns <= v->submitted_max_ns) v->hevc.since_output = 0;
         if (f.timestamp_ns < v->skip_until_ns || f.timestamp_ns > v->submitted_max_ns) {""")
+    edit("video.c", "        Slot *s = waitForSlot(v);\n        if (!s) {\n            videoDecoderReleaseFrame",
+         """        if (v->hevc.reserved &&
+            plzHevcMissedPicture(&v->hevc, f.timestamp_ns, v->skip_until_ns, v->time_base)) {
+            videoDecoderReleaseFrame(&v->decoder, &f);
+            v->hevc.replay_needed = true;
+            break;
+        }
+        Slot *s = waitForSlot(v);
+        if (!s) {
+            videoDecoderReleaseFrame""")
     # Queued pictures can outlive the decoder that produced them.
     edit("video.c", "    bool tried_wide, wide_room;", "    bool tried_wide, wide_room, hardware;")
     edit("video.c", "        v->count++;\n        v->stats.decoded++;", """        v->slots[(v->head + v->count) % VIDEO_QUEUE].hardware = v->decoder_open;
@@ -54,7 +64,7 @@ def prepare_hevc(src, edit):
          "            if (v->shown.hardware) ++v->stats.hevc_hw;")
     edit("video.c", "        if (R_FAILED(rc))\n            continue;\n        if (!commitSlot(v, ms))", """        if (R_FAILED(rc)) {
             if (!v->hevc.reserved) continue;
-            v->hevc.copy_failed = true;
+            v->hevc.replay_needed = true;
             break;
         }
         if (v->hevc.reserved) plzHevcCopied(&v->hevc, s->pts_ns, v->time_base);
@@ -87,10 +97,10 @@ static bool retryHevc(Video *v, const AVPacket *extra, bool last)
 static bool submit(Video *v, const AVPacket *p, bool last)""")
     edit("video.c", "    for (int tries = 0; tries < SUBMIT_TRIES; tries++) {", """    if (v->hevc.reserved) {
         if (!takeFrames(v, 0)) return false;
-        if (v->hevc.copy_failed || !plzHevcHold(&v->hevc, p)) return retryHevc(v, p, last);
+        if (v->hevc.replay_needed || !plzHevcHold(&v->hevc, p)) return retryHevc(v, p, last);
     }
     for (int tries = 0; tries < SUBMIT_TRIES; tries++) {""")
-    edit("video.c", "        Result rc = videoDecoderSubmit(", """        if (v->hevc.copy_failed) return retryHevc(v, NULL, last);
+    edit("video.c", "        Result rc = videoDecoderSubmit(", """        if (v->hevc.replay_needed) return retryHevc(v, NULL, last);
         Result rc = videoDecoderSubmit(""")
     edit("video.c", "            char message[96];\n            snprintf(message, sizeof(message), T(\"The video decoder refused",
          """            if (v->hevc.reserved) return retryHevc(v, NULL, last);
@@ -101,7 +111,7 @@ static bool submit(Video *v, const AVPacket *p, bool last)""")
     if (!interrupted(v))
         fail(v, T("The video decoder stopped""")
     edit("video.c", "    return ok && takeFrames(v, TAIL_TIMEOUT_NS);", """    if (!ok || !takeFrames(v, TAIL_TIMEOUT_NS)) return false;
-    if (v->hevc.reserved && v->hevc.count && (v->hevc.pending || v->hevc.copy_failed ||
+    if (v->hevc.reserved && v->hevc.count && (v->hevc.pending || v->hevc.replay_needed ||
         v->hevc.last_output_ns < v->submitted_max_ns)) return retryHevc(v, NULL, true);
     return true;""")
     edit("video.c", "        videoDecoderFlush(&v->decoder);", """        plzHevcClear(&v->hevc);
