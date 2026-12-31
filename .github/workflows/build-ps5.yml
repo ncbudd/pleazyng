@@ -44,6 +44,12 @@ on:
       - 'lib/ng/tv/theme/ng_tokens.dart'
       - 'lib/ng/tv/shell/ng_rail_entries.dart'
       - 'lib/ng/tv/library/ng_library_view.dart'
+      - 'lib/ng/tv/kit/ng_kit_theme.dart'
+      - 'lib/ng/tv/kit/ng_tab_settle.dart'
+      - 'lib/ng/tv/livetv/ng_livetv_guide.dart'
+      - 'lib/ng/tv/player/ng_player_more.dart'
+      - 'lib/ng/tv/settings/ng_settings.dart'
+      - 'lib/ng/tv/widgets/ng_surfaces.dart'
       - '.github/workflows/build-ps5.yml'
 
 permissions:
@@ -86,9 +92,7 @@ jobs:
             assets/motion_models
             lib/navigation
             lib/i18n
-            lib/ng/tv/theme
-            lib/ng/tv/shell
-            lib/ng/tv/library
+            lib/ng/tv
             server/cmd/steam-player
             scripts
       - name: Check for append-only recovery
