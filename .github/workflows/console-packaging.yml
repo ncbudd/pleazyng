@@ -1,7 +1,21 @@
-# ng-runner-policy: available-capacity-v1
+# ng-runner-policy: private-jit-only-v1
 name: Console release contracts
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('action:{0}:pool:{1}', inputs.action_tag, inputs.runner_pool_tag) || github.workflow }}
 on:
   workflow_dispatch:
+    inputs:
+      action_tag:
+        description: Run console and package qualification
+        required: true
+        type: choice
+        options: [ci]
+        default: ci
+      runner_pool_tag:
+        description: Private ephemeral JIT runners only
+        required: true
+        type: choice
+        options: [private]
+        default: private
   push:
     branches: [main]
     paths:
@@ -44,6 +58,11 @@ concurrency:
 
 jobs:
   contracts:
+    if: >-
+      github.repository == 'snapetech-org/pleazyng' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && github.actor == 'snapetech' &&
+        inputs.action_tag == 'ci' && inputs.runner_pool_tag == 'private'))
     runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-contracts"]}}', github.run_id)) }}
     timeout-minutes: 10
     steps:
@@ -62,6 +81,11 @@ jobs:
           bash console/test.sh
           /usr/bin/python3 -m unittest scripts/checks/test_console_packages.py scripts/checks/test_release_platform_coverage.py scripts/checks/test_create_release_checksums.py
   editions:
+    if: >-
+      github.repository == 'snapetech-org/pleazyng' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && github.actor == 'snapetech' &&
+        inputs.action_tag == 'ci' && inputs.runner_pool_tag == 'private'))
     runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-editions"]}}', github.run_id)) }}
     timeout-minutes: 20
     steps:
@@ -118,6 +142,11 @@ jobs:
           retention-days: 14
           if-no-files-found: error
   hardware-kit:
+    if: >-
+      github.repository == 'snapetech-org/pleazyng' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && github.actor == 'snapetech' &&
+        inputs.action_tag == 'ci' && inputs.runner_pool_tag == 'private'))
     runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-hardware-kit"]}}', github.run_id)) }}
     timeout-minutes: 12
     steps:
@@ -150,6 +179,11 @@ jobs:
           if-no-files-found: error
   browser-smoke:
     needs: [editions, hardware-kit]
+    if: >-
+      github.repository == 'snapetech-org/pleazyng' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && github.actor == 'snapetech' &&
+        inputs.action_tag == 'ci' && inputs.runner_pool_tag == 'private'))
     runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-browser-smoke"]}}', github.run_id)) }}
     timeout-minutes: 10
     steps:

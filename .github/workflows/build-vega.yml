@@ -1,4 +1,6 @@
+# ng-runner-policy: private-jit-only-v1
 name: Build Amazon Vega OS packages
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('action:{0}:pool:{1}', inputs.action_tag, inputs.runner_pool_tag) || github.workflow }}
 
 on:
   push:
@@ -21,6 +23,18 @@ on:
         type: string
   workflow_dispatch:
     inputs:
+      action_tag:
+        description: Build and validate all Vega packages
+        required: true
+        type: choice
+        options: [ci]
+        default: ci
+      runner_pool_tag:
+        description: Private ephemeral JIT runners only
+        required: true
+        type: choice
+        options: [private]
+        default: private
       appstore_candidate:
         description: Build the production-identity VPKG for Amazon Live App Testing
         type: boolean
@@ -40,11 +54,15 @@ jobs:
     if: >-
       github.repository == 'snapetech-org/pleazyng'
       && (
-        github.ref == 'refs/heads/main'
+        (github.ref == 'refs/heads/main' &&
+         (github.event_name != 'workflow_dispatch' ||
+          (github.actor == 'snapetech' && inputs.action_tag == 'ci' && inputs.runner_pool_tag == 'private')))
         || (
           (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call')
           && github.actor == 'snapetech'
           && inputs.appstore_candidate == false
+          && (github.event_name == 'workflow_call' ||
+              (inputs.action_tag == 'ci' && inputs.runner_pool_tag == 'private'))
           && startsWith(github.ref, 'refs/heads/qa/')
         )
       )
