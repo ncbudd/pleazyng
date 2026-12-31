@@ -11,6 +11,7 @@
 typedef uint64_t u64;
 typedef int64_t s64;
 typedef unsigned u32, Result, ViddecCodec, GsvDecodeImagePreference;
+typedef unsigned char u8;
 typedef struct { unsigned type; } Descriptor;
 typedef struct { unsigned session; } TipcService;
 typedef unsigned Handle;
@@ -47,6 +48,8 @@ typedef struct {
 #define gsvReleaseVideoDecoderAccess() ((void)0)
 #define gsvGetServiceSession() ((TipcService*)0)
 #define gsvExit() ((void)0)
+#define VIDDEC_LIBRARY_VERSION 0x0000000300030000ull
+#define gsvOpenVideoDecoderCreator(flag,ver,out) 0xdeadu
 #define appletGetAppletResourceUserId() 0ull
 #define svcGetInfo(...) ((void)0)
 #define tipcDispatchIn(...) 0xdeadu

@@ -14,6 +14,41 @@
 
 namespace plz::console::switch2probe {
 
+#if defined(__SWITCH2__)
+static inline Result probeCreatorCodec2(TipcService *creator){
+    Handle dh=INVALID_HANDLE;
+    Result rc=tipcDispatch(creator,1,
+        .out_handle_attrs={SfOutHandleAttr_HipcMove},
+        .out_handles=&dh);
+    if(R_FAILED(rc)||dh==INVALID_HANDLE)
+        return R_FAILED(rc)?rc:MAKERESULT(Module_Libnx,LibnxError_BadInput);
+    TipcService dec{};
+    tipcCreate(&dec,dh);
+    constexpr u64 wsize=320ull*1024*1024;
+    void *work=std::aligned_alloc(0x1000,wsize);
+    Result r201=MAKERESULT(Module_Libnx,LibnxError_OutOfMemory);
+    if(work){
+        armDCacheFlush(work,wsize);
+        TransferMemory tmem{};
+        Result rt=tmemCreateFromMemory(&tmem,work,wsize,Perm_None);
+        if(R_SUCCEEDED(rt)){
+            struct { u64 work_size; u32 codec,input_format,output_format,output_mode; } in={
+                wsize,2,3,(u32)ViddecOutputFormat_Nv12,1
+            };
+            r201=tipcDispatchIn(&dec,201,in,
+                .in_num_handles=1,
+                .in_handles={tmem.handle});
+            tmemCloseHandle(&tmem);
+        }else r201=rt;
+        if(R_SUCCEEDED(r201))tipcDispatchWithoutResult(&dec,115);
+        if(R_FAILED(r201))std::free(work);
+    }
+    tipcClose(&dec);
+    return r201;
+}
+#endif
+
+
 inline ProbeResult probeSwitch2(bool onConsole){
     ProbeResult r=expectedSwitch2();
     (void)onConsole;
@@ -99,6 +134,41 @@ inline ProbeResult probeSwitch2(bool onConsole){
             if(R_SUCCEEDED(r901))gsvReleaseVideoDecoderAccess();
             r.detail+="gsv904["+std::to_string(arg)+"]="+std::to_string(r904)+
                       ",h265="+std::to_string(r201)+"; ";
+        }
+        if(R_SUCCEEDED(gsvCheckVideoDecoderAccess())){
+            {
+                TipcService creator{};
+                Result r906=gsvOpenVideoDecoderCreator(true,VIDDEC_LIBRARY_VERSION,&creator);
+                Result h=MAKERESULT(Module_Libnx,LibnxError_BadInput);
+                if(R_SUCCEEDED(r906)){h=probeCreatorCodec2(&creator);tipcClose(&creator);}
+                r.detail+="gsv906unlimited="+std::to_string(r906)+",h265="+std::to_string(h)+"; ";
+            }
+            for(u8 flag=0;flag<=1;++flag){
+                u8 in=flag;Handle h=INVALID_HANDLE;
+                Result r905=tipcDispatchIn(gsvGetServiceSession(),905,in,
+                    .out_handle_attrs={SfOutHandleAttr_HipcMove},
+                    .out_handles=&h);
+                Result h265=MAKERESULT(Module_Libnx,LibnxError_BadInput);
+                if(R_SUCCEEDED(r905)&&h!=INVALID_HANDLE){
+                    TipcService creator{};tipcCreate(&creator,h);
+                    h265=probeCreatorCodec2(&creator);tipcClose(&creator);
+                }
+                r.detail+="gsv905["+std::to_string((int)flag)+"]="+std::to_string(r905)+
+                          ",h265="+std::to_string(h265)+"; ";
+            }
+            {
+                Handle h=INVALID_HANDLE;
+                Result r902=tipcDispatch(gsvGetServiceSession(),902,
+                    .out_handle_attrs={SfOutHandleAttr_HipcMove},
+                    .out_handles=&h);
+                Result h265=MAKERESULT(Module_Libnx,LibnxError_BadInput);
+                if(R_SUCCEEDED(r902)&&h!=INVALID_HANDLE){
+                    TipcService creator{};tipcCreate(&creator,h);
+                    h265=probeCreatorCodec2(&creator);tipcClose(&creator);
+                }
+                r.detail+="gsv902="+std::to_string(r902)+",h265="+std::to_string(h265)+"; ";
+            }
+            gsvReleaseVideoDecoderAccess();
         }
         if(R_SUCCEEDED(viddecInitialize())){
         Dimensions fourK{3840,2160,30};

@@ -16,8 +16,8 @@ typedef struct {
     uint64_t reserved;
     double fps;
     bool pending, copy_failed;
-    bool for_system_access, for_system_creator_open, owns_gsv;
-    TipcService for_system_creator;
+    bool fallback_access, fallback_creator_open, owns_gsv;
+    TipcService fallback_creator;
 } PlzHevcTrial;
 
 static void plzHevcClear(PlzHevcTrial *t)
@@ -77,13 +77,13 @@ static bool plzHevcEligible(const AVCodecParameters *par, double fps, int dv)
 static void plzHevcRelease(PlzHevcTrial *t)
 {
     plzHevcClear(t);
-    if (t->for_system_creator_open) {
-        tipcClose(&t->for_system_creator);
-        t->for_system_creator_open = false;
+    if (t->fallback_creator_open) {
+        tipcClose(&t->fallback_creator);
+        t->fallback_creator_open = false;
     }
-    if (t->for_system_access) {
+    if (t->fallback_access) {
         gsvReleaseVideoDecoderAccess();
-        t->for_system_access = false;
+        t->fallback_access = false;
     }
     if (t->owns_gsv) {
         gsvExit();
@@ -94,20 +94,50 @@ static void plzHevcRelease(PlzHevcTrial *t)
     t->pending = false;
 }
 
-// GSV root command 904 is the ForSystem video-decoder creator path. It is a
-// separate route from viddecInitialize()/command 906; if a candidate returns
-// a creator, its command 1 opens a normal decoder session with the same
-// commands 201/101/etc. Fall back to the public route if 904 is rejected.
-static Result plzHevcSystemOpen(VideoDecoder *d, PlzHevcTrial *trial)
+// Open a decoder session through an already-created creator and initialize it.
+// On failure the session is closed so the caller can try the next creator.
+static Result plzHevcTryCreator(VideoDecoder *d, TipcService *creator,
+                                const ViddecDecoderConfig *request,
+                                const void *extra, size_t extra_size)
+{
+    (void)creator;
+    (void)extra;
+    (void)extra_size;
+    Handle dh = INVALID_HANDLE;
+    Result rc = tipcDispatch(creator, 1,
+        .out_handle_attrs = { SfOutHandleAttr_HipcMove },
+        .out_handles = &dh);
+    if (R_FAILED(rc) || dh == INVALID_HANDLE)
+        return R_FAILED(rc) ? rc : MAKERESULT(Module_Libnx, LibnxError_BadInput);
+    tipcCreate(&d->decoder.s, dh);
+    d->decoder_open = true;
+    rc = viddecDecoderInitialize(&d->decoder, request, d->work, d->work_size, extra, extra_size);
+    if (R_SUCCEEDED(rc)) return 0;
+    viddecDecoderClose(&d->decoder);
+    d->decoder_open = false;
+    memset(&d->decoder, 0, sizeof(d->decoder));
+    return rc;
+}
+
+// Alternate GSV creator routes for a codec the normal creator refuses:
+// - 904 InitializeVideoDecoderContextForSystem with candidate u32 inputs;
+// - 906 OpenVideoDecoderCreator with resolution_unlimited=true;
+// - 905 InitializeVideoDecoderContext2 with u8 0 and 1;
+// - 902 InitializeVideoDecoderContext (no input).
+// Every returned creator uses the ordinary decoder session commands.
+static Result plzHevcTryAlternateCreators(VideoDecoder *d, const ViddecDecoderConfig *request,
+                                          const void *extra, size_t extra_size,
+                                          PlzHevcTrial *trial)
 {
     Result rc = gsvCheckVideoDecoderAccess();
     if (R_FAILED(rc)) return rc;
-    trial->for_system_access = true;
+    trial->fallback_access = true;
+    Result last = MAKERESULT(Module_Libnx, LibnxError_NotInitialized);
+
     u64 program_id = 0;
     svcGetInfo(&program_id, InfoType_ProgramId, CUR_PROCESS_HANDLE, 0);
     const u32 args[] = {0, 1, 2, 3, 4, 0xFFFFFFFFu, (u32)program_id,
                         (u32)appletGetAppletResourceUserId()};
-    Result last = MAKERESULT(Module_Libnx, LibnxError_NotInitialized);
     for (size_t ai = 0; ai < sizeof(args) / sizeof(args[0]); ++ai) {
         u32 in = args[ai];
         (void)in;
@@ -116,23 +146,76 @@ static Result plzHevcSystemOpen(VideoDecoder *d, PlzHevcTrial *trial)
             .out_handle_attrs = { SfOutHandleAttr_HipcMove },
             .out_handles = &h);
         if (R_SUCCEEDED(r) && h != INVALID_HANDLE) {
-            tipcCreate(&trial->for_system_creator, h);
-            trial->for_system_creator_open = true;
-            Handle dh = INVALID_HANDLE;
-            r = tipcDispatch(&trial->for_system_creator, 1,
-                .out_handle_attrs = { SfOutHandleAttr_HipcMove },
-                .out_handles = &dh);
-            if (R_SUCCEEDED(r) && dh != INVALID_HANDLE) {
-                tipcCreate(&d->decoder.s, dh);
-                d->decoder_open = true;
+            TipcService creator;
+            tipcCreate(&creator, h);
+            r = plzHevcTryCreator(d, &creator, request, extra, extra_size);
+            if (R_SUCCEEDED(r)) {
+                trial->fallback_creator = creator;
+                trial->fallback_creator_open = true;
                 return 0;
             }
-            tipcClose(&trial->for_system_creator);
-            trial->for_system_creator_open = false;
-            return R_SUCCEEDED(r) ? MAKERESULT(Module_Libnx, LibnxError_BadInput) : r;
+            tipcClose(&creator);
         }
         last = R_SUCCEEDED(r) ? MAKERESULT(Module_Libnx, LibnxError_BadInput) : r;
     }
+
+    {
+        TipcService creator;
+        Result r = gsvOpenVideoDecoderCreator(true, VIDDEC_LIBRARY_VERSION, &creator);
+        if (R_SUCCEEDED(r)) {
+            r = plzHevcTryCreator(d, &creator, request, extra, extra_size);
+            if (R_SUCCEEDED(r)) {
+                trial->fallback_creator = creator;
+                trial->fallback_creator_open = true;
+                return 0;
+            }
+            tipcClose(&creator);
+        }
+        last = R_SUCCEEDED(r) ? MAKERESULT(Module_Libnx, LibnxError_BadInput) : r;
+    }
+
+    for (u8 flag = 0; flag <= 1; ++flag) {
+        u8 in = flag;
+        (void)in;
+        Handle h = INVALID_HANDLE;
+        Result r = tipcDispatchIn(gsvGetServiceSession(), 905, in,
+            .out_handle_attrs = { SfOutHandleAttr_HipcMove },
+            .out_handles = &h);
+        if (R_SUCCEEDED(r) && h != INVALID_HANDLE) {
+            TipcService creator;
+            tipcCreate(&creator, h);
+            r = plzHevcTryCreator(d, &creator, request, extra, extra_size);
+            if (R_SUCCEEDED(r)) {
+                trial->fallback_creator = creator;
+                trial->fallback_creator_open = true;
+                return 0;
+            }
+            tipcClose(&creator);
+        }
+        last = R_SUCCEEDED(r) ? MAKERESULT(Module_Libnx, LibnxError_BadInput) : r;
+    }
+
+    {
+        Handle h = INVALID_HANDLE;
+        Result r = tipcDispatch(gsvGetServiceSession(), 902,
+            .out_handle_attrs = { SfOutHandleAttr_HipcMove },
+            .out_handles = &h);
+        if (R_SUCCEEDED(r) && h != INVALID_HANDLE) {
+            TipcService creator;
+            tipcCreate(&creator, h);
+            r = plzHevcTryCreator(d, &creator, request, extra, extra_size);
+            if (R_SUCCEEDED(r)) {
+                trial->fallback_creator = creator;
+                trial->fallback_creator_open = true;
+                return 0;
+            }
+            tipcClose(&creator);
+        }
+        last = R_SUCCEEDED(r) ? MAKERESULT(Module_Libnx, LibnxError_BadInput) : r;
+    }
+
+    gsvReleaseVideoDecoderAccess();
+    trial->fallback_access = false;
     return last;
 }
 
@@ -164,19 +247,12 @@ static Result plzHevcStartDecoder(VideoDecoder *d, const ViddecDecoderConfig *re
     }
     memset(&d->decoder, 0, sizeof(d->decoder));
 
-    // Keep the GSV root open until plzHevcRelease(), after the ForSystem
+    // Keep the GSV root open until plzHevcRelease(), after the alternate
     // creator and decoder have both closed; videoDecoderClose() would
     // otherwise drop the root first because d->viddec_initialized is false.
     trial->owns_gsv = true;
     d->gsv_initialized = false;
-    rc = plzHevcSystemOpen(d, trial);
-    if (R_FAILED(rc)) return rc;
-    rc = viddecDecoderInitialize(&d->decoder, request, d->work, d->work_size, extra, extra_size);
-    if (R_FAILED(rc)) {
-        viddecDecoderClose(&d->decoder);
-        d->decoder_open = false;
-    }
-    return rc;
+    return plzHevcTryAlternateCreators(d, request, extra, extra_size, trial);
 }
 
 // Populate the SDK's public VideoDecoder owner so submit, synchronization,

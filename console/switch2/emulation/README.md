@@ -58,6 +58,11 @@ Fields:
   A successful 904 creator leads to command 201 with codec slot 2. Eglantine
   stubs 904 with `0x1759`/no handle; on a console this field distinguishes an
   unavailable system path from a codec-2 rejection.
+- `gsv906unlimited=...`, `gsv905[0/1]=...`, `gsv902=...`: alternate creator
+  routes (root 906 with resolution-unlimited, root 905 `u8` 0/1, root 902)
+  with command-201 slot-2 results. Eglantine accepts the creator calls but
+  its viddec session still returns `0x58369`/`0x1759`; only a console gives
+  the GSV1 policy result.
 - `h264/vp9/av1/vp8 hw4k30=...`, `4k60=...`: public `viddec` 4K30/60 trials.
 - `hevc=no SDK work-size entry`: the public `ViddecCodec`/work table has no
   HEVC entry.
@@ -75,10 +80,11 @@ tracing.
 ## 3. Full player build and smoke run
 
 `console/switch2/build.sh` was also run locally to produce the complete
-30 MiB `pleazyng-switch2.nro` (build `0.1.1-for-system`, 30,669,194 bytes,
-SHA-256 `bc4ceaf7891f7d570de0abf7e553d9369a956f32ab88a1938e12b3591ea01b3b`;
-the earlier `0.1.0-emulation` build was
-`24d34c6549b363c7df3a14e520bc0c8910bec3558b683a375325ee6c2d1a4339`).
+30 MiB `pleazyng-switch2.nro` (build `0.1.2-creator-routes`, 30,669,194
+bytes, SHA-256
+`796043a3456b41e0dc7d78858bb1f27f9dd5ecafd5535a69cf4ea0ca00357022`;
+earlier `0.1.1-for-system` was
+`bc4ceaf7891f7d570de0abf7e553d9369a956f32ab88a1938e12b3591ea01b3b`).
 The build's host fixtures passed, including HEVC service rejection/fallback,
 FEL, podcast, party relay, and HDR GLES readback. Launching the NRO with the
 same Eglantine command reaches the player startup: GSV, VI2/GSV child sessions

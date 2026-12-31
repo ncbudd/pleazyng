@@ -59,10 +59,13 @@ calls return `0x58369`; that is an HLE limitation, not a console result.
 - public `viddec` 4K30 trials for H.264, VP9, AV1 and VP8, plus 4K60 AV1;
 - raw codec-slot-2 initialization (`hevcRaw codec=2`) with a 320 MiB work
   buffer and the synthetic `ViddecDecoderConfig`;
-- GSV `904` ForSystem acquisition and codec-2 command-201 results.
+- GSV `904` ForSystem acquisition and codec-2 command-201 results;
+- root `906` with resolution-unlimited, root `905` `u8` 0/1, and root `902`
+  creator results plus codec-2 command-201.
 
 The probe writes the complete line to `sdmc:/s2probe.log`. Eglantine's latest
-run logged `fw=23.0.0|NX`, `gsv904[...]=5977`, `h264..vp8 hw4k30=fail
+run logged `fw=23.0.0|NX`, `gsv904[...]=5977`, `gsv906unlimited=0,h265=58369`,
+`gsv905[0/1]=0,h265=5977`, `gsv902=0,h265=5977`, `h264..vp8 hw4k30=fail
 rc=0x58369`, `hevc=no SDK work-size entry`, `4k60=rejected`, and
 `hevcRaw codec=2 init=58369 open=58369`. These are reproducible emulator
 results for the *paths*, not evidence about GSV1's hardware policy.
@@ -76,12 +79,15 @@ reserves 320 MiB of work memory, the requested NV12 image pools and a bounded
 packet queue, then uses the same SDK submission, sync, copy and shutdown
 operations as other codecs. A refusal ends the trial; no firmware changes are
 made. The service can still reject every request on a given system. If the public
-creator path refuses slot 2, `hevc_service.h` closes it and retries through
-GSV root `904` (the ForSystem creator) with the same candidate input set as
-the probe, then opens the decoder session from that creator. It keeps the GSV
-root reference until both creator and decoder close. This second route is
-also served by the host fixture with the ForSystem call stubbed as rejected;
-a console run is needed to know whether it is admitted.
+creator path refuses slot 2, `hevc_service.h` closes it and retries alternate
+creator routes in order: GSV root `904` (ForSystem creator) with the probe's
+candidate `u32` inputs, root `906` with `resolution_unlimited=true`, root
+`905` (`InitializeVideoDecoderContext2`) with `u8` 0 and 1, and root `902`
+(`InitializeVideoDecoderContext`). Every returned creator uses the ordinary
+decoder session commands (`1`, `201`, `101`, etc.). It keeps the GSV root
+reference until both creator and decoder close. The host fixture stubs all
+alternate creators as rejected; a console run is needed to know whether any
+route is admitted.
 
 FFmpeg converts stream configuration and samples to Annex B. A failed open
 keeps the original FFmpeg route. After startup, the player keeps

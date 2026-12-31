@@ -431,8 +431,9 @@ decode path for H.264/VP9/AV1/VP8 only.
   and decodes through `avcodec` (`video.c:594-623`). Pleazyng adds a
   no-firmware slot-2 service trial for SDR Main with a bounded packet replay
   and automatic software fallback; it tries the public creator and, after a
-  refusal, GSV root command `904` ForSystem with the same decoder commands.
-  The public GSV1 gate can still refuse both. See
+  refusal, GSV root `904` ForSystem, root `906` with resolution unlimited,
+  root `905` with `u8` 0/1, and root `902`, all using the same decoder
+  commands. The public GSV1 gate can still refuse every route. See
   [Switch 2 HEVC notes](../../console/switch2/HEVC.md).
 - Presentation uses the libnx CPU framebuffer on the default window:
   `framebufferCreate(&g_fb, nwindowGetDefault(), ..., RGBA_8888, 2)` in
