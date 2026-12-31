@@ -93,7 +93,9 @@ struct Guide {
 struct Panel {
     struct Line {std::string title,description,badge;bool selected=false;};
     std::string title,hint,heading,query;
-    std::vector<Line> sections,rows;
+    std::vector<Line> sections,rows,actions;
+    bool downloads=false,queue=false;
+    int percent=-1;
     int first=0,total=0,key=0;
     bool search=false,keyboard=false,settings=false;
 };

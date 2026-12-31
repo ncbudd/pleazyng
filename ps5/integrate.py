@@ -751,6 +751,11 @@ extern "C" void pleazyng_background(){
     h.musicTick(app.getPlaybackController(),app.isPlaybackStarting());
     h.offlineTick(app.getPlaybackController(),app.isPlaybackStarting());
 }
+extern "C" bool pleazyng_set_auto_next(bool enabled){
+    auto &h=plz::hub();
+    for(auto& field:h.playerFields(false))if(field.key=="autoPlayNext")return h.changePlayerChoice(field,enabled?1:0);
+    return false;
+}
 extern "C" bool pleazyng_room_bound(){return plz::hub().party.bound;}
 extern "C" double pleazyng_bookmark(const char *key,double value){
     return plz::hub().playbackBookmark(key,value);
@@ -773,7 +778,7 @@ extern "C" bool pleazyng_room_input(evo::IPlaybackController*,double);''')
 #include "pleazyng/playback_tools.hpp"
 #include "evo_audio_gain.h"
 extern "C" double pleazyng_bookmark(const char*,double);
-extern "C" bool pleazyng_room_bound();
+extern "C" bool pleazyng_set_auto_next(bool);\nextern "C" bool pleazyng_room_bound();
 extern "C" bool pleazyng_queue_finished();''')
     replace(screen,'void PlayerScreen::onEnter() {','#include "pleazyng/player_input.hpp"\nvoid PlayerScreen::onEnter() {')
     replace(screen,'void PlayerScreen::onExit() {','void PlayerScreen::onExit() {\n    plztv::playbackTools.opened=false;')

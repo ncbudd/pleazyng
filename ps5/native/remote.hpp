@@ -46,11 +46,13 @@
         FILE* fd=nullptr;
         ~Transfer(){if(fd)std::fclose(fd);if(!temp.empty())std::remove(temp.c_str());}
     };
+    int transferPercent=-1;
     void receive(std::shared_ptr<Transfer> file){
         const size_t block=2u<<20;
         bool partial=file->size>block;
         size_t n=partial?std::min(block,file->size-file->pos):file->size;
         string range=partial?"Range: bytes="+std::to_string(file->pos)+"-"+std::to_string(file->pos+n-1):"";
+        transferPercent=file->size?int(file->pos*100/file->size):-1;
         loading=partial?"Saving "+std::to_string(file->pos*100/file->size)+"%  /  Circle cancels":"Saving to Downloads";
         fetch(file->url,"",file->auth,[this,file,n](const string& data){
             if(data.empty() || (n && data.size()!=n) ||

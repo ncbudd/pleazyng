@@ -9,15 +9,16 @@
 
 namespace plztv {
 struct PlaybackTools {
-    enum Row { Jump, Save, Recall, LoopStart, LoopEnd, Sleep, Sound, Subtitle, Gain, Count };
+    enum Row { Jump, Sleep, AutoNext, Aspect, Subtitle, Sound, Gain, Save, Recall, LoopStart, LoopEnd, Count };
     enum Key { Toggle, Back, Previous, Next, Decrease, Increase, Select, Reset };
     const char* label(int i)const{
-        static const char* titles[]={"Go to","Set bookmark","Go to bookmark","Loop start","Loop end",
-                                     "Sleep timer","Audio delay","Subtitle delay","Volume boost"};
+        static const char* titles[]={"Go to","Sleep timer","Play next episode automatically","Aspect ratio",
+                                     "Subtitle timing","Audio timing","Volume boost","Set bookmark",
+                                     "Go to bookmark","Loop start","Loop end"};
         return titles[i];
     }
     std::array<std::string,Count> value;
-    std::string key,hint;
+    std::string key,hint,title;
     bool opened=false,canSeek=false,inRoom=false;
     int selection=0;
     double duration=0,target=0,mark=-1,a=-1,b=-1;
@@ -31,7 +32,7 @@ struct PlaybackTools {
     template<class Engine> void update(Engine& e,uint64_t now){
         if(!e.active()){*this={};return;}
         if(key!=e.key()){
-            *this={};key=e.key();mark=e.bookmark();
+            *this={};key=e.key();title=e.title();mark=e.bookmark();
         }
         duration=e.duration();
         inRoom=e.inRoom();
@@ -51,6 +52,8 @@ struct PlaybackTools {
         value[Jump]=time(target);value[Save]=time(e.position());value[Recall]=time(mark);
         value[LoopStart]=time(a);value[LoopEnd]=time(b);
         value[Sleep]=inRoom?"Watch Together":sleepAt?std::to_string((sleepAt-now+59999)/60000)+" min":"Off";
+        value[AutoNext]=e.autoNext()?"On":"Off";
+        value[Aspect]=e.aspect();
         value[Sound]=std::to_string(e.sound())+" ms";
         value[Subtitle]=std::to_string(e.subtitle())+" ms";
         value[Gain]=e.passthrough()?"Bitstream":"+"+std::to_string(e.gain())+"%";
@@ -68,7 +71,7 @@ struct PlaybackTools {
         }
         bool reset=action==Reset,select=action==Select;
         int sign=action==Decrease?-1:1;
-        if((selection<=LoopEnd && !canSeek) || (selection==Sleep && inRoom)){
+        if(((selection==Jump || selection>=Save) && !canSeek) || ((selection==Sleep || selection==AutoNext) && inRoom)){
             hint=inRoom?"Controlled by Watch Together":"This stream has no timeline";return true;
         }
         if(e.busy()){hint="Wait for the current seek";return true;}
@@ -103,6 +106,10 @@ struct PlaybackTools {
             minutes=reset?0:std::clamp(minutes+sign*15,0,180);
             sleepAt=minutes?now+uint64_t(minutes)*60000:0;break;
         }
+        case AutoNext:
+            if(!e.setAutoNext(reset || !e.autoNext()))hint="Cannot save this preference";
+            break;
+        case Aspect:e.view(reset);break;
         case Sound:e.setSound(reset?0:std::clamp(e.sound()+sign*50,-500,500));break;
         case Subtitle:e.nudge(reset?-e.subtitle():sign*100);break;
         case Gain:

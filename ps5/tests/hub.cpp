@@ -627,7 +627,12 @@ static void musicChecks(){
     assert(h.musicFinished() && h.music.index==1 && player.getCurrentFilePath()=="./Music/10.flac");
     h.musicTick(&player,false);assert(h.music.bound && h.music.history.size()==2);
     assert(h.musicFinished() && h.music.index==1);h.back();
-    click("Play queue");click("Repeat queue");assert(h.musicFinished() && h.music.index==0);
+    click("Play queue");
+    {plztv::Panel v;assert(h.panelView(v) && !v.downloads && v.total==2 && v.actions.size()==5);
+        h.page.pos=0;h.input(evo::PadButtons::Right);assert(h.page.pos==5);
+        h.input(evo::PadButtons::Down);h.input(evo::PadButtons::Left);assert(h.page.pos==0);
+        h.input(evo::PadButtons::Right);assert(h.page.pos==6);}
+    click("Repeat queue");assert(h.musicFinished() && h.music.index==0);
     click("10.flac");click("Move up");assert(h.music.index==1 && h.music.queue.front().title=="10.flac");
     click("Save as playlist");assert(kb);kb("Favorites",context);kb=nullptr;h.update();
     assert(h.music.lists.at("Favorites").size()==2);
@@ -2474,7 +2479,12 @@ int main(int argc,char** argv){
         h.collectLocal();int films=0;
         for(auto &c:h.localChoices)if(c.category=="Watch")++films;
         assert(films==3);
-        click("Downloads");click("Download queue");click("Refresh queue");
+        click("Downloads");
+        {plztv::Panel v;assert(h.panelView(v) && v.downloads && !v.queue && v.total>=3);
+            h.page.pos=0;h.input(PadButtons::Right);assert(h.page.pos==1);
+            h.input(PadButtons::Down);assert(h.page.pos==h.page.listStart);}
+        click("Download queue");click("Refresh queue");
+        {plztv::Panel v;assert(h.panelView(v) && v.queue && !v.actions.empty());}
         assert(h.page.title=="Download queue" && !h.downloads.active);h.back();
         click("Filter downloads");click("Audio");assert(h.page.downloadFilter==2);
         for(const auto& row:h.page.rows)assert(row.label.find("Feature - ")!=0);

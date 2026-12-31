@@ -7,6 +7,21 @@ struct PlzEngine {
         const auto& source=p->getSource();
         return source.provider.empty()?p->getCurrentFilePath():source.provider+"/"+source.item_id;
     }
+    std::string title()const{
+        auto title=p->getSource().title;
+        return title.empty() || title.find("://")!=std::string::npos?"Now playing":title;
+    }
+    bool autoNext()const{
+        auto s=Application::getInstance().getSettingsService();
+        return s && s->isAutoPlayNextEnabled();
+    }
+    bool setAutoNext(bool enabled)const{return pleazyng_set_auto_next(enabled);}
+    const char *aspect()const{
+        return p->getViewMode()==ViewMode::Fit?"Fit":p->getViewMode()==ViewMode::Fill?"Fill":"Stretch";
+    }
+    void view(bool reset)const{
+        if(reset)p->setViewMode(ViewMode::Fit);else p->cycleViewMode();
+    }
     double bookmark()const{return pleazyng_bookmark(key().c_str(),-2);}
     bool store(double seconds)const{return pleazyng_bookmark(key().c_str(),seconds)==seconds;}
     bool inRoom()const{return pleazyng_room_bound();}

@@ -534,6 +534,63 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
     auto label=[&](const std::string& value,float px,float py,float size,float width,Color color){
         ui::text(list,f.semibold,fit(f.semibold,value,size,width),px,py,size,color);
     };
+    if(!v.actions.empty()){
+        const float right=1920-plztv::contentRightInset;
+        bool big=a.textSize!=0;
+        float first=v.downloads?196:68,px=v.downloads?x:480;
+        float pitch=big?125:v.downloads?99:76;
+        if(v.downloads){
+            label(v.queue?"Downloads":v.title,x,74,40,820,kWhite);
+            label(v.hint,x+825,70,20,right-x-825,p.text_muted);
+            float width=(right-x+12)/v.actions.size()-12;
+            for(size_t i=0;i<v.actions.size();i++){
+                auto& r=v.actions[i];float left=x+(width+12)*i;
+                tile({left,109,width,plztv::buttonHeight},r.selected,false,plztv::tabFocusRadius);
+                label(r.title,left+17,144,20,width-34,r.selected?ink:kWhite);
+            }
+            if(v.queue)label("Queue",x,185,17,220,p.text_muted);
+        }else{
+            // Files without server artwork get the bundled music icon.
+            Rect art{x,68,278,278};
+            list.rounded_rect(art,plztv::posterRadius,p.surface_sel);
+            if(auto icon=ctx.textures.icon("../icons/icon_speaker.png"))
+                list.image(icon,{art.cx()-54,art.cy()-54,108,108},::hui::gfx::kFullUv,p.text_muted);
+            label(v.title,x,406,36,300,kWhite);
+            label(std::to_string(v.total)+" tracks",x,445,22,290,p.text_muted);
+            for(size_t i=0;i<v.actions.size();i++){
+                const auto& r=v.actions[i];float top=490+73*i;
+                tile({x,top,286,plztv::buttonHeight},r.selected);
+                label(r.title,x+15,top+35,20,256,r.selected?ink:kWhite);
+            }
+        }
+        if(!v.total)label(v.queue?"No transfers in the queue":"No items",px,first+50,26,1024,p.text_muted);
+        for(size_t i=0;i<v.rows.size();i++){
+            const auto& r=v.rows[i];
+            float top=first+i*pitch;
+            Rect rect{px,top,right-px,pitch-10};
+            if(r.selected)tile(rect,true);
+            const Color text=r.selected?ink:kWhite,muted=r.selected?ink:p.text_muted;
+            float ty=top+rect.h*.5f;
+            std::string number=std::to_string(v.first+int(i)+1);
+            label(number,px+16,ty+7,19,66,muted);
+            float maxWidth=right-px-(v.downloads?670:345);
+            label(r.title,px+92,ty+(v.downloads?-3:8),23,maxWidth,text);
+            if(v.downloads)label(r.description,px+92,ty+23,19,maxWidth,muted);
+            if(v.queue && v.first+int(i)==0 && v.percent>=0){
+                Rect progress{right-470,ty-3,254,6};
+                list.rounded_rect(progress,3,muted.with_alpha(.28f));
+                progress.w*=std::clamp(v.percent,0,100)/100.f;
+                if(progress.w>0)list.rounded_rect(progress,3,text);
+            }
+            ui::text(list,f.semibold,fit(f.semibold,r.badge,20,180),right-17,ty+7,20,muted,Align::right);
+        }
+        const auto& foot=v.heading.empty()?v.hint:v.heading;
+        label(foot,x,1020,20,1350,p.text_muted);
+        if(v.total>int(v.rows.size()))
+            ui::text(list,f.semibold,std::to_string(v.first+1)+" – "+std::to_string(v.first+v.rows.size())+
+                     " / "+std::to_string(v.total),right,1020,20,p.text_muted,Align::right);
+        pleazyngRail(list,ctx);return true;
+    }
     label(v.title,x,106,50,1700,kWhite);
     label(v.hint,x,164,23,1690,p.text_muted);
     if(v.search){

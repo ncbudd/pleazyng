@@ -110,6 +110,23 @@
         });
     }
     bool sectionInput(uint32_t keys){
+        if(page.listStart>0 && !overlay){
+            int n=int(page.rows.size()),split=page.listStart;
+            bool horizontal=page.transferList || !page.downloadsDir.empty();
+            if(page.pos>=split)page.listFocus=page.pos-split;
+            if(horizontal && page.pos<split){
+                if(keys&PadButtons::Left){if(page.pos>0)--page.pos;else openDrawer();return true;}
+                if(keys&PadButtons::Right){page.pos=std::min(split-1,page.pos+1);return true;}
+                if(keys&PadButtons::Down){if(n>split)page.pos=std::min(n-1,split+page.listFocus);return true;}
+                if(keys&PadButtons::Up)return true;
+            }else if(!horizontal){
+                if(page.pos>=split && (keys&PadButtons::Left)){page.pos=0;return true;}
+                if(page.pos<split && (keys&PadButtons::Right)){
+                    if(n>split)page.pos=std::min(n-1,split+page.listFocus);
+                    return true;
+                }
+            }
+        }
         using namespace PadButtons;
         if(page.route==Route::Search || page.splitSearch){
             if(keys&Triangle){systemSearch();return true;}
@@ -185,6 +202,27 @@
            (reading && !toolsOpen) || mosaic.active)return false;
         out={};
         out.title=page.title;out.hint=page.hint;
+        if(page.listStart>0 && size_t(page.listStart)<=page.rows.size()){
+            out.queue=page.transferList;out.downloads=out.queue || !page.downloadsDir.empty();
+            out.total=int(page.rows.size())-page.listStart;
+            int count=appearance.textSize?6:out.downloads?8:10;
+            out.first=std::clamp(page.pos-page.listStart-count/2,0,std::max(0,out.total-count));
+            for(int i=0;i<page.listStart;i++){
+                const auto& r=page.rows[i];
+                out.actions.push_back({r.label,r.detail,r.badge,i==page.pos});
+                if(i==page.pos)out.heading=r.detail;
+            }
+            for(int i=out.first;i<std::min(out.first+count,out.total);++i){
+                const auto& r=page.rows[i+page.listStart];
+                out.rows.push_back({r.label,r.detail,r.badge,i+page.listStart==page.pos});
+                if(out.queue && !i && downloads.active && downloader){
+                    out.percent=downloader->transferPercent;
+                    out.rows.back().description=out.percent<0?downloader->loading:"Saving to Downloads";
+                    if(out.percent>=0)out.rows.back().badge=std::to_string(out.percent)+"%";
+                }
+            }
+            return true;
+        }
         out.search=page.route==Route::Search || page.splitSearch;
         out.keyboard=page.keyboard;out.key=page.key;out.query=page.queryText;
         const Page* categories=page.route==Route::Settings?&page:

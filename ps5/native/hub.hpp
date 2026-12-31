@@ -158,7 +158,9 @@ enum class Route { Other, Rail, HomeLayout, LibraryLayout, SavedPicks, RemoteLib
 struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
     bool queryHistory=false,partyMenu=false,recordingPage=false;
     std::shared_ptr<plztv::Guide> guide=nullptr;
-    int downloadFilter=0;
+    int downloadFilter=0,listStart=-1,listFocus=0;
+    bool transferList=false;
+    unsigned queueStamp=0;
     string downloadsDir{},albumSource{},albumBase{},audioDirectory{};
     std::shared_ptr<Browse> browse=nullptr;
     Route route=Route::Other;
@@ -1534,6 +1536,13 @@ struct Hub {
     }
     void update(){
         settleLibraryTab();
+        if(visible && !busy && !overlay && page.transferList && page.queueStamp!=downloads.serial){
+            int index=page.pos;
+            string label=size_t(index)<page.rows.size()?page.rows[index].label:"";
+            downloadQueue(false);
+            auto same=std::find_if(page.rows.begin(),page.rows.end(),[&](auto& row){return row.label==label;});
+            page.pos=same!=page.rows.end()?int(same-page.rows.begin()):std::clamp(index,0,int(page.rows.size())-1);
+        }
         pumpSelection();
         finishDisplayCheck();
         if(hdmiControl.running()){
@@ -1794,6 +1803,7 @@ struct Hub {
             add("Sync playback","Review offline progress and send it to the original account","",[this]{offlineMenu();});
         if(downloads && path==downloadsRoot())
             add("Automatic downloads","Manage rules and check for new episodes","",[this]{downloadRules();});
+        if(downloads && !page.rows.empty())page.listStart=int(page.rows.size());
         for(auto& name:folders)add(name,"Folder","",[this,path,name,audio,downloads,allFiles]{folder(path+"/"+name,audio,downloads,true,allFiles);});
         for(auto& name:files){
             string full=path+"/"+name;

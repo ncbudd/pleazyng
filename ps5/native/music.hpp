@@ -266,6 +266,7 @@
                 });
             });
         }
+        page.listStart=int(page.rows.size());
         for(size_t i=0;i<tracks.size();i++){
             auto &s=tracks[i];
             add(s.title,std::to_string(i+1),key.empty() && i==music.index?"Current":"",[this,i,key]{

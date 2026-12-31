@@ -16,7 +16,8 @@
         int remaining=0,saved=0,existing=0,errors=0,pages=0;
         bool active=false,waiting=false;
         HomeClock::time_point due{};
-        string note;
+        string note,activeName;
+        unsigned serial=0;
     } downloads;
     std::unique_ptr<Hub> downloader;
     std::function<bool()> transferAllowed;
@@ -168,6 +169,7 @@
         }
         auto &worker=*downloader;
         if(worker.busy)return;
+        ++d.serial;d.activeName.clear();worker.transferPercent=-1;
         if(d.waiting){
             d.waiting=false;
             switch(worker.delivered){
@@ -197,6 +199,7 @@
         if(!cold && r.identity!=ruleIdentity(r)){++d.errors;d.remaining=0;return;}
         auto task=std::move(d.pending.front());d.pending.pop_front();
         worker.delivered=Delivery::Failed;d.waiting=true;
+        d.activeName=task.item?task.item->title:task.episode.title;
         if(task.item){--d.remaining;worker.downloadTitle(task.item);}
         else if(!task.episode.url.empty()){--d.remaining;worker.saveEpisode(task.episode);}
         else if(++d.pages<=512)scanDirectory(r,task);
@@ -259,10 +262,11 @@
             add("Run now","Check all enabled rules","",[this]{startDownloads();downloadQueue(false);});
         }
         add("Automatic downloads","Review rules for this profile","",[this]{downloadRules();});
+        page.transferList=true;page.listStart=int(page.rows.size());page.queueStamp=d.serial;
         if(!d.active)return;
         if(d.next && d.next<=d.rules.size()){
             const auto& rule=d.rules[d.next-1];
-            add(rule.title,downloader?downloader->loading:"Checking this source",rule.provider,
+            add(d.activeName.empty()?rule.title:d.activeName,"Checking this source",rule.provider,
                 [this]{downloadQueue(false);});
         }
         // Treat filenames, credentials and request URLs as private. Show
