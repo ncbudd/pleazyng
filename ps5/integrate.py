@@ -963,7 +963,9 @@ bool pleazyng_music_panel(plztv::MusicPanel& panel,plztv::MusicPanel::Command co
             if(localtime_r(&now,&local))panel.clock=plztv::formatClock(local,h.appearance.clockFormat);
         }
     }
-    return panel.act(h,command);
+    bool handled=panel.act(h,command);
+    if(command==plztv::MusicPanel::Refresh)h.musicThumbnails(panel);
+    return handled;
 }
 plztv::LyricView pleazyng_lyrics(const std::string& provider,const std::string& id){
     return plz::LyricSource::open(plz::hub(),provider,id);
@@ -1167,7 +1169,15 @@ void PlayerScreen::setFolderQueue(''')
             panel.sample(cover_.data(),cover_w_,cover_h_,cover_gen_);
             backdrop=ctx.textures.pixels(panel.backdrop.data(),16,9,cover_gen_);
         }
-        plz_music_draw(list,ctx,art,cover_w_,cover_h_,title_,backdrop);
+        std::array<uint32_t,4> covers{};
+        if(!plztv::playbackTools.lyrics && !panel.visualizer.visible){
+            for(size_t i=0;i<covers.size();i++){
+                auto& img=panel.thumbnails[i];
+                if(img && !img->pixels.empty())covers[i]=ctx.textures.pixels(
+                    img->pixels.data(),img->width,img->height,img->generation);
+            }
+        }
+        plz_music_draw(list,ctx,art,cover_w_,cover_h_,title_,backdrop,covers);
         if(plztv::playbackTools.lyrics)return;
     }else if(raw_.music_mode)draw_music(list,ctx);''')
     replace(osd,'    const float chrome = chrome_.value;',

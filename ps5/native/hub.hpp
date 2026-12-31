@@ -1738,6 +1738,7 @@ struct Hub {
 #include "music_history.hpp"
 #include "history_peer.hpp"
 #include "cast_music.hpp"
+#include "music_stations.hpp"
     void seerr(bool remember=true){
         if(needsCatalogPin()){catalogAction([this,remember]{seerr(remember);});return;}
         show("Seerr",apiKey.empty()?"Connect over HTTPS. Your key stays in memory.":"Discover and request media",remember);

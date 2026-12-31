@@ -2,14 +2,15 @@
 // Provider-backed TV title pages shared by Search and Explore.
     struct TitleTask {Hub *owner;unsigned version;TitlePtr item;int row;bool watched;};
     template<typename Target>
-    static bool artwork(const string& url,const std::shared_ptr<Target>& dest,std::shared_ptr<int> pending={},bool plex=false,const string& albumAuth={}){
+    static bool artwork(const string& url,const std::shared_ptr<Target>& dest,std::shared_ptr<int> pending={},bool plex=false,const string& albumAuth={},uint64_t maxPixels=12000000){
         if(!web(url) || url.compare(0,8,"https://"))return false;
         struct Pending {
             std::weak_ptr<Target> target;
             std::shared_ptr<int> counter;
+            uint64_t maxPixels;
             ~Pending(){if(counter)--*counter;}
         };
-        auto req=new Pending{dest,pending};
+        auto req=new Pending{dest,pending,maxPixels};
         if(pending)++*pending;
         char auth[1200]{};
         const char *headers[]={"X-Pleazyng-Private: 1",auth};
@@ -28,7 +29,7 @@
                 int width=0,height=0,channels;
                 bool webp=WebPGetInfo(bytes,size,&width,&height);
                 if(!webp && !stbi_info_from_memory(bytes,int(size),&width,&height,&channels))return;
-                if(width<=0 || height<=0 || uint64_t(width)*height>12000000)return;
+                if(width<=0 || height<=0 || uint64_t(width)*height>request->maxPixels)return;
                 if(webp){
                     d->pixels.resize(size_t(width)*height);
                     if(!WebPDecodeRGBAInto(bytes,size,reinterpret_cast<uint8_t*>(d->pixels.data()),

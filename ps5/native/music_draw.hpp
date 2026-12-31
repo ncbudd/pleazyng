@@ -3,7 +3,7 @@
 #include "visualizer_draw.hpp"
 #include "speakers_draw.hpp"
 static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int width,int height,
-                           const std::string& fallback,uint32_t backdrop=0){
+                           const std::string& fallback,uint32_t backdrop=0,const std::array<uint32_t,4>& covers={}){
     using namespace plztv;
     using M=MusicPanel;
     const auto& f=ctx.fonts;
@@ -171,7 +171,11 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
             int row=i-m.first;
             // Only reuse the cover when both the artist and album match.
             auto album=m.album.substr(0,m.album.rfind("  ·  "));
-            if(cover && width>0 && height>0 && !album.empty() && !m.artist.empty() &&
+            auto& image=m.thumbnails[row];
+            if(covers[row] && image && image->width>0 && image->height>0){
+                float u=std::min(1.f,float(image->height)/image->width),v=std::min(1.f,float(image->width)/image->height);
+                list.image(covers[row],{musicTextLeft+19.2f,top+8,48,48},{(1-u)*.5f,(1-v)*.5f,u,v},Color::rgb(0xffffff),6.4f);
+            }else if(cover && width>0 && height>0 && !album.empty() && !m.artist.empty() &&
                m.details[row]==m.artist+"  ·  "+album){
                 const float u=std::min(1.f,float(height)/width),v=std::min(1.f,float(width)/height);
                 list.image(cover,{musicTextLeft+19.2f,top+8,48,48},{(1-u)*.5f,(1-v)*.5f,u,v},Color::rgb(0xffffff),6.4f);

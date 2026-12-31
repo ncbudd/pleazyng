@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <random>
+#include <memory>
 #include <chrono>
 #include "visualizer.hpp"
 
@@ -33,6 +34,13 @@ struct MusicPanel {
     double seconds=0,duration=0;
     std::array<std::string,4> rows{},details{};
     std::array<int,4> lengths{};
+    struct Thumbnail {
+        std::vector<uint32_t> pixels;
+        int width=0,height=0;
+        unsigned accent=0;
+        uint64_t generation=0;
+    };
+    std::array<std::shared_ptr<Thumbnail>,4> thumbnails{};
     std::string metadata,signal;
     std::array<uint32_t,16*9> backdrop{};
     int artWidth=0,artHeight=0;

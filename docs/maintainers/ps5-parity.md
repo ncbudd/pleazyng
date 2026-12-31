@@ -52,7 +52,7 @@ The follower verifies the catalog, opens paused and estimates the clock
 offset before accepting anchors. It corrects drift over 250 ms and leaves
 after five seconds without alignment. The group protocol uses a single
 frame. A queue too large for that frame can still use Music Connect.
-The encrypted loopback test covers both leadership directions, stale
+The encrypted Plex and Jellyfin loopback tests cover both leadership directions, stale
 anchors, retired sessions and a changed queue. It does not measure speaker
 latency or provide sample-accurate synchronization.
 
@@ -68,7 +68,8 @@ byte ranges, a known length and a format the receiver can play directly.
 The console must remain running. Receiver queue persistence, automatic
 session recovery across restart and video casting are separate work.
 
-The controller suite runs a local TLS receiver with synthetic bytes. It
+The output sheet reads its width, inset, focus color, row gap and corner
+radius from Flutter at integration time. The controller suite runs a local TLS receiver with synthetic bytes. It
 exercises a fragmented reply, app launch, buffering, seek, transport and
 range requests. The draw-list fixture checks the 530-unit sheet, 44-unit
 two-line focus row, text bounds and selected state at three sizes against
@@ -251,7 +252,11 @@ tests. Keep device-only qualifications in the console acceptance section of
 - **Music:** native PS5 supports local/server albums, playlists, queues and
   playback. OpenSubsonic supports an API key or username/password with optional encrypted profile storage, artist and album search,
   recent albums, songs, editable playlists, server-wide sharing, favorites
-  and similar-song stations. Jellyfin and Emby support current-track handoff
+  and similar-song stations. Jellyfin and Emby can generate Instant Mix
+  from a track. Plex supports track stations, server-authored stations and
+  sonically similar tracks. Preview the result before appending, playing,
+  shuffling or saving it. Station requests recheck account ownership and
+  reject cross-library Plex responses. Jellyfin and Emby support current-track handoff
   to a controllable session for the same user. Plex music libraries support
   accepted playlists, account invitations and owner-managed grants. Verify
   Plex Home roles and actual delivery against live accounts. Verify OpenSubsonic password sign-in on older servers.
@@ -261,9 +266,11 @@ tests. Keep device-only qualifications in the console acceptance section of
   Cast. Canceling the chooser leaves the source alone. A failed Cast switch
   after handoff can leave the queue on the phone. The PS5 also has its own Cast v2 sender for direct LAN playback without a phone.
   The PS5 renderer reads the Flutter music layout constants during integration.
-  Host draw tests check cover art, matching album thumbnails, play button
-  and seek geometry. Independent artwork for other albums and exact frame
-  comparison remain open.
+  Host draw tests check cover art, independent queue thumbnails, play
+  button and seek geometry. The four visible queue rows request small
+  provider images and release them when scrolled out of view. A same-album
+  fallback requires matching artist and album. Check live artwork coverage
+  and compare equivalent frames before claiming a pixel match.
 - **Media conversion:** Flutter's local conversion/remux workflow is described
   as desktop-only in the README, so it is recorded as a platform exclusion
   until a PS5-native use case and output contract are defined.

@@ -8,6 +8,7 @@
         int64_t playedAt=0,started=0,listened=0;
         string occurrence{};
         bool finished=false;
+        string coverId{};
         void describe(const string& description,int64_t duration){
             if(Party::validText(description,256) && description.find("://")==string::npos)detail=description;
             if(duration>0 && duration<=86400)seconds=int(duration);
@@ -95,6 +96,8 @@
             for(auto p=a->child;p && out.size()<limit;p=p->next){
                 Song s{str(p,"ref"),str(p,"title"),str(p,"scope")};
                 s.describe(str(p,"detail"),Party::number(p,"seconds",86400));
+                auto art=str(p,"coverId");
+                if(art.size()<=128 && s.ref.rfind("evo://subsonic/",0)==0)s.coverId=safeId(art);
                 if(&out==&music.history){
                     s.playedAt=std::max<int64_t>(0,Party::number(p,"playedAt",253402300799LL));
                     auto id=str(p,"occurrence");
@@ -141,6 +144,7 @@
                 cJSON_AddStringToObject(o,"ref",song.ref.c_str());cJSON_AddStringToObject(o,"title",song.title.c_str());
                 if(!song.detail.empty())cJSON_AddStringToObject(o,"detail",song.detail.c_str());
                 if(song.seconds>0)cJSON_AddNumberToObject(o,"seconds",song.seconds);
+                if(!song.coverId.empty())cJSON_AddStringToObject(o,"coverId",song.coverId.c_str());
                 if(&songs==&music.history && song.playedAt>0){
                     cJSON_AddNumberToObject(o,"playedAt",double(song.playedAt));
                     if(!song.occurrence.empty()){
@@ -310,7 +314,7 @@
         add("Play next","Insert after the current track","",[this,song]{enqueue({song},true);});
         add("Add to queue","Append to the current queue","",[this,song]{enqueue({song},false);});
         add("Add to playlist","Save a reference on this console","",[this,song]{saveTrack(song);});
-        speakerLink(song);
+        speakerLink(song);stationLink(song);
         if(song.ref.rfind("evo://subsonic/",0)==0)
             add("Add to server playlist","OpenSubsonic","",[this,song]{sonicPicker(song);});
     }
@@ -383,7 +387,7 @@
                 add("Play from here","Continue in order","",[this,key,i]{
                     if(key.empty())startSong(i);else playSongs(music.lists.at(key),i,false);
                 });
-                speakerLink(tracks[i]);
+                speakerLink(tracks[i]);stationLink(tracks[i]);
                 for(int delta:{-1,1,0}){
                     if((delta<0 && !i) || (delta>0 && i+1>=tracks.size()))continue;
                     add(!delta?"Remove":delta<0?"Move up":"Move down","Keep the original file","",[this,key,i,delta]{
@@ -421,6 +425,8 @@
         section("Artists","artists");section("Albums","albums");section("Tracks","songs");
         section("Most played","popular");section("Random mix","mix");section("Server playlists","audiolists");
         if(provider=="plex" && !plexScope(id).empty())
+            add("Stations","Music mixes from this server","Plex",[this,id]{libraryStations(id);});
+        if(provider=="plex" && !plexScope(id).empty())
             add("Shared playlists","Received playlists, invitations and access","Plex",[this,id]{plexSharing(plexScope(id));});
         if(provider=="plex" && !plexScope(id).empty())
             add("Listening history","On this TV and on Plex","",[this,name,id]{listeningHistory(name,id);});
@@ -439,6 +445,57 @@
             }
             back();playlists(false);trackList(name);
         });
+    }
+    // The panel owns decoded images only while their rows are visible.
+    // A late network reply holds a weak reference, so a scroll or profile
+    // change cannot paint a previous account's cover into a recycled row.
+    struct ArtSlot {
+        string ref,scope;
+        std::weak_ptr<plztv::MusicPanel::Thumbnail> target;
+    };
+    std::array<ArtSlot,4> queueArt{};
+    uint64_t artGeneration=0;
+    void musicThumbnails(plztv::MusicPanel& panel){
+        std::array<ArtSlot,4> next{};
+        decltype(panel.thumbnails) visible{};
+        bool launch=!*pendingPosters && !panel.visualizer.visible && !plztv::playbackTools.lyrics;
+        for(size_t i=0;i<next.size() && music.bound;i++){
+            size_t index=size_t(panel.first)+i;
+            if(index>=music.queue.size())break;
+            auto& song=music.queue[index];
+            if(song.scope.empty())continue;
+            auto lookup=[&](const auto& slots){
+                for(auto& old:slots)if(old.ref==song.ref && old.scope==song.scope){
+                    visible[i]=old.target.lock();
+                    if(visible[i])break;
+                }
+            };
+            lookup(queueArt);
+            if(!visible[i])lookup(next);
+            if(!visible[i] && launch){
+                launch=false;
+                auto image=visible[i]=std::make_shared<plztv::MusicPanel::Thumbnail>();
+                image->generation=++artGeneration;
+                string provider,id,url,auth,user,base;
+                if(safeSong(song) && songIdentity(song.ref)==song.scope && splitSource(song.ref,provider,id)){
+                    if(provider=="subsonic"){
+                        auto parameters=sonic.params();
+                        if(!parameters.empty() && !safeId(song.coverId).empty())
+                            url=sonic.root+"/rest/getCoverArt.view?"+parameters+"&size=96&id="+encode(song.coverId);
+                    }else if(albumAuth(provider=="plex"?"plex:"+plexScope(id):provider,base,auth,user)){
+                        if(base.back()=='/')base.pop_back();
+                        if(provider=="plex"){
+                            auto key=id.substr(id.rfind(':')+1);
+                            if(decimalId(key))url=base+"/photo/:/transcode?width=96&height=96&url="+
+                                encode("/library/metadata/"+key+"/thumb");
+                        }else url=base+"/Items/"+id.substr(2)+"/Images/Primary?maxWidth=96&maxHeight=96";
+                    }
+                }
+                if(!url.empty())artwork(url,image,pendingPosters,false,auth,512u*512u);
+            }
+            if(visible[i])next[i]={song.ref,song.scope,visible[i]};
+        }
+        panel.thumbnails.swap(visible);queueArt.swap(next);
     }
     void musicHome(){
         loadMusic();shelf("Music",true);

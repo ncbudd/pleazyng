@@ -829,9 +829,26 @@ static void musicChecks(){
     assert(player.getCurrentFilePath()=="./Music/10.flac");
     click("10.flac");click("Remove");assert(h.music.lists.at("Favorites").size()==1);
     auto t=std::make_shared<TitleItem>();t->provider="plex";t->id="track:@first:777";t->title="Plex track";
-    h.titleScreen(t);click("Add to queue");h.back();
+    h.titleScreen(t);click("Sonically similar");
+    assert(url=="https://plex.example/library/metadata/777/nearest?limit=50&maxDistance=0.25");
+    auto plexMix=R"({"MediaContainer":{"librarySectionID":"2","Metadata":[{"type":"track","ratingKey":"17","title":"Track 17","duration":63000,"librarySectionID":"2"}]}})";
+    reply(plexMix);assert(h.page.rows.back().label=="Track 17");h.back();
+    click("Start station");assert(verb=="POST" && url.find("/playQueues?uri=")!=string::npos &&
+        url.find("%2Fmetadata%2F777%2Fstation%2F")!=string::npos);
+    reply(plexMix);h.back();click("Add to queue");h.back();
+    h.musicLibrary("Records","plex","lib:@first:2");click("Stations");
+    assert(url.find("/hubs/sections/2?includeStations=1")!=string::npos);
+    reply(R"({"MediaContainer":{"Hub":[{"title":"My mixes","Metadata":[{"type":"playlist","playlistType":"audio","radio":true,"key":"/library/sections/2/station/1?type=10","title":"Selected mix"},{"type":"playlist","playlistType":"audio","radio":1,"key":"/library/sections/3/station/1","title":"Wrong section"}]}]}})");
+    assert(h.page.rows.size()==1 && h.page.rows[0].label=="Selected mix");
+    for(auto key:{"//foreign/path","/library/sections/2/stations/..","/library/metadata/1/station?token=bad",
+                  "/library/sections/2/station/%2e%2e"})assert(!Hub::stationKey(key,"2"));
+    click("Selected mix");assert(verb=="POST" && url.find("%3Ftype%3D10&type=audio")!=string::npos);
+    reply(plexMix);h.back();h.back();h.back();
     t->provider="jellyfin";t->id="a:1234";t->title="Jellyfin track";
-    h.titleScreen(t);click("Add to queue");h.back();
+    h.titleScreen(t);click("Start station");assert(url.find("/Items/1234/InstantMix?userId=user1")!=string::npos);
+    switchedAccount=true;reply(R"({"Items":[{"Id":"11","Type":"Audio","Name":"Never import"}]})");switchedAccount=false;
+    click("Start station");reply(R"({"Items":[{"Id":"11","Type":"Audio","Name":"Another song"}]})");
+    assert(h.page.rows.back().label=="Another song");h.back();click("Add to queue");h.back();
     assert(h.music.queue.size()==4 && h.startSong(2));
     assert(evo::ProviderHostScreen::promoted=="evo://plex/track:@first:777");
     player.source={"plex","track:@first:777"};h.musicTick(&player,false);
@@ -858,6 +875,20 @@ static void musicChecks(){
     reply(R"({"Id":"1234","Type":"Audio","MediaSources":[{"Id":"audio","Container":"flac","Size":1200}]})");
     assert(h.castLookup && h.castLookup->bytes==1200);
     h.castEnd();h.page=std::move(beforePicker);
+    {
+        plztv::MusicPanel panel;panel.first=2;
+        h.musicThumbnails(panel);
+        assert(callback && url.find("https://plex.example/photo/:/transcode?width=96") == 0);
+        assert(header=="X-Plex-Token: sample");
+        panel.first=3;h.musicThumbnails(panel); // clear the previous request before it completes
+        reply(plz::readSmall("play.jpg",512<<10));
+        assert(*h.pendingPosters==0 && !panel.thumbnails[0]);
+        h.musicThumbnails(panel);
+        assert(callback && url.find("/Items/1234/Images/Primary?maxWidth=96")!=string::npos);
+        reply(plz::readSmall("play.jpg",512<<10));
+        assert(panel.thumbnails[0]->width==320 && panel.thumbnails[0]->height==180);
+        h.musicThumbnails(panel);assert(!callback && panel.thumbnails[0]->width==320);
+    }
     const char *receiver=R"([{"Id":"session","UserId":"user1","DeviceId":"one","DeviceName":"Lounge","SupportsRemoteControl":true,"PlayableMediaTypes":["Audio"]},{"Id":"blocked","UserId":"user2","DeviceId":"two","DeviceName":"Other user","SupportsRemoteControl":true,"PlayableMediaTypes":["Audio"]}])";
     h.speakers(h.music.queue[3]);assert(url=="https://jelly.example.org/media/Sessions?ControllableByUserId=user1");
     reply(receiver);assert(h.page.rows.size()==2);click("Lounge");click("Move playback");
@@ -1495,14 +1526,15 @@ struct CompanionPlayer {
     void jumpChapter(int){}
 };
 
-static void musicPeerFixture(){
+static void musicPeerFixture(bool plex){
     using namespace plz;
     Hub h;h.home();
     auto code=CompanionProtocol::randomId(),install=CompanionProtocol::randomId();
     CompanionProtocol::Identity account{Hub::Backend::MediaBrowser,"ServerA","user1",{}};
-    h.companionSource="jellyfin";h.companionServer=account.server;
-    h.companionAccount=h.companionCredentials("jellyfin").binding;
-    assert(!h.companionAccount.empty() && h.companion.start("127.0.0.1",account,code,install));
+    if(plex){account={Hub::Backend::PlexHome,"12","owner",{"owner","other"}};h.companionListener="owner";}
+    h.companionSource=plex?"plex":"jellyfin";h.companionServer=account.server;
+    h.companionAccount=h.companionCredentials(h.companionSource).binding;
+    assert(!h.companionAccount.empty() && h.companion.start("127.0.0.1",account,code,install,h.companionListener));
     CompanionProtocol protocol;assert(protocol.configure(account,code,install));
     std::printf("%s %s %s\n%s\n",h.companion.address().c_str(),code.c_str(),install.c_str(),
                 protocol.beacon("192.168.1.2",5151,1800000000).c_str());
@@ -1540,13 +1572,16 @@ static void musicPeerFixture(){
             };
             click("More");click("Sync with Phone");assert(!h.listenSync.request.empty());
         }
-        if(callback){
+        if(callback && plex){
+            assert(url=="https://plex.example/library/metadata/11,22" && header=="X-Plex-Token: sample");
+            reply(R"({"MediaContainer":{"Metadata":[{"ratingKey":"11","type":"track"},{"ratingKey":"22","type":"track"}]}})");
+        }else if(callback){
             assert(url.find("IncludeItemTypes=Audio&Ids=11,22")!=string::npos);
             reply(R"({"Items":[{"Id":"11","Type":"Audio"},{"Id":"22","Type":"Audio"}]})");
         }
         if(!h.startingMusic.offer.songs.empty()){
-            assert(evo::ProviderHostScreen::promoted=="evo://jellyfin/a:22");
-            p.active=true;p.source={"jellyfin","a:22"};
+            p.active=true;p.source={h.companionSource,plex?"track:@first:22":"a:22"};
+            assert(evo::ProviderHostScreen::promoted=="evo://"+p.source.provider+"/"+p.source.item_id);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -1751,7 +1786,8 @@ static void companionChecks(){
 }
 
 int main(int argc,char** argv){
-    if(argc==2 && !std::strcmp(argv[1],"music-peer")){musicPeerFixture();return 0;}
+    if(argc==2 && !std::strcmp(argv[1],"music-peer")){musicPeerFixture(false);return 0;}
+    if(argc==2 && !std::strcmp(argv[1],"plex-peer")){musicPeerFixture(true);return 0;}
     companionChecks();
     subtitleStoreChecks();
     subtitleUploadChecks();

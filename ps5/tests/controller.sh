@@ -202,6 +202,8 @@ PYFIX
 mkdir -p "$tmp/music-peer"
 music_peer="$(realpath ps5/tests/companion.py)"
 (cd "$tmp/music-peer" && "$peer_python" -B "$music_peer" "$tmp/controller" music-peer)
+mkdir -p "$tmp/plex-peer"
+(cd "$tmp/plex-peer" && "$peer_python" -B "$music_peer" "$tmp/controller" plex-peer)
 python3 ps5/tests/grid.py "$tmp/controller"
 for color in red blue; do
   hz=440

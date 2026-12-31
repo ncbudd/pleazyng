@@ -143,7 +143,9 @@ int main(int argc,char** argv){
             for(auto focus:{MusicPanel::Controls,MusicPanel::Bar,MusicPanel::List,MusicPanel::Upcoming}){
                 m.focus=focus;
                 hui::gfx::DrawList sheet;
-                overlay::plz_music_draw(sheet,ctx,12,512,512,t.title,13);
+                auto artRow=m.thumbnails[1]=std::make_shared<MusicPanel::Thumbnail>();
+                artRow->width=96;artRow->height=77;
+                overlay::plz_music_draw(sheet,ctx,12,512,512,t.title,13,{0,17,0,0});
                 bool art=false,bar=false,play=false;int thumbnails=0;
                 for(const auto& q:sheet.instances()){
                     if(q.rect[0]==112 && q.rect[2]==560 && q.rect[3]==560)art=true;
@@ -157,7 +159,7 @@ int main(int argc,char** argv){
                     assert(q.rect[0]>=0 && q.rect[0]+q.rect[2]<=1920);
                     assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
                 }
-                assert(art && bar && play && thumbnails==1);
+                assert(art && bar && play && thumbnails==2);
             }
             m.visualizer.open(0);
             for(int i=0;i<Visualizer::Count;i++){

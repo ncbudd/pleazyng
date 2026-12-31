@@ -54,6 +54,19 @@ def generate(out):
     ):
         metric = extract(source, pattern, name)
         lines.append(f"inline constexpr float {name}={float(metric)}f*1.6f;")
+    speakers = (ROOT / "lib/ng/tv/music/ng_speakers_panel.dart").read_text()
+    sheets = (ROOT / "lib/ng/tv/kit/ng_overlays.dart").read_text()
+    capsule = (ROOT / "lib/ng/tv/kit/ng_capsule.dart").read_text()
+    for name, source, pattern in (
+        ("speakerWidth", speakers, r"static const double width = ([\d.]+);"),
+        ("sheetInset", sheets, r"Positioned\(left: ([\d.]+), right: [\d.]+, top: top \+ 4, bottom: 12"),
+        ("sheetRowGap", sheets, r"this.gap = ([\d.]+),"),
+        ("sheetRowRadius", capsule, r"static const double restRadius = ([\d.]+);"),
+    ):
+        raw = extract(source, pattern, name)
+        lines.append(f"inline constexpr float {name}={float(raw)}f*1.6f;")
+    fill = extract(capsule, r"Color focusFill = Color\(0xFF([\da-fA-F]{6})\)", "focusFill")
+    lines.append(f"inline constexpr unsigned sheetFocusFill=0x{fill};")
     music = (ROOT / "lib/ng/tv/music/ng_player_page.dart").read_text()
     for name in ("left", "cover", "rightLeft", "artLeft", "artTop", "art", "textLeft", "textRight", "rowTop", "ctl"):
         raw = extract(music, rf"static const double _{name} = ([\d.]+);", name)
