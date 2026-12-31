@@ -34,6 +34,8 @@
         size_t size=0;
         long long position=0,duration=0;
         bool pending=false;
+        long long baseline=-1;
+        bool basePlayed=false;
     };
     static string offlineSidecar(const string& path){
         auto split=path.rfind('/')+1;
@@ -65,6 +67,10 @@
         cJSON_AddNumberToObject(root.get(),"size",c.size);
         cJSON_AddNumberToObject(root.get(),"positionMs",c.position);
         cJSON_AddNumberToObject(root.get(),"durationMs",c.duration);
+        if(c.baseline>=0){
+            cJSON_AddNumberToObject(root.get(),"serverMs",c.baseline);
+            cJSON_AddItemToObject(root.get(),"serverPlayed",cJSON_CreateBool(c.basePlayed));
+        }
         cJSON_AddItemToObject(root.get(),"pending",cJSON_CreateBool(c.pending));
         return writeSettingsBackupFile(offlineSidecar(c.path),asJson(root.get()));
     }
@@ -80,6 +86,11 @@
         OfflineCopy c{path,str(o,"provider"),str(o,"item"),str(o,"owner"),size_t(st.st_size)};
         if(!offlineId(c.provider,c.id) || c.identity.size()!=64 || c.identity.find_first_not_of("0123456789abcdef")!=string::npos)return {};
         c.position=static_cast<long long>(pos->valuedouble);c.duration=static_cast<long long>(dur->valuedouble);
+        auto *base=prop(o,"serverMs"),*played=prop(o,"serverPlayed");
+        if(cJSON_IsNumber(base) && base->valuedouble>=0 && base->valuedouble<=31536000000. && cJSON_IsBool(played)){
+            c.baseline=static_cast<long long>(base->valuedouble);
+            c.basePlayed=cJSON_IsTrue(played);
+        }
         c.pending=cJSON_IsTrue(prop(o,"pending")) && c.duration>0;
         return c;
     }
@@ -114,38 +125,113 @@
     }
     bool sameOffline(const OfflineCopy& c)const{
         auto now=loadOffline(c.path);
-        return now.pending && now.identity==c.identity && now.id==c.id && now.provider==c.provider &&
+        return !(offline.copy.path==c.path && offline.copy.position!=c.position) &&
+            now.pending && now.baseline==c.baseline && now.basePlayed==c.basePlayed && now.identity==c.identity && now.id==c.id && now.provider==c.provider &&
             now.size==c.size && now.position==c.position && now.duration==c.duration;
     }
-    void finishOffline(const OfflineCopy& c,bool sent){
-        if(!sameOffline(c) || (sent && offlineIdentity(c.provider,c.id)!=c.identity)){
+    // Only a known matching snapshot allows an unattended write. Re-read
+    // after a conflict decision as a second device may still be playing.
+    static bool remoteProgress(cJSON *root,bool plex,const string& key,long long& ms,bool& played){
+        auto *node=root;
+        if(plex){
+            auto *items=prop(prop(root,"MediaContainer"),"Metadata");
+            if(!cJSON_IsArray(items) || cJSON_GetArraySize(items)!=1)return false;
+            node=items->child;
+            if(str(node,"ratingKey")!=key)return false;
+        }else{
+            if(str(root,"Id")!=key)return false;
+            node=prop(root,"UserData");
+        }
+        auto *position=prop(node,plex?"viewOffset":"PlaybackPositionTicks");
+        auto *views=prop(node,plex?"viewCount":"Played");
+        if(!plex && (!cJSON_IsNumber(position) || !cJSON_IsBool(views)))return false;
+        if(plex && ((position && !cJSON_IsNumber(position)) ||
+                    (views && (!cJSON_IsNumber(views) || !(views->valuedouble>=0)))))return false;
+        double v=position?position->valuedouble/(plex?1.:10000.):0;
+        if(!(v>=0 && v<=31536000000.))return false;
+        ms=static_cast<long long>(v);
+        played=plex?views && views->valuedouble>0:cJSON_IsTrue(views);
+        return true;
+    }
+    struct SyncBatch {vector<OfflineCopy> items;size_t index=0;};
+    using SyncPtr=std::shared_ptr<SyncBatch>;
+    void finishOffline(const OfflineCopy& c,bool sent,SyncPtr batch=nullptr,long long accepted=-1,bool played=false){
+        if(!sameOffline(c) || ((sent || accepted>=0) && offlineIdentity(c.provider,c.id)!=c.identity)){
             page.hint="Progress or account changed. Refresh to review the latest position.";return;
         }
         auto next=c;next.pending=false;
+        if(sent || accepted>=0){
+            next.baseline=accepted>=0?accepted:c.position;
+            next.basePlayed=played;
+            if(accepted>=0)next.position=accepted;
+        }
         if(!storeOffline(next)){page.hint="Could not update the saved progress.";return;}
+        if(offline.copy.path==c.path){
+            offline.copy=next;offline.written=next.position;
+        }
+        if(batch && batch->index<batch->items.size()){
+            auto nextItem=batch->items[batch->index++];
+            sendOffline(nextItem,-1,false,false,batch);
+            return;
+        }
         offlineMenu(false);
-        page.hint=sent?"Playback sent to "+c.provider:"Kept local playback only";
+        page.hint=batch?"Playback sync finished":sent?"Playback sent to "+c.provider:
+            accepted>=0?"Using server progress":"Kept local playback only";
     }
-    void sendOffline(const OfflineCopy& c){
+    void syncConflict(OfflineCopy c,long long remote,bool played){
+        auto describe=[](long long ms,bool seen){
+            return (seen?string("Watched · "):string{})+playbackClock(ms/1000);
+        };
+        show("Review playback",c.path.substr(c.path.rfind('/')+1));
+        add("Keep server position",describe(remote,played),c.provider,[this,c,remote,played]{
+            back();sendOffline(c,remote,played,true);
+        });
+        add("Use PS5 position",describe(c.position,false),"Replace server progress",[this,c,remote,played]{
+            back();sendOffline(c,remote,played,false);
+        });
+        add("Decide later","Leave this update pending","",[this]{back();});
+    }
+    void sendOffline(OfflineCopy c,long long reviewed=-1,bool wasPlayed=false,bool accept=false,SyncPtr batch=nullptr){
         string host,auth,user;
         bool plex=c.provider=="plex";
         if(!sameOffline(c) || c.identity!=offlineIdentity(c.provider,c.id) ||
            !albumAuth(plex?"plex:"+plexScope(c.id):c.provider,host,auth,user)){
             page.hint="Reconnect the original account and refresh before syncing.";return;
         }
-        auto done=[this,c](const string&){finishOffline(c,true);};
-        if(plex){
-            string key=c.id.substr(c.id.rfind(':')+1);
-            fetch(host+"/:/timeline?ratingKey="+key+"&key=/library/metadata/"+key+
-                "&state=stopped&time="+std::to_string(c.position)+"&duration="+std::to_string(c.duration),"",auth,done);
-        }else{
-            string body="{\"ItemId\":\""+c.id.substr(2)+"\",\"PositionTicks\":"+std::to_string(c.position*10000)+"}";
-            request("POST",host+"/Sessions/Playing/Stopped",body,auth,done,true,1u<<20,"Content-Type: application/json");
-        }
+        string key=plex?c.id.substr(c.id.rfind(':')+1):c.id.substr(2);
+        if(plex && !decimalId(key)){page.hint="Invalid library item";return;}
+        string path=plex?"/library/metadata/"+key:"/Users/"+encode(user)+"/Items/"+key;
+        fetch(host+path,"",auth,[this,c,host,auth,key,plex,reviewed,wasPlayed,accept,batch](const string& data){
+            if(!sameOffline(c) || c.identity!=offlineIdentity(c.provider,c.id)){
+                page.hint="Progress or account changed. Refresh before syncing.";return;
+            }
+            Json j(cJSON_ParseWithLength(data.data(),data.size()),cJSON_Delete);
+            long long remote=0;bool played=false;
+            if(!remoteProgress(j.get(),plex,key,remote,played) || remote>c.duration){
+                page.hint="Cannot verify the server position. Update still pending.";return;
+            }
+            if(reviewed>=0){
+                if(remote!=reviewed || played!=wasPlayed){syncConflict(c,remote,played);return;}
+                if(accept){finishOffline(c,false,batch,remote,played);return;}
+            }else{
+                if(remote==c.position){finishOffline(c,false,batch,remote,played);return;}
+                if(c.baseline<0 || remote!=c.baseline || played!=c.basePlayed){
+                    syncConflict(c,remote,played);return;
+                }
+            }
+            auto done=[this,c,batch,played](const string&){finishOffline(c,true,batch,-1,played);};
+            if(plex){
+                fetch(host+"/:/timeline?ratingKey="+key+"&key=/library/metadata/"+key+
+                    "&state=stopped&time="+std::to_string(c.position)+"&duration="+std::to_string(c.duration),"",auth,done);
+            }else{
+                string body="{\"ItemId\":\""+key+"\",\"PositionTicks\":"+std::to_string(c.position*10000)+"}";
+                request("POST",host+"/Sessions/Playing/Stopped",body,auth,done,true,1u<<20,"Content-Type: application/json");
+            }
+        },true,2u<<20,"Accept: application/json");
     }
     void offlineMenu(bool remember=true){
         flushOffline();
-        show("Sync playback","Sending a position may replace newer progress on another device.",remember);
+        show("Sync playback","Check the server before sending. Review conflicting positions.",remember);
         add("Refresh","Check for unsent positions","",[this]{offlineMenu(false);});
         auto dir=opendir(downloadsRoot().c_str());
         if(!dir)return;
@@ -158,12 +244,16 @@
         }
         closedir(dir);
         std::sort(items.begin(),items.end(),[](auto& a,auto& b){return a.path<b.path;});
+        if(items.size()>1)add("Sync all","Pause for review if a server position has changed","",[this,items]{
+            auto batch=std::make_shared<SyncBatch>();batch->items=items;batch->index=1;
+            sendOffline(items.front(),-1,false,false,batch);
+        });
         for(auto& c:items){
             string name=c.path.substr(c.path.rfind('/')+1);
             string detail=c.provider+" · "+std::to_string(c.position/1000)+" of "+std::to_string(c.duration/1000)+" seconds";
             add(name,detail,"Pending",[this,c,name,detail]{
                 show(name,detail);
-                add("Send playback","May replace progress from another device",c.provider,[this,c]{back();sendOffline(c);});
+                add("Send playback","Check for changes on the server first",c.provider,[this,c]{back();sendOffline(c);});
                 add("Keep local only","Dismiss this update without changing your server","",[this,c]{back();finishOffline(c,false);});
             });
         }

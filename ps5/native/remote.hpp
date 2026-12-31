@@ -82,7 +82,7 @@
         if(ext=="pdf" && size>PdfDocument::maxFile){page.hint="PDF exceeds 160 MiB";return;}
         startTransfer(url,name,ext,size,remoteAuth,true);
     }
-    void startTransfer(const string& url,const string& name,const string& ext,size_t size,const string& auth,bool openAfter,TitlePtr source=nullptr){
+    void startTransfer(const string& url,const string& name,const string& ext,size_t size,const string& auth,bool openAfter,TitlePtr source=nullptr,long long baseline=-1,bool basePlayed=false){
         if(busy || origin(url).empty() || (!readable(ext) && !audible(ext) && !videoFile(ext)) ||
            size>(1ull<<43)){page.hint="Unsupported download";return;}
         auto file=std::make_shared<Transfer>();
@@ -99,7 +99,11 @@
         }
         if(source){
             auto identity=offlineIdentity(source->provider,source->id);
-            if(!identity.empty())file->copy={file->path,source->provider,source->id,identity,size};
+            if(!identity.empty()){
+                file->copy={file->path,source->provider,source->id,identity,size};
+                file->copy.baseline=baseline;
+                file->copy.basePlayed=basePlayed;
+            }
         }
         file->temp=file->path+(transferAllowed?".queue.":".manual.")+std::to_string(std::time(nullptr))+"."+std::to_string(++generation)+".part";
         file->fd=std::fopen(file->temp.c_str(),"wbx");

@@ -57,7 +57,9 @@
             }
             // Only the server's own download endpoint determines access.
             // Never issue a request to a path or URL from the metadata.
-            startTransfer(host+"/Items/"+id+"/Download",item->title,ext,size_t(length->valuedouble),credential,false,item);
+            long long baseline=-1;bool played=false;
+            remoteProgress(obj,false,id,baseline,played);
+            startTransfer(host+"/Items/"+id+"/Download",item->title,ext,size_t(length->valuedouble),credential,false,item,baseline,played);
         });
     }
     void downloadPlex(TitlePtr item){
@@ -91,7 +93,8 @@
                 }
                 if(!best){h.page.hint="No downloadable Plex Direct Play file";return;}
                 h.startTransfer(string(best->url)+"?download=1",task->item->title,
-                    extension(string(".")+best->container),size_t(key.size),key.header,false,task->item);
+                    extension(string(".")+best->container),size_t(key.size),key.header,false,task->item,
+                    task->item->resume>=0 && task->item->resume<=31536000?task->item->resume*1000:-1,task->item->played);
             },req)!=0){
             delete req;busy=false;loading="Connecting";page.hint="Reconnect the Plex server and try again.";
         }

@@ -2451,7 +2451,7 @@ int main(int argc,char** argv){
             reply(R"({"Id":"episode","CanDownload":false,"Container":"mkv","Size":1234})");
             assert(!callback && !h.busy);
             click("Download");
-            reply(R"({"Id":"episode","Path":"https://invalid.example/evil.mp4","MediaSources":[{"Size":5}]})");
+            reply(R"({"Id":"episode","UserData":{"PlaybackPositionTicks":0,"Played":false},"Path":"https://invalid.example/evil.mp4","MediaSources":[{"Size":5}]})");
             assert(url==std::string(endpoint)+"/Items/episode/Download" &&
                 header==(emby?"X-Emby-Token: test":"Authorization: MediaBrowser test"));
             reply("12345");assert(h.page.hint=="Saved in Downloads");h.back();
@@ -2476,13 +2476,28 @@ int main(int argc,char** argv){
         assert(raw.find("https:")==std::string::npos && raw.find("MediaBrowser")==std::string::npos);
         h.offlineMenu();click(comedy.c_str());switchedAccount=true;click("Send playback");
         assert(!callback && h.loadOffline(offlinePlayer.path).pending);
+        const char *initial=R"({"Id":"episode","UserData":{"PlaybackPositionTicks":0,"Played":false}})";
+        const char *changed=R"({"Id":"episode","UserData":{"PlaybackPositionTicks":510000000,"Played":false}})";
         switchedAccount=false;click(comedy.c_str());click("Send playback");
+        assert(url=="https://jelly.example.org/media/Users/user1/Items/episode" && verb=="GET");
+        reply(R"({"Id":"wrong","UserData":{"PlaybackPositionTicks":0,"Played":false}})");
+        assert(!callback && h.loadOffline(offlinePlayer.path).pending);
+        click(comedy.c_str());click("Send playback");reply(changed);
+        assert(!callback && h.page.title=="Review playback");
+        click("Use PS5 position");reply(initial);
+        assert(!callback && h.page.title=="Review playback");
+        click("Use PS5 position");reply(initial);
         assert(url=="https://jelly.example.org/media/Sessions/Playing/Stopped" && verb=="POST" &&
             post==R"({"ItemId":"episode","PositionTicks":450000000})");
         reply("",503);assert(h.loadOffline(offlinePlayer.path).pending);
-        click(comedy.c_str());click("Send playback");offlinePlayer.position=68;h.offlineTick(&offlinePlayer,false);
+        click(comedy.c_str());click("Send playback");reply(initial);offlinePlayer.position=68;h.offlineTick(&offlinePlayer,false);
         reply("",204);assert(h.loadOffline(offlinePlayer.path).pending);
-        click("Refresh");click(comedy.c_str());click("Send playback");reply("",204);
+        click("Refresh");click(comedy.c_str());click("Send playback");reply(initial);reply("",204);
+        assert(h.loadOffline(offlinePlayer.path).baseline==68000);
+        offlinePlayer.position=93;h.offlineTick(&offlinePlayer,false);click("Refresh");
+        click(comedy.c_str());click("Send playback");reply(changed);click("Keep server position");reply(changed);
+        assert(!callback && h.loadOffline(offlinePlayer.path).position==51000);
+        offlinePlayer.position=68;
         assert(!h.loadOffline(offlinePlayer.path).pending);h.back();
         h.offlineTick(&offlinePlayer,true);
         h.downloadOwner="other";assert(!h.visibleDownload(offlinePlayer.path) && h.loadOffline(offlinePlayer.path).id.empty());
@@ -2508,6 +2523,8 @@ int main(int argc,char** argv){
         assert(Application::getInstance().played==file && plz::readSmall(file,3000000)==std::string(2097152,'x')+"last");
         offlinePlayer.path=file;h.offlineTick(&offlinePlayer,false);
         h.sendOffline(h.loadOffline(file));
+        assert(url=="https://plex.example/library/metadata/42");
+        reply(R"({"MediaContainer":{"Metadata":[{"ratingKey":"42","viewCount":0}]}})");
         assert(verb=="GET" && url=="https://plex.example/:/timeline?ratingKey=42&key=/library/metadata/42&state=stopped&time=68000&duration=120000");
         h.offlineTick(&offlinePlayer,true);reply("",503);assert(h.loadOffline(file).pending);
         h.input(PadButtons::Options);click("Cancel");assert(!plz::readSmall(file,3000000).empty());

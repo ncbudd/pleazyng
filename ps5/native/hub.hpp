@@ -1594,6 +1594,10 @@ struct Hub {
     void play(const string& url,const string& name,double start=-1){
         if(!visibleDownload(url)){page.hint="Switch to the profile that downloaded this file.";return;}
         if(url.size()>=sizeof(recent_files[0].path)){page.hint="This playback address is too long";return;}
+        if(start<0 && url.rfind(downloadsRoot()+"/",0)==0){
+            auto copy=loadOffline(url);
+            if(copy.duration>0)start=copy.position<copy.duration?copy.position/1000.:0.;
+        }
         auto launch=[url,name,start]{
             Application::getInstance().startPlaybackAsync(url.c_str(),
                 start>=0?start:recent_lookup(url.c_str()),name.c_str());
