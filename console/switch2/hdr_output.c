@@ -43,7 +43,8 @@ static const char *const HDR_FRAGMENT_HEAD =
     "uniform float paper_white;\n"
     "uniform vec4 pane_rect[4];\n"
     "uniform int pane_active[4], pane_meta[4];\n"
-    "uniform vec3 pane_offset[4], pane_scale[4], pane_curve[4];\n"
+    "uniform vec3 pane_offset[4], pane_scale[4];\n"
+    "uniform vec4 pane_curve[4];\n"
     "uniform mat3 pane_opponent[4], pane_linear[4];\n"
     "out vec4 color;\n"
     "const float M1 = 0.1593017578125, M2 = 78.84375, C1 = 0.8359375, C2 = 18.8515625, C3 = 18.6875;\n"
@@ -64,7 +65,7 @@ static const char *const HDR_FRAGMENT_HEAD =
     "                     vec3(lessThanEqual(e, vec3(0.5))));\n"
     "    return 1000.0 * pow(max(dot(scene, LUMA_2020), 1e-6), 0.2) * scene;\n"
     "}\n"
-    "vec3 paneLinear(vec2 ys, vec4 cs, int meta, vec3 off, vec3 sc, vec3 cv, mat3 opponent, mat3 linearRGB) {\n"
+    "vec3 paneLinear(vec2 ys, vec4 cs, int meta, vec3 off, vec3 sc, vec4 cv, mat3 opponent, mat3 linearRGB) {\n"
     "    const vec2 unpack10 = vec2(1.0 / 256.0, 1.0);\n"
     "    bool enhanced = (meta & 2) != 0;\n"
     "    vec3 codes = ((meta & 4) != 0) ? vec3(dot(ys, unpack10), dot(cs.rg, unpack10), dot(cs.ba, unpack10))\n"
@@ -74,6 +75,7 @@ static const char *const HDR_FRAGMENT_HEAD =
     "    vec3 nits = ((meta & 1) != 0) ? hlgToNits(rgb) : pqToNits(rgb);\n"
     "    vec3 lin = max(enhanced ? linearRGB * nits : nits, 0.0);\n"
     "    float peak = max(lin.r, max(lin.g, lin.b));\n"
+    "    if (peak <= cv.w) return lin;\n"
     "    float e = min(nitsToPq(vec3(peak)).x / cv.x, 1.0);\n"
     "    if (e > cv.z && cv.z < 1.0) {\n"
     "        float t = (e - cv.z) / (1.0 - cv.z), t2 = t * t, t3 = t2 * t;\n"
@@ -128,7 +130,7 @@ static const char *const HDR_FRAGMENT_TAIL =
 typedef struct {
     unsigned int tex[2];
     float rect[4];
-    float opponent[9], linear[9], offset[3], scale[3], curve[3];
+    float opponent[9], linear[9], offset[3], scale[3], curve[4];
     int meta;
 } HdrPane;
 
@@ -329,6 +331,9 @@ void plzHdrRenderPane(unsigned int tex_y, unsigned int tex_uv, const GfxVideoFra
     }
     float source_peak = frame->hdr_output_peak > 0.0f ? frame->hdr_output_peak : HDR_DEFAULT_PEAK_NITS;
     plz_hdr_tone_curve(source_peak, plzHdrPeak(), p->curve);
+    // Below the spline knee, the peak maps to itself. Convert that boundary
+    // to linear nits once per pane to skip two PQ conversions per pixel.
+    p->curve[3] = plz_hdr_pq_to_nits(p->curve[0] * p->curve[2]);
 }
 
 void plzHdrRenderEnd(void) {
@@ -337,7 +342,7 @@ void plzHdrRenderEnd(void) {
 
     float rect[HDR_PANES * 4] = {0};
     int active[HDR_PANES] = {0}, meta[HDR_PANES] = {0};
-    float offset[HDR_PANES * 3] = {0}, scale[HDR_PANES * 3] = {0}, curve[HDR_PANES * 3] = {0};
+    float offset[HDR_PANES * 3] = {0}, scale[HDR_PANES * 3] = {0}, curve[HDR_PANES * 4] = {0};
     float opponent[HDR_PANES * 9], linear[HDR_PANES * 9];
     for (int i = 0; i < HDR_PANES * 9; i++)
         opponent[i] = linear[i] = IDENTITY3[i % 9];
@@ -351,8 +356,8 @@ void plzHdrRenderEnd(void) {
         for (int j = 0; j < 3; j++) {
             offset[i * 3 + j] = p->offset[j];
             scale[i * 3 + j] = p->scale[j];
-            curve[i * 3 + j] = p->curve[j];
         }
+        memcpy(&curve[i * 4], p->curve, sizeof(p->curve));
         if (p->meta & 2) {
             memcpy(&opponent[i * 9], p->opponent, 9 * sizeof(float));
             memcpy(&linear[i * 9], p->linear, 9 * sizeof(float));
@@ -383,7 +388,7 @@ void plzHdrRenderEnd(void) {
     glUniform1iv(g_u_meta, HDR_PANES, meta);
     glUniform3fv(g_u_offset, HDR_PANES, offset);
     glUniform3fv(g_u_scale, HDR_PANES, scale);
-    glUniform3fv(g_u_curve, HDR_PANES, curve);
+    glUniform4fv(g_u_curve, HDR_PANES, curve);
     glUniformMatrix3fv(g_u_opponent, HDR_PANES, GL_FALSE, opponent);
     glUniformMatrix3fv(g_u_linear, HDR_PANES, GL_FALSE, linear);
     glBindVertexArray(g_vao);

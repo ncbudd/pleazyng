@@ -79,9 +79,34 @@ int main(void) {
             check(4 + (i%2)*8, 12 - (i/2)*8, (int)lroundf(((i+pass)%4)*1023.f/6));
         check(0, 0, (int)lroundf(plz_hdr_nits_to_pq(plzHdrWhite()) * 1023));
     }
+    // Same bright PQ input on both panes. The first clips at its source
+    // peak, the second compresses a 4000-nit source to the display peak.
+    uint16_t white = 940 << 6;
+    GLuint highlight = plane(GL_RG8, GL_RG, &white);
+    uint16_t shoulder = 765 << 6;
+    GLuint mid = plane(GL_RG8, GL_RG, &shoulder);
+    assert(plzHdrRenderBegin(16, 16));
+    GfxVideoFrame bright = {.hdr_output = HDR_PQ, .plz.wide = true, .hdr_output_peak = 500};
+    plzHdrRenderPane(highlight, textures[1], &bright, 0, 0, 960, 540);
+    bright.hdr_output_peak = 4000;
+    plzHdrRenderPane(highlight, textures[1], &bright, 960, 0, 960, 540);
+    plzHdrRenderPane(mid, textures[1], &bright, 0, 540, 960, 540);
+    bright.hdr_output = HDR_HLG;
+    bright.hdr_output_peak = 1000;
+    plzHdrRenderPane(highlight, textures[1], &bright, 960, 540, 960, 540);
+    plzHdrRenderEnd();
+    assert(composites == 3);
+    check(4, 12, (int)lroundf(plz_hdr_nits_to_pq(500) * 1023));
+    check(12, 12, (int)lroundf(plz_hdr_nits_to_pq(plzHdrPeak()) * 1023));
+    // Double-precision BT.2390 spline at (765 - 64) / 876 for 4000 -> 1000
+    // nits gives 761.97 in full-range 10-bit PQ. HLG white is 1000 nits.
+    check(4, 4, 762);
+    check(12, 4, (int)lroundf(plz_hdr_nits_to_pq(1000) * 1023));
+    glDeleteTextures(1, &mid);
+    glDeleteTextures(1, &highlight);
     assert(plzHdrRenderBegin(16, 16));
     plzHdrRenderEnd();
-    assert(composites == 2);
+    assert(composites == 3);
     check(8, 8, 0);
     glDeleteTextures(8, textures);
     plzHdrRenderTeardown();

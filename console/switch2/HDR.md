@@ -45,10 +45,11 @@ rejection or presentation refusal falls back to SDR for the session.
 ## Qualification still needed
 
 `console/tests/hdr_policy.c` checks PQ conversion, the BT.2390 curve and
-RGB10A2 packing; `console/tests/hdr_gles.c` renders four Main10 panes, swaps
-texture assignments, reads the packed bytes back and checks SDR UI white plus
-a UI-only frame on a Mesa pbuffer whenever EGL/GLES development libraries are
-present. `console/switch2/build.sh` also validates the video, GLES and native
+RGB10A2 packing. The compositor calculates the linear-light knee once per
+pane and skips the PQ round trip for pixels below it. With EGL/GLES installed,
+`console/tests/hdr_gles.c` reads packed pixels from a Mesa pbuffer. It checks
+four Main10 panes, texture changes, mixed PQ and HLG, source clipping, the
+highlight spline, display peak, SDR UI white and a UI-only frame. `console/switch2/build.sh` also validates the video, GLES and native
 HDR shaders with `glslangValidator` and builds the checked source with the
 wrapped GSV symbols.
 
