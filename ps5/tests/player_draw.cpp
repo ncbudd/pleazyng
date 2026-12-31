@@ -120,18 +120,26 @@ int main(int argc,char** argv){
             m.signal="FLAC 44.1 kHz";m.active=true;m.title=t.title;m.artist=t.title;m.album=t.title;
             m.total=15;m.index=2;m.first=3;m.selected=4;m.seconds=75;m.duration=235;m.clock="8:41 PM";
             m.rows.fill(t.title);m.details.fill(t.title);m.lengths.fill(210);
+            m.artist="Example Artist";m.album="Example Album  ·  2012";
+            m.details[0]="Example Artist  ·  Example Album";
             for(auto focus:{MusicPanel::Controls,MusicPanel::Bar,MusicPanel::List,MusicPanel::Upcoming}){
                 m.focus=focus;
                 hui::gfx::DrawList sheet;
                 overlay::plz_music_draw(sheet,ctx,12,512,512,t.title,13);
-                bool art=false;
+                bool art=false,bar=false,play=false;int thumbnails=0;
                 for(const auto& q:sheet.instances()){
                     if(q.rect[0]==112 && q.rect[2]==560 && q.rect[3]==560)art=true;
+                    if(q.rect[2]==48 && q.rect[3]==48 && std::abs(q.rect[0]-779.2f)<.01f)++thumbnails;
+                    if(std::abs(q.rect[0]-899.2f)<.01f && std::abs(q.rect[2]-76.8f)<.01f)play=true;
+                    if(q.rect[0]==760 && q.rect[2]==1056 && std::abs(q.rect[1]+q.rect[3]/2-435.2f)<.01f){
+                        assert(std::abs(q.rect[3]-(focus==MusicPanel::Bar?8.f:4.8f))<.01f);
+                        bar=true;
+                    }
                     if(q.params[3]!=float(hui::gfx::Shape::glyph))continue;
                     assert(q.rect[0]>=0 && q.rect[0]+q.rect[2]<=1920);
                     assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
                 }
-                assert(art);
+                assert(art && bar && play && thumbnails==1);
             }
             m.visualizer.open(0);
             for(int i=0;i<Visualizer::Count;i++){

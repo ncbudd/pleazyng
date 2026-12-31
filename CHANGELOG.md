@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Send a PS5 music queue to Cast through a paired Android phone or iPhone. Now Playing follows the TV layout more closely, and group followers no longer record a duplicate listen.
+
 - PS5 ANVIL motion smoothing uses fewer shared GPU resources. Switch 2 fixes video texture binding in the native HDR trial and reports HDR swaps separately from SDR conversion.
 - Screen readers can identify the seek direction when you swipe through a video on mobile.
 - Steam and Moonlight web players can send a disconnect request again when you leave a game.

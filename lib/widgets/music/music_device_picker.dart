@@ -194,18 +194,35 @@ class _MusicDevicePickerState extends State<MusicDevicePicker> {
     }
   });
 
-  Future<void> _cast() => _run(() async {
+  Future<void> _cast({MusicDeviceLink? source}) => _run(() async {
     final music = context.read<MusicPlaybackService>();
-    if (music is! MusicOutputControls || music.currentTrack == null) return;
+    if (music is! MusicOutputControls || (source == null && music.currentTrack == null)) return;
     final receiver = await CastMediaService.instance.connectMusicOutput(
       context,
       context.read<MultiServerProvider>().serverManager,
     );
     if (receiver == null) return;
+    if (!mounted) {
+      await receiver.player.dispose();
+      return;
+    }
+    if (source != null) {
+      final devices = _companion.musicDevices;
+      if (devices == null ||
+          !identical(source, _companion.pairedMusicDevice) ||
+          _companion.musicGroupActive ||
+          await devices.pullFrom(source) != MusicDeviceMoveResult.completed) {
+        await receiver.player.dispose();
+        throw StateError('Could not transfer the paired queue');
+      }
+    } else if (_companion.musicDevices?.active != null &&
+        await _companion.playMusicOn(null) != MusicDeviceMoveResult.completed) {
+      await receiver.player.dispose();
+      return;
+    }
     if (!mounted ||
         music.currentTrack == null ||
-        (_companion.musicDevices?.active != null &&
-            await _companion.playMusicOn(null) != MusicDeviceMoveResult.completed)) {
+        (source != null && !identical(source, _companion.pairedMusicDevice))) {
       await receiver.player.dispose();
       return;
     }
@@ -284,7 +301,21 @@ class _MusicDevicePickerState extends State<MusicDevicePicker> {
                       title: Text(t.companionRemote.pairing.noDevicesFound),
                       subtitle: Text('${t.settings.title} → ${t.musicDevices.receive}'),
                     ),
-                  if (CastMediaService.isSupportedPlatform && outputs != null)
+                  if (CastMediaService.isSupportedPlatform &&
+                      outputs != null &&
+                      paired != null &&
+                      paired.connected &&
+                      active == null &&
+                      outputs.remoteOutputName == null &&
+                      !companion.musicGroupActive)
+                    FocusableListTile(
+                      enabled: !busy,
+                      leading: const AppIcon(Symbols.cast_rounded),
+                      title: Text(t.cast.chooseDevice),
+                      subtitle: Text(t.musicDevices.playingOn(device: paired.name)),
+                      onTap: () => _cast(source: paired),
+                    ),
+                  if (CastMediaService.isSupportedPlatform && outputs != null && music?.currentTrack != null)
                     FocusableListTile(
                       enabled: !busy,
                       leading: const AppIcon(Symbols.cast_rounded),

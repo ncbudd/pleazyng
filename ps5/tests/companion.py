@@ -159,6 +159,7 @@ def music_exchange(sock, send, read):
     publish('anchor', sequence=1, sent=2001, snapshot=dict(small, position=0, playing=False))
     publish('anchor', sequence=2, sent=900000, snapshot=dict(small, position=0, playing=False))
     aligned = request('state')
+    assert len(history([scope])) == 2  # Followers must not double-count the leader.
     assert aligned['playing'] and 3700 <= aligned['position'] < 5000
     publish('anchor', sequence=2, sent=2001, snapshot=dict(small, position=2000, playing=False))
     assert expect('joined')['sequence'] == 2

@@ -27,6 +27,10 @@ class MusicDeviceController extends ChangeNotifier {
 
   Future<MusicDeviceMoveResult> moveTo(MusicDeviceLink? target) => _moves.run(() => _moveTo(target));
 
+  /// Explicitly take a queue already playing on a paired receiver. Selecting
+  /// the receiver as an output first would overwrite it with the phone queue.
+  Future<MusicDeviceMoveResult> pullFrom(MusicDeviceLink source) => _moves.run(() => _moveTo(null, pull: source));
+
   void _activate(MusicDeviceLink? target) {
     _active?.stopPolling();
     _active = target;
@@ -35,12 +39,15 @@ class MusicDeviceController extends ChangeNotifier {
     if (!_closed) notifyListeners();
   }
 
-  Future<MusicDeviceMoveResult> _moveTo(MusicDeviceLink? target) async {
-    if (_closed || identical(target, _active)) return MusicDeviceMoveResult.completed;
+  Future<MusicDeviceMoveResult> _moveTo(MusicDeviceLink? target, {MusicDeviceLink? pull}) async {
+    if (pull != null && (_closed || !pull.connected || (_active != null && !identical(_active, pull)))) {
+      return MusicDeviceMoveResult.rejected;
+    }
+    if (_closed || (pull == null && identical(target, _active))) return MusicDeviceMoveResult.completed;
     if (target != null && !target.connected) return MusicDeviceMoveResult.rejected;
     _busy = true;
     notifyListeners();
-    final source = _active;
+    final source = pull ?? _active;
     await source?.hold();
     await target?.hold();
     final from = source?.request ?? local.handleLocal;
@@ -49,6 +56,7 @@ class MusicDeviceController extends ChangeNotifier {
       final state = await from({'op': 'state', 'radio': true});
       if (_closed || state?['ok'] != true) return MusicDeviceMoveResult.rejected;
       if (state?['empty'] == true) {
+        if (pull != null) return MusicDeviceMoveResult.rejected;
         if (target != null && !await target.refresh(full: true)) return MusicDeviceMoveResult.rejected;
         _activate(target);
         return MusicDeviceMoveResult.completed;

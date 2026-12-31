@@ -20,6 +20,7 @@ import '../../utils/dialogs.dart';
 import '../../widgets/companion_remote/discovery_view.dart';
 import '../../widgets/app_icon.dart';
 import '../../widgets/overlay_sheet.dart';
+import '../../widgets/music/music_device_picker.dart';
 import '../../widgets/pill_input_decoration.dart';
 import 'game_sessions_dialog.dart';
 import 'phone_listening_screen.dart';
@@ -330,6 +331,12 @@ class _RemoteControlContentState extends State<_RemoteControlContent> {
     final remote = context.watch<CompanionRemoteProvider>();
     return Column(
       children: [
+        if (remote.pairedMusicDevice?.connected == true && !PlatformDetector.isTV())
+          ListTile(
+            leading: const AppIcon(Symbols.speaker_group_rounded),
+            title: Text(t.musicDevices.playOn),
+            onTap: () => showMusicDevicePicker(context),
+          ),
         if ((Platform.isAndroid || Platform.isIOS) &&
             !PlatformDetector.isTV() &&
             remote.supportsPhoneListening &&

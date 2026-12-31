@@ -241,6 +241,7 @@
         }
         if(music.bound || music.index>=music.queue.size())return;
         music.bound=true;
+        if(startingMusic.groupStart)return; // Only the group leader records a listen.
         auto &recent=music.history;
         // Keep occurrences for History and Most played, including repeat-one.
         recent.insert(recent.begin(),music.queue[music.index]);

@@ -54,6 +54,10 @@ def generate(out):
     ):
         metric = extract(source, pattern, name)
         lines.append(f"inline constexpr float {name}={float(metric)}f*1.6f;")
+    music = (ROOT / "lib/ng/tv/music/ng_player_page.dart").read_text()
+    for name in ("left", "cover", "rightLeft", "artLeft", "artTop", "art", "textLeft", "textRight", "rowTop", "ctl"):
+        raw = extract(music, rf"static const double _{name} = ([\d.]+);", name)
+        lines.append(f"inline constexpr float music{name[0].upper()}{name[1:]}={float(raw)}f*1.6f;")
     guide = (ROOT / "lib/ng/tv/livetv/ng_livetv_guide.dart").read_text()
     for name in ("channelWidth", "rowHeight", "rowGap", "rulerHeight", "stripHeight", "minutesVisible"):
         raw = extract(guide, rf"static const double {name} = ([\d.]+);", name)

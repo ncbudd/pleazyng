@@ -14,6 +14,7 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
     const auto& lyrics=playbackTools.lyrics;
     const auto fg=Color::rgb(platinum),bg=Color::rgb(canvas),body=Color::rgb(textBody);
     const auto secondary=Color::rgb(textSecondary),muted=Color::rgb(textTertiary);
+    constexpr float textWidth=1920-musicTextLeft-musicTextRight;
     const bool large=ui::pleazyngTextScale()>1;
     auto label=[&](const std::string& s,float x,float y,float size,float max,Color c,bool bold=true,Align align=Align::left){
         auto& face=bold?f.semibold:f.regular;
@@ -22,8 +23,9 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
     auto text=[](const char* key){return ui::pleazyngLocalizedText(key);};
     auto duration=[](double seconds){
         if(!(seconds>=0 && seconds<=31536000))return std::string("--:--");
-        auto time=PlaybackTools::stamp(seconds);
-        return seconds>=3600?time:time.substr(seconds>=600?2:3);
+        int s=int(seconds);
+        auto two=[](int n){return (n<10?"0":"")+std::to_string(n);};
+        return (s>=3600?std::to_string(s/3600)+":"+two(s/60%60):std::to_string(s/60))+":"+two(s%60);
     };
     list.rounded_rect({0,0,1920,1080},0,bg);
     if(!lyrics && backdrop){
@@ -33,16 +35,16 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
     label(m.clock,1843,66,21,173,fg,true,Align::right);
     if(!lyrics){
         std::string heading=text("Now Playing");
-        label(heading,112,59,18,570,secondary,false);
+        label(heading,musicArtLeft,59,18,570,secondary,false);
         if(!m.signal.empty()){
-            float start=112+std::min(570.f,f.regular.measure(heading,18))+16;
-            float width=std::min(660.f,f.semibold.measure(m.signal,14)+22);
-            list.bordered_rect({start,38,width,30},5,fg.with_alpha(.02f),1.5f,fg.with_alpha(.14f));
-            label(m.signal,start+11,59,14,width-20,secondary);
+            float start=musicArtLeft+std::min(570.f,f.regular.measure(heading,18))+16;
+            float width=std::min(660.f,f.semibold.measure(m.signal,13.12f)+22.4f);
+            list.bordered_rect({start,38.4f,width,28.8f},4.8f,fg.with_alpha(0),1.6f,fg.with_alpha(.14f));
+            label(m.signal,start+11.2f,59,13.12f,width-22.4f,secondary);
         }
     }
-    const Rect art=lyrics?Rect{76.8f,112,416,416}:Rect{112,276.8f,560,560};
-    if(!lyrics)list.shadow({art.x,art.y+22,art.w,art.h},13,64,Color::rgb(0,.4f));
+    const Rect art=lyrics?Rect{musicLeft,112,musicCover,musicCover}:Rect{musicArtLeft,musicArtTop,musicArt,musicArt};
+    if(!lyrics)list.shadow({art.x,art.y+22.4f,art.w,art.h},12.8f,64,Color::rgb(0,.4f));
     if(cover && width>0 && height>0){
         const float u=std::min(1.f,float(height)/width),v=std::min(1.f,float(width)/height);
         list.image(cover,art,{(1-u)*.5f,(1-v)*.5f,u,v},Color::rgb(0xffffff),lyrics?22.4f:12.8f);
@@ -55,21 +57,24 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
     }
     const auto& title=m.title.empty()?fallback:m.title;
     if(lyrics){
-        label(title,76.8f,589,large?28:35.2f,480,fg);
+        label(title,musicLeft,589,large?28:35.2f,480,fg);
         auto detail=m.artist+(m.artist.empty() || m.album.empty()?"":"  ·  ")+m.album;
-        label(detail.empty()?m.metadata:detail,76.8f,627,20.8f,485,body,false);
+        label(detail.empty()?m.metadata:detail,musicLeft,627,20.8f,485,body,false);
     }else{
-        label(title,760,321,large?42:51.2f,1056,fg);
-        label(m.artist.empty() && m.album.empty()?m.metadata:m.artist,760,360,25.6f,1056,secondary);
-        label(m.album,760,390,20,1056,muted,false);
+        label(title,musicTextLeft,321,large?42:51.2f,textWidth,fg);
+        label(m.artist.empty() && m.album.empty()?m.metadata:m.artist,musicTextLeft,360,25.6f,textWidth,secondary);
+        label(m.album,musicTextLeft,m.artist.empty()?354.8f:390.f,20,textWidth,muted,false);
     }
-    float x=lyrics?76.8f:760,y=lyrics?665:434,w=lyrics?416:1056;
+    float x=lyrics?musicLeft:musicTextLeft,w=lyrics?musicCover:textWidth;
+    const float centre=(lyrics?412.f:267.f)*1.6f+8;
+    const float heightPx=m.focus==M::Bar?8.f:4.8f;
+    const float y=centre-heightPx*.5f;
     float fraction=m.duration>0 && std::isfinite(m.seconds)?float(std::clamp(m.seconds/m.duration,0.,1.)):0;
-    list.rounded_rect({x,y,w,5},2.5f,fg.with_alpha(.18f));
-    if(fraction>0)list.rounded_rect({x,y,w*fraction,5},2.5f,fg);
-    if(!lyrics)list.circle(x+w*fraction,y+2.5f,m.focus==M::Bar?11.f:7.f,fg);
-    label(duration(m.seconds),x,y+40,19,w*.45f,fg);
-    label("-"+duration(m.duration-m.seconds),x+w,y+40,19,w*.45f,fg,true,Align::right);
+    list.rounded_rect({x,y,w,heightPx},4.8f,fg.with_alpha(.18f));
+    if(fraction>0)list.rounded_rect({x,y,w*fraction,heightPx},4.8f,fg);
+    if(!lyrics)list.circle(x+std::clamp(w*fraction,7.2f,w-7.2f),centre,7.2f,fg);
+    label(duration(m.seconds),x,centre+38,19.2f,w*.45f,fg);
+    if(m.duration>0)label("-"+duration(std::abs(m.duration-m.seconds)),x+w,centre+38,19.2f,w*.45f,fg,true,Align::right);
     auto button=[&](Rect r,int kind,bool focused,bool enabled,bool on,const char* name=nullptr){
         auto c=focused?bg:enabled?fg:muted.with_alpha(.45f);
         auto fill=focused?fg:fg.with_alpha(on?.24f:.08f);
@@ -143,31 +148,37 @@ static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int 
         if(timed && m.focus!=M::Lines)
             label("L1 / R1   Timing       Square   Reset       Triangle   Follow",627,1012,20,1160,secondary,false);
     }else{
-        x=760;
+        x=musicTextLeft;
         for(int i=0;i<M::Count;++i){
-            float bw=i==M::Words?152.f:i==M::Queue?148.f:i==M::More?132.f:
-                     i==M::Play?86.4f:i==M::Next || i==M::Previous?65.6f:54.4f;
+            float bw=i==M::Words?144.8f:i==M::Queue?151.2f:i==M::More?138.4f:
+                     i==M::Play?76.8f:i==M::Next || i==M::Previous?65.6f:musicCtl;
             if(i==M::Words){
-                list.rounded_rect({x+9,513,1.6f,35},0,fg.with_alpha(.12f));x+=30;
+                list.rounded_rect({x+19.2f,musicRowTop+9.6f,1.6f,35.2f},0,fg.with_alpha(.12f));x+=40;
             }
-            button({x,502.4f,bw,54.4f},i,m.focus==M::Controls && m.button==i,m.ready(i),
+            button({x,musicRowTop,bw,musicCtl},i,m.focus==M::Controls && m.button==i,m.ready(i),
                    i==M::Shuffle?m.shuffled:i==M::Repeat && m.repeat,
                    i==M::Words?"Lyrics":i==M::Queue?"Queue":i==M::More?"More":nullptr);
-            x+=bw+9.6f;
+            x+=bw+(i==M::Repeat?0.f:9.6f);
         }
         bool expanded=m.focus==M::List;
-        label(text(expanded?"Play queue":"Up next"),760,613,18,1010,muted);
-        if(m.first>=m.total)label(text("End of queue"),760,674,21,1010,secondary,false);
+        label(text(expanded?"Play queue":"Up next"),musicTextLeft,613,15.2f,textWidth,muted);
+        if(m.first>=m.total)label(text("End of queue"),musicTextLeft,674,20.8f,textWidth,secondary,false);
         for(int i=m.first;i<std::min(m.total,m.first+4);i++){
             float top=627.2f+(i-m.first)*72;
             bool focus=(expanded || m.focus==M::Upcoming) && m.selected==i;
-            list.bordered_rect({760,top,1056,64},10,focus?fg:fg.with_alpha(.035f),1.5f,fg.with_alpha(.08f));
-            label(std::to_string(i+1),774,top+40,18,60,focus?bg:muted);
+            list.bordered_rect({musicTextLeft,top,textWidth,64},10,focus?fg:fg.with_alpha(.035f),1.5f,fg.with_alpha(.08f));
             int row=i-m.first;
+            // Only reuse the cover when both the artist and album match.
+            auto album=m.album.substr(0,m.album.rfind("  ·  "));
+            if(cover && width>0 && height>0 && !album.empty() && !m.artist.empty() &&
+               m.details[row]==m.artist+"  ·  "+album){
+                const float u=std::min(1.f,float(height)/width),v=std::min(1.f,float(width)/height);
+                list.image(cover,{musicTextLeft+19.2f,top+8,48,48},{(1-u)*.5f,(1-v)*.5f,u,v},Color::rgb(0xffffff),6.4f);
+            }else label(std::to_string(i+1),774,top+40,18,60,focus?bg:muted);
             bool detail=!large && !m.details[row].empty();
             label(m.rows[row],843,top+(detail?27:40),20,810,focus?bg:i==m.index?fg:body);
             if(detail)label(m.details[row],843,top+53,18,810,focus?bg:muted,false);
-            if(m.lengths[row])label(duration(m.lengths[row]),1800,top+40,20,124,focus?bg:secondary,true,Align::right);
+            if(m.lengths[row])label(duration(m.lengths[row]),1800,top+40,20.8f,124,focus?bg:secondary,true,Align::right);
         }
         if(expanded)label("L1 / R1   Move       Square   Remove       Cross   Play       Circle   Back",760,959,19,1060,secondary,false);
     }

@@ -107,6 +107,34 @@ class _Session extends StubMusicPlaybackService implements MusicDeviceSession {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('pull for Cast uses the paired queue without overwriting it with the local queue', () async {
+    final here = _Session(_queue());
+    final there = _Session(_queue(index: 2, seconds: 18));
+    final local = MusicDeviceEndpoint(here, allowed: () => true);
+    final remote = MusicDeviceEndpoint(there, allowed: () => true);
+    final link = MusicDeviceLink(name: 'PS5', request: remote.handle, isConnected: () => true);
+    final controller = MusicDeviceController(local, here);
+    addTearDown(() {
+      controller.dispose();
+      link.dispose();
+      remote.close();
+      local.close();
+      here.dispose();
+      there.dispose();
+    });
+    here.rejectCommit = true;
+    expect(await controller.pullFrom(link), MusicDeviceMoveResult.rejected);
+    expect(there.snapshot!.playing, isTrue);
+    here.rejectCommit = false;
+    expect(await controller.pullFrom(link), MusicDeviceMoveResult.completed);
+    expect(there.opens, 0);
+    expect(there.snapshot!.playing, isFalse);
+    expect(here.snapshot!.queue.cursor, 2);
+    expect(here.snapshot!.position, const Duration(seconds: 18));
+    expect(here.snapshot!.playing, isTrue);
+    expect(controller.active, isNull);
+  });
+
   test('handoff and return use the receiver current cursor and playhead', () async {
     final here = _Session(_queue());
     final there = _Session(null);
