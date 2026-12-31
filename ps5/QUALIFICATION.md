@@ -9,7 +9,7 @@ Record the commit, app version, console model, firmware, controller, display and
 
 ## Account and library checks
 
-1. On a clean profile, open Connectors and select Plex. Enter the four characters shown on the console at [plex.tv/link](https://plex.tv/link). Confirm that the intended Plex account and its servers load. Relaunch and check the same library.
+1. On a clean profile, open Connectors and select Plex. Scan the QR code and approve on a signed-in phone. Repeat with a fresh code using the four characters at [plex.tv/link](https://plex.tv/link). Test Left, Right and Cross, expiry during a poll, cancellation, replacement and retry after losing the network. Check that neither code appears in history or logs. Confirm that the intended Plex account and its servers load. Relaunch and check the same library.
 2. Open Connectors → Test configured sources. Check an authenticated media server and a configured IPTV/catalog source. Confirm sign-in guidance for a signed-out source, success and failure details, retry, and that leaving a pending check ignores its late response.
 3. Repeat after sign-out. Cancel with Circle while a request is pending. Request a replacement with Triangle. Approving an old code must leave the new session untouched. Test a disconnected console and retry after restoring the connection.
 4. Test Jellyfin Quick Connect and password authentication separately. Test Emby using a password, and passwordless sign-in only on an account configured for that. Check failed credentials, server base paths, restart and sign-out.

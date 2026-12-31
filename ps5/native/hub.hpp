@@ -69,6 +69,7 @@ extern "C" {
 extern "C" int evo_plex_art_auth_header(const char*,char*,size_t);
 extern "C" int pleazyng_media_server(int,char*,size_t,char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_pin_seconds(void);
+extern "C" const char* pleazyng_plex_pin_client(void);
 extern "C" int pleazyng_plex_discover_auth(char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_album(const char*,char*,size_t,char*,size_t);
 extern "C" int pleazyng_plex_download(const char*,const char*);
@@ -180,6 +181,7 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     bool keyboard=true,splitSearch=false;
     Action options{},find{},hold{};
     string galleryHelp{};
+    plztv::LinkView::Mode plexLink=plztv::LinkView::Mode::Active;
 };
 struct SonyDriverBootstrap {
     const uint32_t firmware=plzdv::SonyDevices::version();
@@ -2084,6 +2086,23 @@ struct Hub {
             if(keys&PadButtons::Circle)back();
             else if(!busy && (keys&PadButtons::Triangle))startPairing(p,false);
             else if(!busy && (keys&PadButtons::Square) && p->sign_in)passwordLogin(p,false);
+            else if(!busy && string(p->id)=="plex"){
+                if(keys&PadButtons::Left)pairing.newCode=true;
+                else if(keys&PadButtons::Right)pairing.newCode=false;
+                else if(keys&PadButtons::Cross){
+                    if(pairing.newCode)startPairing(p,false);
+                    else back();
+                }
+            }
+            return true;
+        }
+        if(page.plexLink!=plztv::LinkView::Mode::Active && !busy){
+            if(keys&PadButtons::Circle)back();
+            else if(keys&(PadButtons::Left|PadButtons::Up))page.pos=0;
+            else if(keys&(PadButtons::Right|PadButtons::Down))page.pos=int(page.rows.size())-1;
+            else if(keys&(PadButtons::Cross|PadButtons::Triangle)){
+                auto fn=page.rows[keys&PadButtons::Triangle?0:page.pos].choose;fn();
+            }
             return true;
         }
         if(toolsOpen && !busy && (keys&PadButtons::Options)){closeTools();return true;}

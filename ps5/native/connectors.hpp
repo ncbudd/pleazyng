@@ -4,19 +4,52 @@
     struct Pairing {
         const evo_provider_t *provider=nullptr;
         string code,notice;
-        bool waiting=false;
+        bool waiting=false,newCode=false;
+        std::shared_ptr<const plztv::LinkView::Qr> qr;
         using Clock=std::chrono::steady_clock;
         Clock::time_point next{},expires{},timeout{};
     } pairing;
+    static std::shared_ptr<const plztv::LinkView::Qr> plexQr(const string& code){
+        const string client=pleazyng_plex_pin_client();
+        if(client.empty() || code.size()!=4)return {};
+        string url="https://app.plex.tv/auth#?clientID="+encode(client)+"&code="+encode(code)+
+                   "&context%5Bdevice%5D%5Bproduct%5D=Pleazyng";
+        uint8_t temp[qrcodegen_BUFFER_LEN_FOR_VERSION(10)],bits[qrcodegen_BUFFER_LEN_FOR_VERSION(10)];
+        if(!qrcodegen_encodeText(url.c_str(),temp,bits,qrcodegen_Ecc_MEDIUM,
+                                 qrcodegen_VERSION_MIN,10,qrcodegen_Mask_AUTO,true))return {};
+        auto qr=std::make_shared<plztv::LinkView::Qr>();
+        qr->size=qrcodegen_getSize(bits);
+        for(int y=0;y<qr->size;y++)for(int x=0;x<qr->size;){
+            if(!qrcodegen_getModule(bits,x,y)){++x;continue;}
+            int first=x++;
+            while(x<qr->size && qrcodegen_getModule(bits,x,y))++x;
+            qr->runs.push_back({first,y,x-first});
+        }
+        return qr;
+    }
     bool linkView(plztv::LinkView& v)const{
+        v={};
         auto *p=pairing.provider;
-        if(!p || busy || !visible || !sensitive)return false;
+        if(busy || !visible)return false;
+        v.mode=page.plexLink;
+        if(v.mode==plztv::LinkView::Mode::Active && (!p || !sensitive))return false;
+        v.plex=!p || string(p->id)=="plex";
+        if(v.plex){
+            std::time_t now=std::time(nullptr);
+            std::tm local{};
+            if(appearance.clock && localtime_r(&now,&local))v.clock=plztv::formatClock(local,appearance.clockFormat);
+            if(!p){v.notice=page.hint;v.newCode=page.pos==0;return true;}
+            v.newCode=pairing.newCode;
+        }
         v.service=p->name;v.instructions=page.hint;v.code=pairing.code;
         v.password=p->sign_in!=nullptr;v.notice=pairing.notice;
         if(!v.code.empty()){
             auto left=pairing.expires-Pairing::Clock::now();
             v.seconds=int(std::chrono::ceil<std::chrono::seconds>(left).count());
-            if(v.seconds<=0){v.code.clear();v.instructions="Code expired";v.notice="Press Triangle for a new code";}
+            if(v.seconds<=0){
+                v.code.clear();v.instructions="Code expired";v.notice="Press Triangle for a new code";
+                v.mode=plztv::LinkView::Mode::Expired;v.newCode=true;
+            }else v.qr=pairing.qr;
         }
         return true;
     }
@@ -71,9 +104,11 @@
         for(size_t i=0;i<page.rows.size();++i)
             if(page.rows[i].label==p->name)page.pos=int(i);
     }
-    void connectionError(const evo_provider_t* p,string message){
+    void connectionError(const evo_provider_t* p,string message,bool expired=false){
         cancelPairing();sensitive=false;busy=false;loading="Connecting";
         show(string("Sign in to ")+p->name,message.empty()?"Could not sign in. Try again.":message,false);
+        if(string(p->id)=="plex" && p->qc_start && !p->sign_in)
+            page.plexLink=expired?plztv::LinkView::Mode::Expired:plztv::LinkView::Mode::Failed;
         if(p->qc_start)add("Request a new code","Try linking this console again","",[this,p]{startPairing(p,false);});
         if(p->sign_in)add("Use password","Enter your server credentials","",[this,p]{passwordLogin(p,false);});
         add("Back","Return to Connectors","",[this]{back();});
@@ -123,6 +158,7 @@
                 return;
             }
             state.waiting=false;state.code=code;
+            if(id=="plex")state.qr=plexQr(state.code);
             auto now=Pairing::Clock::now();
             state.next=now+std::chrono::seconds(3);
             int seconds=id=="plex"?pleazyng_plex_pin_seconds():id=="addons"?270:540;
@@ -138,7 +174,7 @@
         if(!p)return;
         auto now=Pairing::Clock::now();
         if(!pairing.code.empty() && now>=pairing.expires){
-            connectionError(p,"This code has expired.");return;
+            connectionError(p,"This code has expired.",true);return;
         }
         if(pairing.waiting){
             if(now>=pairing.timeout)connectionError(p,"The server took too long to respond.");

@@ -13,6 +13,14 @@ static struct {
 
 int pleazyng_plex_pin_seconds(void) { return link_pin.valid_seconds; }
 
+// The link on the phone must claim this PIN for the same installation that
+// requested it. Never substitute the account token or an unrelated client.
+const char *pleazyng_plex_pin_client(void) {
+    const char prefix[] = "X-Plex-Client-Identifier: ";
+    if (!link_pin.code[0] || strncmp(plex_device_header, prefix, sizeof prefix-1)) return "";
+    return plex_device_header + sizeof prefix-1;
+}
+
 static const char *plz_link_failure(void) {
     switch (evo_net_callback_error()) {
         case EVO_NET_ERR_DNS: return "DNS could not find plex.tv. Check the console DNS settings.";

@@ -14,10 +14,17 @@ static Palette pleazyngPalette(const Palette& base){
     return p;
 }
 
+#include "plex_link_draw.hpp"
 extern "C" bool pleazyng_link_view(plztv::LinkView*);
 static bool pleazyngLink(DrawList &list,const Context &ctx){
     plztv::LinkView v;
     if(!pleazyng_link_view(&v))return false;
+    if(v.plex){
+        pleazyngPlexLink(list,ctx.fonts,v,ctx.time,pleazyng_appearance()->still);
+        if(auto logo=ctx.textures.icon("../icons/icon_logo.png"))
+            list.image(logo,{76.8f,43.2f,36.8f,36.8f},::hui::gfx::kFullUv,kWhite);
+        return true;
+    }
     const auto &f=ctx.fonts;
     const auto &p=ctx.palette;
     const auto accent=Color::rgb(plztv::neutralAccent);

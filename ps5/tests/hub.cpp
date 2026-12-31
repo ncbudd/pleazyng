@@ -53,6 +53,7 @@ struct ProviderHostScreen {
 #include "pleazyng/hub.hpp"
 #include "pleazyng/subtitle_upload.hpp"
 int pleazyng_plex_pin_seconds(){return 93;}
+const char* pleazyng_plex_pin_client(){return "pleazyng-ps5-0123456789abcdef";}
 static bool otherCloudAccount=false;
 int pleazyng_plex_discover_auth(char *auth,size_t,char *device,size_t){
     std::strcpy(auth,otherCloudAccount?"X-Plex-Token: switched":"X-Plex-Token: cloud");std::strcpy(device,"X-Plex-Client-Identifier: fixture");return 1;
@@ -1853,16 +1854,41 @@ int main(int argc,char** argv){
     assert(!h.pairing.waiting && h.pairing.code=="NEW1");
     h.input(PadButtons::Circle);server.qc_start=initialStart;
     h.home();click("Connectors");click("Plex");assert(h.page.hint=="Unable to request code");
-    click("Request a new code");h.render(nullptr,3840,2160);
     plztv::LinkView link;
+    assert(h.linkView(link) && link.mode==plztv::LinkView::Mode::Failed && !link.qr && link.newCode);
+    h.input(PadButtons::Cross);h.render(nullptr,3840,2160);
     assert(h.linkView(link) && link.service=="Plex" && link.code=="C0DE" && link.seconds>90 && link.seconds<=93);
     assert(presentedCode=="C0DE" && pairingHint.find("plex.tv/link")!=std::string::npos);
-    h.input(PadButtons::Triangle);h.render(nullptr,3840,2160);
+    assert(link.plex && link.qr && !link.newCode);
+    // Verify the exact modules sent to the UI, including the matching client,
+    // code and encoded context. No test URL is sent to an external service.
+    {
+        uint8_t work[qrcodegen_BUFFER_LEN_FOR_VERSION(10)],expected[qrcodegen_BUFFER_LEN_FOR_VERSION(10)];
+        assert(qrcodegen_encodeText("https://app.plex.tv/auth#?clientID=pleazyng-ps5-0123456789abcdef&code=C0DE"
+                                     "&context%5Bdevice%5D%5Bproduct%5D=Pleazyng",work,expected,qrcodegen_Ecc_MEDIUM,
+                                     qrcodegen_VERSION_MIN,10,qrcodegen_Mask_AUTO,true));
+        int n=link.qr->size;
+        assert(n==qrcodegen_getSize(expected));
+        std::vector<bool> modules(n*n);
+        for(auto r:link.qr->runs)for(int x=r.x;x<r.x+r.length;x++)modules.at(r.y*n+x)=true;
+        for(int y=0;y<n;y++)for(int x=0;x<n;x++)
+            assert(modules[y*n+x]==qrcodegen_getModule(expected,x,y));
+    }
+    auto oldQr=link.qr;
+    h.input(PadButtons::Left);assert(h.linkView(link) && link.newCode);
+    h.input(PadButtons::Cross);h.render(nullptr,3840,2160);
     assert(presentedCode=="PLAY" && issued==3);
+    assert(h.linkView(link) && link.qr && link.qr!=oldQr && !link.newCode);
+    h.input(PadButtons::Triangle);assert(issued==4);
+    h.input(PadButtons::Cross);assert(!h.pairing.provider && h.page.title=="Connectors");
+    click("Plex");
     h.input(PadButtons::Circle);assert(!h.pairing.provider && h.page.title=="Connectors");
     assert(!h.linkView(link));
     click("Plex");h.pairing.expires={};h.pairing.waiting=true;
-    assert(h.linkView(link) && link.code.empty());h.update();
+    assert(h.linkView(link) && link.code.empty() && !link.qr);h.update();
+    assert(h.linkView(link) && link.mode==plztv::LinkView::Mode::Expired && !link.qr && link.newCode);
+    h.input(PadButtons::Right);assert(h.linkView(link) && !link.newCode);
+    h.input(PadButtons::Left);
     assert(!h.pairing.provider && h.page.hint.find("expired")!=std::string::npos);
     click("Request a new code");h.pairing.next={};h.update();
     assert(polls==1 && h.pairing.code=="PLAY");

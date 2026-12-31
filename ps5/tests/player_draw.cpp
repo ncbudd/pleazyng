@@ -2,7 +2,7 @@
 // Exercise the actual More overlay, font atlases and instanced draw list.
 #include "ui/fonts.hpp"
 #include "pleazyng/playback_tools.hpp"
-#include "pleazyng/tv_tokens.hpp"
+#include "pleazyng/tv.hpp"
 #include <cassert>
 #include <fstream>
 #include <iterator>
@@ -20,6 +20,7 @@ static std::string fit(const ui::FontRef& f,const std::string& value,float size,
     return f.fit(value,size,width);
 }
 #include "pleazyng/player_draw.hpp"
+#include "pleazyng/plex_link_draw.hpp"
 }
 
 static void load(hui::gfx::Font& font,const char *path){
@@ -75,6 +76,38 @@ int main(int argc,char** argv){
         language=locale;
         for(float size:{1.f,1.2f,1.4f}){
             scale=size;t.choice=-1;
+            for(auto mode:{LinkView::Mode::Active,LinkView::Mode::Expired,LinkView::Mode::Failed}){
+                LinkView link;
+                link.plex=true;link.mode=mode;link.seconds=872;link.clock="8:31 PM";
+                if(mode==LinkView::Mode::Active){
+                    link.code="Q7MW";
+                    auto qr=std::make_shared<LinkView::Qr>();
+                    qr->size=45;qr->runs={{0,0,45},{44,44,1}};
+                    link.qr=qr;
+                }else link.notice="Check your network connection.";
+                for(bool selected:{true,false}){
+                    link.newCode=selected;
+                    hui::gfx::DrawList list;
+                    overlay::pleazyngPlexLink(list,ctx.fonts,link,0,true);
+                    int pins=0,tiles=0,actions=0,modules=0;
+                    for(auto& q:list.instances()){
+                        auto& r=q.rect;
+                        if(q.params[3]==float(hui::gfx::Shape::glyph)){
+                            assert(r[0]>=0 && r[0]+r[2]<=1920 && r[1]>=0 && r[1]+r[3]<=1080);
+                        }
+                        if(std::abs(r[2]-121.6f)<.1f && std::abs(r[1]-364.8f)<.1f)++pins;
+                        if(r[0]==864 && r[1]==256 && std::abs(r[2]-403.2f)<.1f)++tiles;
+                        if(r[0]>=894 && r[1]>=286 && r[0]+r[2]<=1237 && r[1]+r[3]<=629)++modules;
+                        if(std::abs(r[3]-54.4f)<.1f && q.color_top[3]>.95f){
+                            ++actions;assert(std::abs(r[0]-(selected?81.6f:344.f))<.1f);
+                        }
+                    }
+                    assert(pins==(mode==LinkView::Mode::Failed?0:4));
+                    assert(tiles==(mode==LinkView::Mode::Failed?0:1));
+                    if(link.qr)assert(modules==2);
+                    assert(actions==1);
+                }
+            }
             for(bool available:{false,true}){
                 t.showNext=t.showSpeed=t.showChapters=available;
                 for(t.selection=0;t.selection<T::Count;++t.selection)if(t.visible(t.selection))check();

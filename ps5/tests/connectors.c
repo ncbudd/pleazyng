@@ -17,6 +17,7 @@ static char message[256];
 static int item_callbacks;
 const char *evo_data_path(const char *name){return name;}
 int pleazyng_plex_pin_seconds(void);
+const char *pleazyng_plex_pin_client(void);
 static int transport_error;
 int evo_net_callback_error(void){return transport_error;}
 int evo_net_request_async(const char *m,const char *url,const char *post,const char **hdr,
@@ -75,6 +76,8 @@ static void plex(void){
     assert(!p->qc_start(finish,NULL));
     reply(201,"{\"id\":3345678901,\"code\":\"Q9TZ\",\"expiresIn\":900}");
     assert(result==1 && !strcmp(message,"Q9TZ") && pleazyng_plex_pin_seconds()==900);
+    assert(!strncmp(pleazyng_plex_pin_client(),"pleazyng-ps5-",13));
+    assert(strstr(fields,pleazyng_plex_pin_client()));
     assert(!p->qc_poll(finish,NULL) && p->qc_poll(finish,NULL));
     assert(!strcmp(method,"GET") && !strcmp(path,"https://plex.tv/api/v2/pins/3345678901?code=Q9TZ"));
     reply(503,"");assert(!result);
@@ -82,7 +85,7 @@ static void plex(void){
     assert(!result && !p->is_signed_in());
     assert(!p->qc_poll(finish,NULL));p->qc_cancel();
     reply(200,"{\"id\":3345678901,\"code\":\"Q9TZ\",\"authToken\":\"cancelled\"}");
-    assert(!p->is_signed_in() && !pleazyng_plex_pin_seconds());
+    assert(!p->is_signed_in() && !pleazyng_plex_pin_seconds() && !*pleazyng_plex_pin_client());
     for(int i=0;i<3;++i){
         assert(!p->qc_start(finish,NULL));reply(201,"{\"id\":\"900\",\"code\":\"3G7R\"}");
         assert(!p->qc_poll(finish,NULL));
