@@ -343,7 +343,13 @@ def driver_firmware(probe):
     if version not in probe and status not in probe:
         return {"driverFirmwareStatus": "unreported"}
     sdk = number(probe, version, 0, 0xffffffff)
-    expected = "unknown" if not sdk else "eligible" if sdk >> 16 == 0x1360 else "unsupported"
+    release = sdk >> 16
+    listed14 = release in (0x1400, 0x1410, 0x1420, 0x1422)
+    expected = "unknown" if not sdk else "eligible" if release == 0x1360 or listed14 else "unsupported"
+    # Earlier builds exported the same schema and declined every 14.xx
+    # release. Preserve their decision, without accepting a bound driver.
+    if listed14 and probe.get(status) == "unsupported":
+        expected = "unsupported"
     require(probe.get(status) == expected, "inconsistent driver firmware status")
     require(expected == "eligible" or probe.get("dvControllerBound") is False,
             "bundled driver bound on unknown or unsupported firmware")

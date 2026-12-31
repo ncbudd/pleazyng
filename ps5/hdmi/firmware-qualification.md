@@ -17,6 +17,7 @@ python3 -B ps5/hdmi/vendor_path.py readiness pleazyng-playback.json
 ```
 
 - `driverFirmwareStatus` reflects the bundled driver's startup check. `eligible` still requires a usable display and a registered driver. `unknown` means the version was unreadable. `unsupported` means the installed build does not support that firmware. `unreported` preserves older exports without inferring a firmware version.
+- For 14.00, 14.10, 14.20 and 14.22, the checker accepts both current eligibility reports and older unbound fallback reports. It preserves the decision recorded by the installed build. No other 14.xx release is eligible. Build suffixes are preserved in `driverStartupFirmware`. Eligibility alone never verifies a signal.
 - `ready` describes an available offer. Once a session takes the offer, look for `armed` or `submitted`. A stopped session may have a different current state.
 - Confirm ordinary playback continues on unsupported firmware. Record the actual output and any missed deadlines. A rehearsal, an ALLM transition or an HDR10 picture cannot establish native Dolby Vision.
 - For a supported session, compare the automatic playback report with [independent HDMI observations](vendor-path.md). Save confirmation from the same display session. Use the complete trace and RGB measurements for picture integrity.

@@ -86,6 +86,11 @@ class VendorPath(unittest.TestCase):
                    dvFirstAcceptedReplies=3, dvDriverStartupFirmware=0x13600007,
                    dvDriverFirmwareStatus="eligible", dvIccManaged=True, dvIccDriverCalls=5,
                    dvIccDriverResult=0, dvIccNotifications=0, dvControllerReady=False)
+        for version in (0x14000000, 0x14100000, 0x14200000, 0x14220000):
+            current = dict(run, dvDriverStartupFirmware=version)
+            self.assertFalse(vp.session(current, "p8-10s")["hardwareVerified"])
+            with self.assertRaises(ValueError):
+                vp.session(dict(current, dvDriverFirmwareStatus="unsupported"))
         report = vp.session(run, "p8-10s")
         self.assertTrue(report["automatic"] and report["consoleVsifSubmitted"])
         for field in ("hardwareVerified", "packetTransition", "rasterVerified"):
@@ -474,6 +479,28 @@ ulong ioctl__icc_hdmi(undefined8 a, long cmd, undefined1 *arg) {
             self.assertEqual(report["dispatchTargets"]["0xc0028d29"], [{"name": "", "symbol": "ref_game"}])
             self.assertEqual(report["missingSources"], ["ioctl__av_control.c", "ioctl__icc_hdmi.c"])
 
+    def test_firmware_reports_distinguish_four_14_releases_from_other_versions(self):
+        sample = dict(schema=1, dvControllerBound=False, dvControllerReady=False,
+                      dvControllerStatus="no-transport", dvControllerVic=0, dvControllerEdidBytes=0,
+                      videoOutLink=dict(active=dict(vic=0)))
+        for minor in range(256):
+            for build in (0, 7, 0xffff):
+                sdk = 0x14000000 | (minor << 16) | build
+                with self.subTest(sdk=hex(sdk)):
+                    fallback = dict(sample, dvDriverStartupFirmware=sdk, dvDriverFirmwareStatus="unsupported")
+                    self.assertEqual(vp.readiness(fallback)["driverFirmwareStatus"], "unsupported")
+                    eligible = dict(fallback, dvDriverFirmwareStatus="eligible")
+                    if minor in (0, 0x10, 0x20, 0x22):
+                        report = vp.readiness(eligible)
+                        self.assertEqual(report["driverStartupFirmware"], sdk)
+                        self.assertEqual(report["driverFirmwareStatus"], "eligible")
+                        self.assertFalse(report["ready"] or report["hardwareVerified"])
+                    else:
+                        with self.assertRaises(ValueError):
+                            vp.readiness(eligible)
+                    with self.assertRaises(ValueError):
+                        vp.readiness(dict(fallback, dvControllerBound=True, dvControllerStatus="no-offer"))
+
     def test_readiness_distinguishes_access_offer_and_signal(self):
         sample = dict(schema=1, dvControllerBound=False, dvControllerReady=False,
                       dvControllerStatus="no-transport", dvControllerVic=97, dvControllerEdidBytes=256,
@@ -486,7 +513,7 @@ ulong ioctl__icc_hdmi(undefined8 a, long cmd, undefined1 *arg) {
             self.assertEqual(vp.readiness(report)["driverFirmwareStatus"], status)
         for bad in (dict(dvDriverStartupFirmware=0), dict(dvDriverFirmwareStatus="eligible"),
                     dict(dvDriverStartupFirmware=False, dvDriverFirmwareStatus="unknown"),
-                    dict(dvDriverStartupFirmware=0x14220000, dvDriverFirmwareStatus="eligible")):
+                    dict(dvDriverStartupFirmware=0x14210000, dvDriverFirmwareStatus="eligible")):
             with self.assertRaises(ValueError):
                 vp.readiness(dict(sample, **bad))
         offer = dict(sample, dvControllerBound=True, dvControllerReady=True, dvControllerStatus="ready")
