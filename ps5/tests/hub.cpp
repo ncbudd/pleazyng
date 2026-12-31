@@ -1324,6 +1324,7 @@ static void profileSwitchChecks(){
     const std::string defaultPlayer="{\"schema\":1,\"motionSmoothing\":5,\"subtitleSize\":2}";
     const std::string childPlayer="{\"schema\":1,\"motionSmoothing\":8,\"subtitleSize\":4}";
     player.portable=defaultPlayer;
+    assert(h.setPlaybackSteps({45,15,2}));
     h.appLanguage="fr-CA";h.catalogList=true;h.appearance.density=5;h.appearance.textSize=2;
     h.appearance.solid=true;h.appearance.still=true;h.appearance.strongFocus=true;
     h.appearance.clock=false;h.appearance.clockFormat=plztv::ClockFormat::TwelveHour;
@@ -1349,6 +1350,7 @@ static void profileSwitchChecks(){
     h.home();h.profileMenu();click("Child");
     assert(!h.correction.count && !h.saveCorrection("default",correction));
     assert(appliedOrder.empty() && h.subtitleOrder.empty());
+    assert(h.steps.forward==30 && plz::activeSteps.backward==10 && plz::activeSteps.intro==-1);
     assert(h.lastRemoval.title.empty() && h.removalOwner.empty());
     assert(h.feeds.empty() && h.positions.empty() && h.parentalUnlockedUntil.time_since_epoch().count()==0);
     h.savedPicks();
@@ -1384,6 +1386,7 @@ static void profileSwitchChecks(){
     assert(h.profileStore.activeId()=="default" && h.picks.front().title=="Default film");
     assert(h.correction.count==1 && h.correction.bands[0].hz==60);
     assert(h.subtitleOrder=="engfra" && appliedOrder=="engfra");
+    assert(h.steps.forward==45 && plz::activeSteps.backward==15 && plz::activeSteps.intro==2);
     assert(h.feeds.size()==1 && h.feeds.front()=="https://example.org/default.rss" && h.positions.at("Default book").second==10);
     assert((h.recentQueries==std::vector<std::string>{"Default search","Series"}));
     assert(h.appLanguage=="fr-CA" && h.catalogList && h.appearance.density==5 && h.appearance.textSize==2 &&
@@ -2142,7 +2145,7 @@ static void settingsPanels(){
                 file<<rows->size()<<'\n';
                 for(const auto& row:*rows)
                     file<<std::quoted(row.title)<<' '<<std::quoted(row.description)<<' '<<std::quoted(row.badge)
-                        <<' '<<row.selected<<' '<<row.toggle<<'\n';
+                        <<' '<<row.selected<<' '<<row.toggle<<' '<<row.stepper<<'\n';
             }
             assert(file.good());
         };
@@ -2190,6 +2193,7 @@ int main(int argc,char** argv){
         original.reduceTransparency=true;original.reduceMotion=true;original.strongFocus=true;
         original.homeClock=false;original.clockFormat=2;original.posterBadges=false;
         original.directHeight=1440;original.directFps=120;original.directHevc=false;
+        original.steps={90,20,1};
         original.keepPictures=false;original.autoFel=false;original.groupByServer=false;
         original.rotateHome=false;original.startup="libraries";
         original.homeOrder={"browse","resume","nextup","recent","latest","saved","favorites","libraries"};
@@ -2226,6 +2230,11 @@ int main(int argc,char** argv){
                !restored.rotateHome && restored.startup=="libraries" &&
                restored.homeOrder==original.homeOrder && restored.hiddenBands==original.hiddenBands &&
                restored.hasPlayerSettings && restored.playerSettingsJson.find("motionSmoothing")!=std::string::npos);
+        assert(restored.steps.forward==90 && restored.steps.backward==20 && restored.steps.intro==1);
+        for(auto invalid:{plz::PlaybackSteps{7,5,1},{30,11,2},{30,10,3},{30,10,0}}){
+            auto copy=original;copy.steps=invalid;
+            assert(!plz::parsePortableSettings(plz::portableSettingsJson(copy),restored));
+        }
         for(auto privateField:{"server","apiKey","parentalPinHash","parentalLockedChannels","progress","subscriptions","password"})
             assert(encoded.find(privateField)==std::string::npos);
         auto bad=encoded;auto at=bad.find("\"schema\":1");assert(at!=std::string::npos);bad.replace(at,10,"\"schema\":2");
@@ -2939,13 +2948,27 @@ int main(int argc,char** argv){
         h.back();click("Subtitle style");click("Subtitle size");auto snapshot=prefs.portable;
         prefs.failNextImport=true;click("Large");
         assert(prefs.portable==snapshot && h.page.title=="Subtitle size");
-        h.back();h.back();h.back();click("Playback");click("Video and HDR");
+        h.back();h.back();h.back();click("Playback");
+        click("Play the next episode by itself");assert(prefs.portable.find("\"autoPlayNext\":false")!=std::string::npos);
+        click("Play the next episode by itself");assert(prefs.portable.find("\"autoPlayNext\":true")!=std::string::npos);
+        click("Skip intros by itself");
+        assert(plz::activeSteps.segment(true,0)==2 && plz::activeSteps.segment(false,0)==0);
+        click("Skip intros by itself");
+        assert(plz::activeSteps.segment(true,2)==1 && plz::activeSteps.segment(false,2)==2);
+        click("Skip back");click("15 s");assert(plz::activeSteps.delta(false)==-15);
+        h.input(PadButtons::Left);assert(plz::activeSteps.delta(false)==-10 && h.page.playbackPane);
+        click("Skip forward");click("120 s");h.input(PadButtons::Right);assert(plz::activeSteps.delta(true)==120);
+        h.input(PadButtons::Left);assert(plz::activeSteps.delta(true)==90 && h.page.playbackPane);
+        assert(!h.setPlaybackSteps({33,10,1}) && plz::activeSteps.delta(true)==90);
+        click("Skip forward");click("30 s");
+        click("Video and HDR");
         click("Motion smoothing");click("ANVIL-S");assert(prefs.portable.find("\"motionSmoothing\":4")!=std::string::npos);
         click("Motion smoothing");click("ANVIL-M");h.back();click("Sound output");
-        assert(h.page.settingsChild);h.back();click("Playback behavior");click("Intros and credits");click("Ask");
+        assert(h.page.settingsChild);h.back();click("Advanced");click("Playback behavior");click("Intros and credits");click("Ask");
         assert(prefs.portable.find("\"skipSegments\":1")!=std::string::npos);
+        assert(h.steps.intro==-1 && plz::activeSteps.segment(true,2)==2);
         assert(prefs.portable.find("\"motionSmoothing\":5")!=std::string::npos);
-        prefs.portable=before;h.save();h.back();
+        prefs.portable=before;h.save();h.back();h.back();
     }
     h.back();click("Language");assert(h.page.route==plz::Route::Locale);
     h.page.pos=1;h.input(PadButtons::Right);assert(h.appearance.textSize==1 && h.page.pos==1);
@@ -3852,7 +3875,7 @@ int main(int argc,char** argv){
     h.drawPage(pageBytes);
     assert(h.pw==3 && h.ph==2 && h.picture.size()==6 && h.picture.front()==0xffe15821);
     h.picture.clear();h.drawPage(pageBytes.substr(0,23));assert(h.picture.empty());
-    h.home();click("Settings");click("Playback");assert(h.autoFel && h.mosaic.keepPictures);
+    h.home();click("Settings");click("Playback");click("Advanced");assert(h.autoFel && h.mosaic.keepPictures);
     click("Multiview recordings");assert(!h.mosaic.keepPictures);
     {plz::Hub restored;restored.load();assert(!restored.mosaic.keepPictures);}
     click("Multiview recordings");assert(h.mosaic.keepPictures);

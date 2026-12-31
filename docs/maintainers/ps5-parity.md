@@ -168,11 +168,11 @@ Companion transitions and authentication flows have separate controller tests.
 | onb-11-pin | 594,404 / 2,073,600 | 0.00689 |
 | onb-12-pin-wrong | 595,247 / 2,073,600 | 0.00730 |
 | set-01-root-profiles | 90,612 / 2,073,600 | 0.01240 |
-| set-04-playback | 333,249 / 2,073,600 | 0.02804 |
+| set-04-playback | 397,343 / 2,073,600 | 0.02349 |
 | set-04-sound-output | 103,712 / 2,073,600 | 0.01400 |
 | set-05-playback-video | 596,632 / 2,073,600 | 0.03780 |
 | set-06-audio-subs | 199,820 / 2,073,600 | 0.01536 |
-| set-07-subtitle-style | 461,761 / 2,073,600 | 0.03694 |
+| set-07-subtitle-style | 399,414 / 2,073,600 | 0.02450 |
 | set-09-home-sidebar | 199,182 / 2,073,600 | 0.02020 |
 | set-10-appearance | 316,183 / 2,073,600 | 0.02563 |
 | set-14-language | 150,110 / 2,073,600 | 0.01516 |
@@ -192,8 +192,8 @@ Companion transitions and authentication flows have separate controller tests.
 | --- | --- |
 | Sign-in | Plex account captions and the server summary omit library counts and connection state when the provider returns only a name. QR alignment, text and focus outlines differ. |
 | Profile picker | Avatar lettering, lock badges, PIN feedback and the profile subtitle use the local profile model. The reference includes server roles. |
-| Playback and Video and HDR | The console leads with the two player subpages. Flutter leads with Play behaviour, then home and away quality. Decoder, HDR and motion choices depend on the player. |
-| Audio and subtitles | PS5 has a separate Advanced row. The sample uses the controller font atlas. Flutter has additional outline, background, sizing and position controls. |
+| Playback, video and HDR | The console opens on automatic episode playback. Flutter also offers best or last copy and separate home and away quality before that switch. Decoder, HDR and motion choices depend on the player. |
+| Audio and subtitles | PS5 has a separate Advanced row. The sample uses the controller font atlas, horizontal gradients and preset sizes. Flutter has additional outline, background, sizing and position controls. |
 | Appearance, Home and remote | The number and order of poster, navigation, display and shortcut controls differ. Button assignment currently covers the four Home commands. |
 | Services and accounts | Token-based lists, service status and the visibility of Hardcover differ from the Flutter sign-in states. |
 | Live TV, Downloads and parental controls | Source routing, queue controls and channel or rating locks use different groups and defaults. |
@@ -306,6 +306,11 @@ tests. Keep device-only qualifications in the console acceptance section of
   Home and sidebar controls include placement under
   More. Audio and subtitles and Playback behavior edit the active embedded
   player preferences through the validated settings interface.
+  Playback uses the TV skip intervals from 5 through 120 seconds. The
+  initial video steps are 30 seconds ahead and 10 seconds back. Live
+  streams keep their seek guard. Music keeps its original interval.
+  The intro switch changes only intro markers. Choosing Intros and credits
+  under Advanced → Playback behavior resets both to the combined preference.
   Accessibility exposes persisted Default/Large/Larger text size, reduce-motion,
   contrast and stronger focus outline controls. Text size is applied through the
   embedded player's shared UI text primitives. Appearance exposes persisted

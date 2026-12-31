@@ -61,7 +61,13 @@
         value->valuedouble=value->valueint;
         auto next=asJson(root.get());
         if(next.empty() || !service->validatePortableSettings(next))return false;
-        if(service->importPortableSettings(next) && persistActiveProfilePreferences())return true;
+        // An explicit choice for both markers supersedes the intro-only switch.
+        const auto saved=steps;
+        if(field.key=="skipSegments")steps.intro=-1;
+        if(service->importPortableSettings(next) && persistActiveProfilePreferences()){
+            activeSteps=steps;return true;
+        }
+        steps=saved;
         if(!service->importPortableSettings(previous))page.hint="Could not restore player settings. Check storage and reopen Settings.";
         else page.hint="Could not save this change. Previous settings restored.";
         return false;

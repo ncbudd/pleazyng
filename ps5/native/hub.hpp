@@ -201,7 +201,7 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     bool keyboard=true,splitSearch=false;
     Action options{},find{},hold{};
     string galleryHelp{};
-    bool plexServers=false,settingsChild=false;
+    bool plexServers=false,settingsChild=false,playbackPane=false;
     plztv::SubtitleSample subtitleSample{};
     std::chrono::steady_clock::time_point plexRetry{};
     plztv::LinkView::Mode plexLink=plztv::LinkView::Mode::Active;
@@ -927,19 +927,74 @@ struct Hub {
         }
         page.hint="Saved "+path;return true;
     }
-    void playbackSettings(bool remember=true){
+    PlaybackSteps steps;
+    bool setPlaybackSteps(const PlaybackSteps& next){
+        if(!PlaybackSteps::allowed(next.forward) || !PlaybackSteps::allowed(next.backward) ||
+           (next.intro!=-1 && next.intro!=1 && next.intro!=2))return false;
+        const auto old=steps;steps=next;
+        if(!persistActiveProfilePreferences()){
+            steps=old;page.hint="Could not save playback settings.";return false;
+        }
+        activeSteps=steps;return true;
+    }
+    void playbackSettings(bool remember=true,int focus=0){
         show("Playback","Changes take effect when opening a video",remember);
         if(projectingSettings || (!history.empty() && history.back().route==Route::Settings)){
+            page.playbackPane=true;
+            auto* service=Application::getInstance().getSettingsService();
+            string data;
+            Json doc(service && service->exportPortableSettings(data)?
+                     cJSON_ParseWithLength(data.data(),data.size()):nullptr,cJSON_Delete);
+            auto automatic=toggle("autoPlayNext","Play the next episode by itself");
+            int next=doc?playerChoiceIndex(doc.get(),automatic):-1;
+            if(next>=0)add(automatic.label,"",next?"On":"Off",[this,automatic,next]{
+                if(changePlayerChoice(automatic,!next))playbackSettings(false,page.pos);
+            });
+            bool intro=steps.segment(true,doc?intField(doc.get(),"skipSegments",1):1)==2;
+            add("Skip intros by itself","",intro?"On":"Off",[this,intro]{
+                auto updated=steps;updated.intro=intro?1:2;
+                if(setPlaybackSteps(updated))playbackSettings(false,page.pos);
+            });
+            for(bool forward:{true,false}){
+                auto seconds=std::abs(steps.delta(forward));
+                add(forward?"Skip forward":"Skip back","",std::to_string(seconds)+" s",[this,forward,seconds]{
+                    show(forward?"Skip forward":"Skip back","Choose the amount to seek with the D-pad.");
+                    for(int n:PlaybackSteps::seconds){
+                        if(n==seconds)page.pos=int(page.rows.size());
+                        add(std::to_string(n)+" s","",n==seconds?"Selected":"",[this,forward,n]{
+                            auto updated=steps;(forward?updated.forward:updated.backward)=n;
+                            if(setPlaybackSteps(updated))back();
+                        });
+                    }
+                });
+                page.rows.back().kind=forward?"seek-forward":"seek-back";
+            }
             add("Video and HDR","","",[this]{playerOptions(true,true,0,SoundGroup::Video);});
             add("Sound output","","",[this]{playerOptions(true,true,0,SoundGroup::Output);});
+            add("Advanced","","",[this]{advancedPlayback();});
+            page.pos=std::clamp(focus,0,int(page.rows.size())-1);
+            return;
         }
+        diagnosticRows();
+    }
+    void advancedPlayback(bool remember=true,int focus=0){
+        show("Advanced","Playback and display preferences",remember);
+        page.settingsChild=history.size()>=2 && history[history.size()-2].route==Route::Settings;
+        diagnosticRows();
+        page.pos=std::clamp(focus,0,int(page.rows.size())-1);
+    }
+    void refreshDiagnostics(){
+        if(page.settingsChild)advancedPlayback(false,page.pos);
+        else playbackSettings(false);
+    }
+    void diagnosticRows(){
         add("Playback diagnostics","Display mode, ANVIL timing and Multiview frame counts","",[this]{playbackDiagnostics();});
         add("Dolby Vision","Reconstruct Profile 7 FEL and request onboard Dolby Vision when available",autoFel?"Auto":"Off",[this]{
-            autoFel=!autoFel;pleazyng_fel_set(autoFel);save();playbackSettings(false);
+            autoFel=!autoFel;pleazyng_fel_set(autoFel);save();refreshDiagnostics();
         });
         add("Multiview recordings",mosaic.keepPictures?"Buffer under load to retain frames. Live streams follow broadcast time.":
             "Catch up to the playback clock by skipping late pictures.",mosaic.keepPictures?"Keep frames":"Catch up",[this]{
-                mosaic.keepPictures=!mosaic.keepPictures;save();playbackSettings(false);
+                mosaic.keepPictures=!mosaic.keepPictures;save();refreshDiagnostics();
             });
         add("Profile 7 frames this session",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
             std::to_string(pleazyng_fel_count(0))+" base layer","Experimental",[]{
@@ -972,6 +1027,7 @@ struct Hub {
         value.clockFormat=static_cast<int>(appearance.clockFormat);
         value.posterBadges=appearance.badges;
         value.streaming=padControls;
+        value.steps=steps;
         value.correction=correction;value.nightMode=nightMode;value.subtitleOrder=subtitleOrder;
         value.directHeight=pcQuality.height;
         value.directFps=pcQuality.fps;
@@ -1124,6 +1180,7 @@ struct Hub {
     }
     bool resetNativeSettings(){
         homeKeys="0123";foldedTabs.clear();
+        activeSteps=steps=PlaybackSteps{};
         subtitleOrder.clear();pleazyng_subtitle_order("");
         nightMode=false;pleazyng_set_night(0);
         appearance={};catalogList=false;pcQuality={};padControls={};correction={};startup="discover";appLanguage="en";
@@ -1573,6 +1630,7 @@ struct Hub {
             dashboard.reset();visible=false;page={};return;
         }
         page=std::move(history.back());history.pop_back();
+        if(page.playbackPane)playbackSettings(false,page.pos);
         if(page.section>=0)section=page.section;
         if(page.route==Route::Rail || page.homeFeed || page.route==Route::Search)catalogGrant.clear();
         if(page.browse && !page.browse->state.empty())applyBrowse();

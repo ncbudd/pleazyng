@@ -33,7 +33,7 @@ static void panelFrame(const std::string& name,hui::gfx::DrawList& list,const hu
             assert(file>>count && count<=64);
             rows->resize(count);
             for(auto& row:*rows)
-                assert(file>>std::quoted(row.title)>>std::quoted(row.description)>>std::quoted(row.badge)>>row.selected>>row.toggle);
+                assert(file>>std::quoted(row.title)>>std::quoted(row.description)>>std::quoted(row.badge)>>row.selected>>row.toggle>>row.stepper);
         }
         v.clock="9:02 PM";
         overlay::pleazyngSettings(list,fonts,v,{},image);

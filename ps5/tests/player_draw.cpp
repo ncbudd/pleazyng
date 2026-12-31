@@ -48,6 +48,7 @@ int main(int argc,char** argv){
             for(int i=0;i<17;i++)pane.sections.push_back({std::string(180,'W'),{},"Automatic",i==16});
             for(int i=0;i<(mode?8:11);i++)pane.rows.push_back({std::string(200,'W'),std::string(180,'W'),
                 std::string(140,'W'),!category && i==1,i%3-1});
+            pane.rows[2].stepper=true;
             hui::gfx::DrawList paneList;
             overlay::pleazyngSettings(paneList,ctx.fonts,pane,a,[](const std::string&){return 12u;});
             bool focus=false;

@@ -198,6 +198,7 @@
         appearance.badges=value.posterBadges;
         padControls=value.streaming;
         correction=value.correction;nightMode=value.nightMode;pleazyng_set_night(nightMode);
+        activeSteps=steps=value.steps;
         subtitleOrder=value.subtitleOrder;pleazyng_subtitle_order(subtitleOrder.c_str());
         pcQuality.mbps=padControls.mbps;
         pcQuality.height=value.directHeight;

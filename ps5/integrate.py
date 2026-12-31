@@ -1150,8 +1150,20 @@ extern "C" void pleazyng_stop_background(){
     replace(controller,'#include "evo/services/PlaybackController.hpp"','''#include "evo/services/PlaybackController.hpp"
 extern "C" bool pleazyng_room_input(evo::IPlaybackController*,double);''')
     screen=app / 'core/src/screens/PlayerScreen.cpp'
+    # Keep the player's live and chapter guards, seek preview and auto-skip
+    # protections. Only adjust the video interval and per-segment policy.
+    replace(screen,'playback->moveScrub(-10.0);','playback->moveScrub(playback->isMusicMode()?-10:plz::activeSteps.delta(false));')
+    replace(screen,'playback->moveScrub(10.0);','playback->moveScrub(playback->isMusicMode()?10:plz::activeSteps.delta(true));')
+    replace(screen,'const SkipSegments mode = st ? st->getSkipSegments() : SkipSegments::Ask;',
+            'const auto fallback = st ? st->getSkipSegments() : SkipSegments::Ask;')
+    replace(screen,'if (mode == SkipSegments::Off || segs.empty()) return;', 'if (segs.empty()) return;')
+    replace(screen,'    SegFlags& f = g_skip.flags[i];','''    const auto mode=static_cast<SkipSegments>(plz::activeSteps.segment(
+        segs[i].kind==EVO_SEGMENT_INTRO,static_cast<int>(fallback)));
+    if(mode==SkipSegments::Off)return;
+    SegFlags& f = g_skip.flags[i];''')
     replace(screen,'#include "evo/screens/PlayerScreen.hpp"','''#include "evo/screens/PlayerScreen.hpp"
 #include "pleazyng/playback_tools.hpp"
+#include "pleazyng/playback_steps.hpp"
 #include "pleazyng/frame_step.h"
 #include "evo_subtitle.h"
 #include "evo_keyboard.h"

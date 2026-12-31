@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- PS5 Playback now has separate forward and back intervals, automatic next episode and an intro switch that leaves credits unchanged. Choose Advanced for playback diagnostics and Multiview buffering.
+
 - PS5 profiles can prioritize up to 12 subtitle languages from 30 choices. Automatic selection checks the order for embedded, online and sidecar subtitles. Clearing the list restores the player preference.
 - PS5 Settings keeps the sidebar open for Video and HDR, Sound output and Subtitle style. The new video controls include the decoder, frame rate, HDR output, motion smoothing and upscaling.
 

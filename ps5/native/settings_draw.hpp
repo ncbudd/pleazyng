@@ -62,20 +62,30 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
         text(f.regular,v.version,pane+108,y+70,19.2f,800,secondary);
         y+=108.8f;
     }
+    const int colors[]={0xffffff,0xffed56,0x5aebff,0x7afd78};
     for(size_t i=0;i<v.rows.size();i++){
         const auto& r=v.rows[i];
         const int index=v.first+int(i);
         if(v.example.size>=0 && i+1==v.rows.size()){
             const auto& s=v.example;
-            const float h=a.textSize?188.f:235.2f;
-            text(f.semibold,ui::pleazyngLocalizedText("Preview"),pane+16,y+23,20.8f,right-pane-32,secondary);
-            Rect preview{pane+16,y+40,right-pane-32,h};
-            const auto shade=Color::rgb(0x202938),light=Color::rgb(0x8995a9);
-            list.gradient_rect_h(preview,12,shade,light);
-            list.gradient_rect_h({preview.cx(),preview.y,preview.w/2,preview.h},12,shade.with_alpha(0),shade);
+            const float h=a.textSize?188.f:240.f;
+            text(f.semibold,ui::pleazyngLocalizedText("Preview"),pane+19.2f,y+26,17.6f,right-pane-38.4f,secondary);
+            Rect preview{pane+19.2f,y+51.2f,right-pane-38.4f,h};
+            // Match the three stops in SubtitleStylePreview. HUI gradients
+            // run along a single axis. Clip the inner rounded ends at the join.
+            const auto light=Color::rgb(0x8c93a0);
+            float mid=preview.x+.55f*preview.w;
+            list.push_clip({preview.x,preview.y,mid-preview.x,preview.h});
+            list.gradient_rect_h({preview.x,preview.y,mid-preview.x+20,h},19.2f,Color::rgb(0x1b2430),light);
+            list.pop_clip();
+            list.push_clip({mid,preview.y,preview.x+preview.w-mid,preview.h});
+            list.gradient_rect_h({mid-20,preview.y,preview.x+preview.w-mid+20,h},19.2f,light,Color::rgb(0x0b0d12));
+            list.pop_clip();
             auto line=std::string(ui::pleazyngLocalizedText("The quick brown fox jumps over the lazy dog"));
             const auto& font=s.face==3?f.semibold:f.regular;
-            const float size=(24.f+6.f*std::clamp(s.size,0,3))/factor;
+            // The player's caption_size values are in 1920-wide units.
+            constexpr float sizes[]={40,50,60,72};
+            const float size=sizes[std::clamp(s.size,0,3)]*preview.w/(1920.f*factor);
             float baseline=preview.y+h-22-std::clamp(s.lift,0,2)*h*.22f;
             float span=std::min(preview.w-32,font.measure(line,size)+24);
             if(s.background==0)
@@ -87,9 +97,8 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
                     if(s.background==2)text(font,line,preview.cx()+offset,baseline-2,size,span-16,ink,Align::center);
                 }
             }
-            const int colors[]={0xffffff,0xffed56,0x5aebff,0x7afd78};
             text(font,line,preview.cx(),baseline,size,span-16,Color::rgb(colors[std::clamp(s.color,0,3)]),Align::center);
-            y+=h+60;
+            y+=h+70.4f;
         }
         const bool caption=(current==4 && r.toggle>=0) || (current==12 && index==2) ||
             (current==1 && index==2);
@@ -115,6 +124,33 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
                 at-=width+6;
             }
             padding=end-at+32;
+        }else if(v.example.size>=0 && (index==0 || index==4)){
+            bool scale=index==0;
+            const float t=scale?std::clamp(v.example.size,0,3)/3.f:std::clamp(v.example.lift,0,2)/2.f;
+            const float stop=end-std::clamp(f.regular.measure(r.badge,22.4f)+28,92.f,290.f);
+            list.rounded_rect({stop-224,cy-3,224,6},3,color.with_alpha(.25f));
+            if(t>0)list.rounded_rect({stop-224,cy-3,224*t,6},3,color);
+            list.circle(stop-224+224*t,cy,9.6f,color);
+            text(f.regular,r.badge,end,cy+8*factor,22.4f,end-stop-8,color,Align::right);
+            padding=end-stop+264;
+        }else if(v.example.size>=0 && index==1){
+            list.bordered_rect({end-100,cy-17,64,34},8,Color::rgb(colors[std::clamp(v.example.color,0,3)]),
+                               1.6f,color.with_alpha(.6f));
+            list.line(end-10,cy-5,end-5,cy,1.8f,sub);
+            list.line(end-5,cy,end-10,cy+5,1.8f,sub);
+            text(f.regular,r.badge,end-118,cy+8*factor,22.4f,204,color,Align::right);
+            padding=346;
+        }else if(r.stepper){
+            const float width=140*factor;
+            Rect track{end-width,cy-21*factor,width,42*factor};
+            list.rounded_rect(track,track.h/2,color.with_alpha(.08f));
+            for(int dir:{-1,1}){
+                const float tip=track.cx()+dir*(width*.5f-18.f);
+                list.line(tip-dir*5,cy-5,tip,cy,1.8f,sub);
+                list.line(tip-dir*5,cy+5,tip,cy,1.8f,sub);
+            }
+            text(f.semibold,r.badge,track.cx(),cy+8*factor,20.8f,width-50,color,Align::center);
+            padding=width+32;
         }else if(r.toggle>=0){
             const auto track=r.toggle?color:color.with_alpha(.21f);
             list.rounded_rect({end-60.8f,cy-17.6f,60.8f,35.2f},17.6f,track);

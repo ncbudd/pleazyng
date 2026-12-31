@@ -4,6 +4,7 @@
 #include "cJSON.h"
 #include "equalizer.h"
 #include "subtitle_order.h"
+#include "playback_steps.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -113,6 +114,7 @@ inline bool writeCorrection(cJSON *settings,const PlzParametric& p){
 }
 struct PortableSettings {
     PlzParametric correction{};
+    PlaybackSteps steps;
     bool nightMode=false;
     std::string subtitleOrder;
     StreamControls streaming;
@@ -204,6 +206,12 @@ inline bool parsePortableSettings(const std::string& data,PortableSettings& out)
         boolean("groupByServer",next.groupByServer) &&
         boolean("rotateHome",next.rotateHome);
     if(cJSON_GetObjectItemCaseSensitive(settings,"nightMode"))valid=valid && boolean("nightMode",next.nightMode);
+    for(auto item:{std::pair<const char*,int*>{"skipForward",&next.steps.forward},{"skipBack",&next.steps.backward}}){
+        if(cJSON_GetObjectItemCaseSensitive(settings,item.first))
+            valid=valid && integer(item.first,*item.second,5,120) && PlaybackSteps::allowed(*item.second);
+    }
+    if(cJSON_GetObjectItemCaseSensitive(settings,"introMode"))
+        valid=valid && integer("introMode",next.steps.intro,-1,2) && next.steps.intro!=0;
     if(auto order=cJSON_GetObjectItemCaseSensitive(settings,"subtitleOrder")){
         uint64_t packed=0;
         if(!cJSON_IsString(order) || !plz_pack_languages(order->valuestring,&packed))valid=false;
@@ -275,6 +283,9 @@ inline std::string portableSettingsJson(const PortableSettings& value){
     cJSON_AddNumberToObject(settings,"clockFormat",value.clockFormat);
     cJSON_AddItemToObject(settings,"posterBadges",cJSON_CreateBool(value.posterBadges));
     cJSON_AddItemToObject(settings,"nightMode",cJSON_CreateBool(value.nightMode));
+    cJSON_AddNumberToObject(settings,"skipForward",value.steps.forward);
+    cJSON_AddNumberToObject(settings,"skipBack",value.steps.backward);
+    cJSON_AddNumberToObject(settings,"introMode",value.steps.intro);
     cJSON_AddStringToObject(settings,"subtitleOrder",value.subtitleOrder.c_str());
     if(!writeCorrection(settings,value.correction)){cJSON_Delete(root);return {};}
     value.streaming.writeTo(settings);

@@ -86,7 +86,7 @@ requested KMS state. It cannot attest to downstream TV reception.
 
 1. Connect the PS5 directly to the TV. Select fixed 4K SDR, full RGB and
    disable VRR. Stop playback and any running diagnostics.
-2. Open **Playback → Playback diagnostics → Onboard HDMI → Check display and save**.
+2. Open **Playback → Advanced → Playback diagnostics → Onboard HDMI → Check display and save**.
    Leave the menu open for three seconds. No movie or external controller
    is required. Circle cancels the check.
 3. Read the path shown on screen. The app writes `pleazyng-hdmi-check.json`
@@ -422,7 +422,7 @@ status `0x8037` locally. It was never an observed firmware response.
    permits the manual experiment. Call `withdraw` before reconfiguration
    and wait for handback if busy. Call `invalidate` immediately on unplug,
    including reconnects with identical EDID.
-3. **Playback → Dolby Vision → Auto** lets either foreground decoder
+3. **Playback → Advanced → Dolby Vision → Auto** lets either foreground decoder
    request the published output on a supported 3840-wide picture. Off,
    preview panes and already bound presenters skip automatic selection.
    Decoding may start before the display grant or tile map arrives.
@@ -886,7 +886,7 @@ transitions. Keep hardware qualification separate from these offline tools.
 
 ## Run the sequence inside the native PS5 app
 
-In **Settings → Playback → Playback diagnostics**, choose **Simulate Dolby
+In **Settings → Playback → Advanced → Playback diagnostics**, choose **Simulate Dolby
 Vision HDMI** and play a Profile 5, 7 or 8 video. This optional test samples
 24 pictures. It can slow playback. Reopen diagnostics to see the result or
 stop early. **Save measurements** writes the result to `pleazyng-playback.json`.

@@ -87,7 +87,8 @@ For hardware verification, start from a signed-out console, request a replacemen
 | Settings → Home and sidebar | Use Sidebar shortcuts to move optional destinations under More. Choose Restore sidebar to reset placement for this profile. Home, Search, Libraries, Profiles and Settings remain accessible. |
 | Settings → Remote and buttons | Home shortcuts assigns Search, Home options, Add to Multiview and Watchlist to Triangle, Options, L3 and Touchpad. Swaps and resets require confirmation. These assignments apply on Home only. |
 | Settings → Audio and subtitles | Choose the preferred languages supported by the player, output channels, passthrough, upmix, volume boost and audio delay. Configure primary and secondary subtitle presentation separately. |
-| Settings → Playback → Playback behavior | Choose resume, automatic next episode, intro and credits behavior, network buffer, frame-rate matching and stream selection. Available settings depend on the embedded player. |
+| Settings → Playback | Set the next episode and intro switches. Use Left or Right to adjust forward and back intervals, or press Cross to choose between 5 and 120 seconds. Changing Intros and credits under Advanced sets both markers together again. |
+| Settings → Playback → Advanced → Playback behavior | Choose resume, automatic next episode, intro and credits behavior, network buffer, frame-rate matching and stream selection. Available settings depend on the embedded player. |
 | Libraries → Remote libraries | Open Jellyfin books through the signed-in HTTPS media server, or enter BookOrbit credentials for the current session. Enter an HTTPS address and the server key for Komga or Audiobookshelf, or open an OPDS Atom or OPDS 2 JSON catalog with an optional bearer token. Read Komga pages on demand. Compatible audio and book downloads appear in Downloads. |
 | Multiview | Press L3 on a provider video or channel to pin it. Choose two to four provider items, direct video URLs, recent streams or local files. Select **Watch together**. Left and Right switch the highlighted pane and its sound. Cross opens that source through the main player. Circle closes the grid. |
 | Video libraries | Plex, Jellyfin and Emby open on Recommended with Recently added and Top rated. Move to Browse, Collections, Playlists or Genres. Pause on a tab to load it or press Cross to open immediately. Touchpad searches the current library. Down returns to the last poster in a tab when it is still available. Circle returns to the tabs, then opens the sidebar. Back from the Search editor restores the previous section. More opens the library picker, layout and appearance. In list view or when a section is empty, press Up at the top for the library menu. |
@@ -172,7 +173,7 @@ Settings → Playback shows generated midpoints and the subset refined by either
 
 ### Sony OS 4K HDMI test bars
 
-Open Settings → Playback → Playback diagnostics → 4K HDMI test bars.
+Open Settings → Playback → Advanced → Playback diagnostics → 4K HDMI test bars.
 Use fixed 2160p24 or 2160p60 in SDR, full RGB8, with refresh matching and
 ALLM off. The connected display must advertise Standard Dolby Vision.
 Choose **Show for 30 seconds**. Circle cancels. Save the diagnostic report.

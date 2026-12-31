@@ -53,7 +53,10 @@
         previous.categories[pos-1]();
         projectingSettings=false;
         vector<plztv::Panel::Line> result;
-        for(const auto& r:page.rows)result.push_back({r.label,r.detail,r.badge,false});
+        for(const auto& r:page.rows){
+            result.push_back({r.label,r.detail,r.badge,false});
+            result.back().stepper=r.kind=="seek-forward" || r.kind=="seek-back";
+        }
         page=std::move(previous);
         return result;
     }
@@ -358,6 +361,23 @@
             }
             return true;
         }
+        if(page.playbackPane && size_t(page.pos)<page.rows.size() && (keys&(Left|Right))){
+            const auto& kind=page.rows[page.pos].kind;
+            if(kind=="seek-forward" || kind=="seek-back"){
+                auto updated=steps;
+                int& value=kind=="seek-forward"?updated.forward:updated.backward;
+                const auto& choices=PlaybackSteps::seconds;
+                auto at=std::find(choices.begin(),choices.end(),value);
+                if(at==choices.end())return true;
+                if(keys&Left){
+                    if(at==choices.begin()){back();return true;}
+                    --at;
+                }else if(++at==choices.end())return true;
+                value=*at;
+                if(setPlaybackSteps(updated))playbackSettings(false,page.pos);
+                return true;
+            }
+        }
         if(page.settingsChild && (keys&Left)){back();return true;}
         if(!history.empty() && history.back().route==Route::Settings && (keys&Left) &&
            !page.gallery && !page.homeFeed && !page.details){back();return true;}
@@ -585,6 +605,7 @@
                 for(int i=out.first;i<std::min(out.first+count,out.total);++i){
                     const auto& r=page.rows[i];
                     out.rows.push_back({r.label,r.detail,r.badge,i==page.pos});
+                    out.rows.back().stepper=r.kind=="seek-forward" || r.kind=="seek-back";
                 }
             }
             for(auto& row:out.rows){

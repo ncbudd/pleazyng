@@ -130,6 +130,15 @@ The normal controller suite simulates account responses. It exercises the app HT
    change size. Confirm each choice survives a restart and that Left
    returns focus to the originating control.
 
+7. In Playback select 45 s forward and 15 s back. Check the preview
+   with Right and Left in a seekable video. Live TV must ignore both.
+   Enable automatic intros with credits on Ask. Let playback enter an
+   intro, then credits. Only the intro should skip automatically. Seek
+   directly into an intro and check that it stays on screen. Change the
+   combined preference in Advanced → Playback behavior and verify that
+   both markers now follow it. Restore a saved profile and check both
+   intervals and intro behaviour.
+
 ## Music frame comparison without a console
 
 On Linux with Mesa software OpenGL 4.5, EGL development headers, g++ and
@@ -172,7 +181,7 @@ hardware timing, controller latency or receiver interoperability.
 
 ## Playback measurements
 
-Open Settings → Playback → Playback diagnostics after each session, before closing the app. Record the player scanout, the VideoOut reading and the actual TV input information separately. If the console converts SDR to HDR, these readings can differ.
+Open Settings → Playback → Advanced → Playback diagnostics after each session, before closing the app. Record the player scanout, the VideoOut reading and the actual TV input information separately. If the console converts SDR to HDR, these readings can differ.
 
 Open **Onboard HDMI** to inspect access, then choose **Save measurements**.
 Use `python3 -B ps5/hdmi/vendor_path.py readiness pleazyng-playback.json`
@@ -230,7 +239,7 @@ In the TV overlay, open **More** after Downloads to reach unconfigured destinati
 
 The drawer also includes Files, Audiobooks, Books, Comics, Magazines and Podcasts. Nonempty console shelves and subscribed podcasts appear above Downloads. Empty shelves stay in More. Files supports mixed media in the console Files directory and on USB. Check that browsing nested folders never offers the Downloads removal action.
 
-In Playback → Multiview recordings, **Keep frames** is the default. Visible 4K recordings at 20 fps or higher can queue up to four additional full-size pictures per pane (about 506 MiB total at 3840 × 2160) and hold the corresponding preview audio until publication. A due picture can queue while a visible pane catches up, so the decoder can prepare the next picture during the upload. Visible recorded panes wait up to 1.5 seconds for a texture to retire and retain full-size decoded pictures under CPU load. This can buffer. Live feeds, hidden panes and a stalled compositor never wait indefinitely. **Catch up** retains the previous playback-clock policy. For a seekable title that was on time within the last three seconds, a visible pane can retain its pending picture up to 750 ms late during a temporary stall. The decoder keeps the original clock and catches up as the renderer accepts pictures. The allowance drops to 200 ms under sustained load. If the compositor stops visiting a pane, the decoder waits up to 600 ms for UHD recordings in **Keep frames** mode and 160 ms otherwise. The UHD recovery test also pauses all renderer callbacks for 310 ms. The controller test temporarily refuses uploads for 1,020 ms and checks all 48 source pictures arrive in order. This recovery applies only to recorded files.
+In Playback → Advanced → Multiview recordings, **Keep frames** is the default. Visible 4K recordings at 20 fps or higher can queue up to four additional full-size pictures per pane (about 506 MiB total at 3840 × 2160) and hold the corresponding preview audio until publication. A due picture can queue while a visible pane catches up, so the decoder can prepare the next picture during the upload. Visible recorded panes wait up to 1.5 seconds for a texture to retire and retain full-size decoded pictures under CPU load. This can buffer. Live feeds, hidden panes and a stalled compositor never wait indefinitely. **Catch up** retains the previous playback-clock policy. For a seekable title that was on time within the last three seconds, a visible pane can retain its pending picture up to 750 ms late during a temporary stall. The decoder keeps the original clock and catches up as the renderer accepts pictures. The allowance drops to 200 ms under sustained load. If the compositor stops visiting a pane, the decoder waits up to 600 ms for UHD recordings in **Keep frames** mode and 160 ms otherwise. The UHD recovery test also pauses all renderer callbacks for 310 ms. The controller test temporarily refuses uploads for 1,020 ms and checks all 48 source pictures arrive in order. This recovery applies only to recorded files.
 
 The software compositor reuses the scale context for each pane and skips repeated draws of unchanged fullscreen pictures and nonoverlapping tiles on aligned grids. Focus, audio, geometry and picture changes invalidate the tile. Returning from fullscreen invalidates the entire grid. Floating windows repaint over the background. When the picture fills the pane, the compositor writes it without a preliminary black fill. Otherwise it clears the exposed bars. Failed scaling blanks the affected pane and leaves the picture unacknowledged for retry. AGC uses a separate ring of four texture slots per pane.
 

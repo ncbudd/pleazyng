@@ -114,7 +114,7 @@ struct SubtitleSample {
 };
 struct Panel {
     SubtitleSample example;
-    struct Line {std::string title,description,badge;bool selected=false;int toggle=-1;bool failed=false,queued=false;};
+    struct Line {std::string title,description,badge;bool selected=false;int toggle=-1;bool failed=false,queued=false,stepper=false;};
     std::string title,hint,heading,query;
     std::vector<Line> sections,rows,actions;
     Picker picker;
