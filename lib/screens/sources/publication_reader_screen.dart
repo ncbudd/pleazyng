@@ -1755,7 +1755,6 @@ class _PublicationReaderScreenState extends State<_FullPublicationReaderScreen> 
         ? RommWebSurface(
             key: ValueKey(_url),
             url: _url!,
-            partition: 'publication',
             permits: (uri) => uri.origin == _url?.origin,
             publication: true,
             nativeVisible: ModalRoute.isCurrentOf(context) != false,

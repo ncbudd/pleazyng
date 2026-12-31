@@ -454,9 +454,7 @@ class _RommWebPlayerScreenState extends State<RommWebPlayerScreen> {
                   ? Center(child: Text(rommText(context, _stream == null ? 'starting' : 'connectingStream')))
                   : RommWebSurface(
                       key: _web,
-                      remotePlayer: true,
                       url: _url!,
-                      partition: '${widget.controller.profileId}:${widget.game.connectionId}',
                       permits: (uri) => _proxy?.permits(uri) == true,
                       onError: () {
                         if (mounted && context.mounted && _live) {

@@ -55,7 +55,7 @@ def listing_copy(platform: str, source: str = None) -> tuple[str, str]:
         'EPUB', 'audiobook',
         '31-day free trial', 'no subscription', 'one-time lifetime purchase', 'authorized to access',
         'M3U', 'Xtream Codes', 'Stalker/Ministra', 'Tunerr', 'Dispatcharr', 'recording', 'time-shift',
-        'downloads are disabled', 'excludes game streaming and emulation', 'Steam', 'Moonlight/GameStream',
+        'downloads are disabled', 'excludes game streaming', 'RomM', 'Steam', 'Moonlight/GameStream',
         'Stremio', 'debrid', 'torrent and magnet features',
     )
     if any(term.casefold() not in description.casefold() for term in required):
@@ -68,7 +68,7 @@ def listing_copy(platform: str, source: str = None) -> tuple[str, str]:
     reviewer_terms = (
         'Settings → Pleazyng lifetime access', 'free 31-day trial', 'no subscription',
         'one-time lifetime purchase', 'Restore lifetime purchase',
-        'Steam', 'Moonlight', 'Stremio', 'debrid', 'torrent', 'emulator',
+        'Steam', 'Moonlight', 'Stremio', 'debrid', 'torrent', 'RomM streaming',
         'are excluded', 'cannot be enabled by reviewer accounts, remote flags or hidden routes',
         'no preset, catalog or suggested source', 'recording, scheduled recording, time-shift and downloads are disabled',
     )

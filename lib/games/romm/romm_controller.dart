@@ -158,8 +158,6 @@ class RommController extends ChangeNotifier {
     required String name,
     required Uri base,
     required String token,
-    String deviceId = '',
-    List<String> scopes = const [],
     String? replaceId,
     bool Function()? allowed,
   }) async {
@@ -220,9 +218,7 @@ class RommController extends ChangeNotifier {
         baseUrl: base.toString(),
         userId: uid,
         username: rommString(me['username'], 128),
-        deviceId: deviceId.isEmpty ? rommString(me['current_device_id'], 128) : deviceId,
         credential: credential,
-        scopes: me['oauth_scopes'] is List ? rommStrings(me['oauth_scopes']) : scopes,
         version: rommString(rommMap(beat['SYSTEM'])['VERSION'], 64),
       );
       connections.removeWhere((c) => c.id == id);
@@ -247,11 +243,7 @@ class RommController extends ChangeNotifier {
     }
     _queryGeneration++;
     busy = false;
-    changed();
     try {
-      requireCurrent();
-      _queryGeneration++;
-      busy = false;
       _clients.remove(id)?.close();
       _sessionTokens.remove(id);
       connections.removeWhere((c) => c.id == id);
@@ -285,7 +277,7 @@ class RommController extends ChangeNotifier {
     if (rommInt(me['id']) != connection(id).userId) {
       throw const RommFailure('romm.accountMismatch');
     }
-    final beat = await api.heartbeat(), config = await api.config();
+    final config = await api.config();
     Map<String, dynamic> stream = {};
     try {
       stream = await api.streaming();
@@ -302,8 +294,7 @@ class RommController extends ChangeNotifier {
     }
     achievementProgress[id] = rommMap(me['ra_progression']);
     capabilities[id] = RommCapabilities(
-      version: rommString(rommMap(beat['SYSTEM'])['VERSION'], 64),
-      config: config,
+      platformVersions: rommMap(config['PLATFORMS_VERSIONS']),
       streams: stream['enabled'] == true ? rommList(stream['containers']).take(500).map(rommMap).toList() : [],
       platforms: platforms,
       observedAt: DateTime.now(),

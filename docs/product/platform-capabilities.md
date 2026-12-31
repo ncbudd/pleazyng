@@ -1,6 +1,6 @@
 # Platform and distribution capabilities
 
-Catalog revision: `2026-12-30.26`.
+Catalog revision: `2026-12-30.27`.
 
 This catalog drives the installed app's edition screen, setup gates and diagnostics. The website renders the same catalog. Included means the source path is present; runtime availability, physical qualification and a published artifact are separate facts.
 
@@ -51,8 +51,8 @@ Apple App Store builds exclude Games, embedded game streaming, local IPTV record
 | ↳ Offline downloads on vega | limited | vega | web-offline-files / storage | Save named books, public media files and direct entries from RSS, Atom or M3U playlists. Offline playback remembers position. Requires IndexedDB and cross-origin access. No account downloads or interrupted transfer resume. |
 | ↳ Offline downloads on harmonyos | limited | harmonyos | harmony-offline-files / storage | Download direct public audio and video files to app storage for local playback. No media account downloads or interrupted transfer resume. |
 | ↳ Offline downloads on roku | limited | roku | roku-cachefs / storage | Cached copies of saved public HTTPS MP4, MP3, M4A or M4B files with a known size. The Roku cache is evictable and copies may disappear on reboot. Check local playback on the target device. |
-| [Games library](../../lib/screens/settings/services_settings_screen.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, harmonyos, ps5, switch2, xboxSeriesS, xboxSeriesX, browser, vega, roku | games / source | Games is visible by default on supported builds and can be hidden per profile. Browsing and connecting a game library do not establish receiver or emulator availability. |
-| ↳ Games library on harmonyos | limited | harmonyos | harmony-native / source | Separate client with a native Steam account view. Its account grant is session scoped; Flutter catalog, downloads and emulator coverage do not carry over. |
+| [Games library](../../lib/screens/settings/services_settings_screen.dart) | included | android, androidTv, fireTv, ios, tvos, macos, windows, linux, webos, tizen, harmonyos, ps5, switch2, xboxSeriesS, xboxSeriesX, browser, vega, roku | games / source | Games is visible by default on supported builds and can be hidden per profile. Streaming requires a compatible receiver and a host that can run the selected game. |
+| ↳ Games library on harmonyos | limited | harmonyos | harmony-native / source | The native Steam account view keeps its account grant for the current session. It is separate from the Flutter game library. |
 | ↳ Games library on ps5 | limited | ps5 | console-saved-games / source | Import Moonlight apps or add individual Steam game IDs. Search, favorite and relaunch through a paired PC. The active local profile keeps the list. Select the Steam computer at launch. |
 | ↳ Games library on switch2 | limited | switch2 | console-saved-games / source | Import Moonlight apps or add individual Steam game IDs. Search, favorite and relaunch through a paired PC. The list lives on the SD card. Steam games are associated with a PC address. |
 | ↳ Games library on xboxSeriesS | limited | xboxSeriesS | console-saved-games / source | Import Moonlight apps or add individual Steam game IDs. Search, favorite and relaunch through a paired PC. The app keeps the list in local Xbox settings. Steam games are associated with a PC address. |

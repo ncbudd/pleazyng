@@ -7,7 +7,7 @@ RomM runs the game on the server. Pleazyng displays the WebRTC stream and sends 
 ## Browse and play
 
 Search queries page the server. Select a source to filter its platforms and
-normal/smart/virtual collections. Details show files, sibling copies, metadata,
+normal/smart/virtual collections. Details show sibling copies, metadata,
 manuals, screenshots and RetroAchievements information. Favorites synchronize
 with the caller's favorite collection. Backlog, now-playing and completion
 status update the exact ROM's user properties.

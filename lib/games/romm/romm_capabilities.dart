@@ -2,16 +2,15 @@ import 'romm_models.dart';
 
 class RommCapabilities {
   const RommCapabilities({
-    this.version = '',
-    this.config = const {},
+    this.platformVersions = const {},
     this.streams = const [],
     this.platforms = const [],
     this.observedAt,
   });
-  final Map<String, dynamic> config;
-  final String version;
+  final Map<String, dynamic> platformVersions;
   final List<Map<String, dynamic>> streams, platforms;
   final DateTime? observedAt;
+
   bool get fresh {
     if (observedAt == null) {
       return false;
@@ -20,40 +19,47 @@ class RommCapabilities {
     return !age.isNegative && age < const Duration(minutes: 5);
   }
 
-  String slug(RommGame game) => rommString(rommMap(config['PLATFORMS_VERSIONS'])[game.platform], 128).isEmpty
-      ? game.platform
-      : rommString(rommMap(config['PLATFORMS_VERSIONS'])[game.platform], 128);
-  List<RommRoute> routes(RommGame game, {required bool browserAvailable}) {
-    if (!game.hasBytes) {
-      return const [];
-    }
-    final platform = slug(game);
-    final result = <RommRoute>[];
-    for (final stream in streams.where((s) => s['platform'] == platform)) {
-      result.add(
-        RommRoute(
-          core: rommString(stream['emulator'], 128),
-          available: browserAvailable && fresh,
-          reason: !browserAvailable
-              ? 'romm.browserUnavailable'
-              : !fresh
-              ? 'romm.refreshBeforePlay'
-              : '',
-        ),
-      );
-    }
-    return result;
+  String slug(RommGame game) {
+    final mapped = rommString(platformVersions[game.platform], 128);
+    return mapped.isEmpty ? game.platform : mapped;
   }
 
+  List<RommStreamRoute> routes(RommGame game, {required bool receiverAvailable}) {
+    final platform = slug(game);
+    if (!game.onServer || platform.isEmpty) {
+      return const [];
+    }
+    final reason = !receiverAvailable
+        ? 'romm.receiverUnavailable'
+        : !fresh
+        ? 'romm.refreshBeforePlay'
+        : '';
+    final emulators = {
+      for (final stream in streams)
+        if (stream['platform'] == platform) rommString(stream['emulator'], 128),
+    };
+    return [for (final emulator in emulators) RommStreamRoute(serverEmulator: emulator, reason: reason)];
+  }
+
+  // Keep just enough metadata to show filters and inactive stream choices.
+  // A live refresh must supply session capabilities before the player opens.
   Map<String, dynamic> toJson() => {
-    'version': version,
-    'config': config,
-    'streams': streams,
-    'platforms': platforms,
-  }; // Cached capabilities never claim freshness.
+    'platformVersions': {
+      for (final entry in platformVersions.entries)
+        if (entry.value is String) entry.key: entry.value,
+    },
+    'streams': [
+      for (final stream in streams)
+        {'platform': rommString(stream['platform'], 128), 'emulator': rommString(stream['emulator'], 128)},
+    ],
+    'platforms': [
+      for (final platform in platforms)
+        {'id': rommInt(platform['id']), 'display_name': rommString(platform['display_name'] ?? platform['name'], 100)},
+    ],
+  };
+
   factory RommCapabilities.cached(Map<String, dynamic> j) => RommCapabilities(
-    version: rommString(j['version'], 64),
-    config: rommMap(j['config']),
+    platformVersions: rommMap(j['platformVersions'] ?? rommMap(j['config'])['PLATFORMS_VERSIONS']),
     streams: rommList(j['streams']).take(500).map(rommMap).toList(),
     platforms: rommList(j['platforms']).take(1000).map(rommMap).toList(),
   );

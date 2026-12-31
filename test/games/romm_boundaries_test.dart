@@ -16,9 +16,6 @@ RommGame game({int id = 42, String hash = ''}) => RommGame(
   name: 'Game',
   platform: 'gb',
   platformName: 'Game Boy',
-  fileName: 'game.gb',
-  extension: 'gb',
-  size: 1024,
   sha1: hash,
 );
 
@@ -78,13 +75,103 @@ void main() {
         {'platform': 'other', 'emulator': 'server2'},
       ],
     );
-    final route = caps.routes(game(), browserAvailable: true).single;
-    expect(route.core, 'server1');
+    final route = caps.routes(game(), receiverAvailable: true).single;
+    expect(route.serverEmulator, 'server1');
     expect(route.available, isTrue);
-    expect(caps.routes(game(), browserAvailable: false).single.available, isFalse);
+    expect(caps.routes(game(), receiverAvailable: false).single.available, isFalse);
     final cached = RommCapabilities.cached(caps.toJson());
-    expect(cached.routes(game(), browserAvailable: true).single.available, isFalse);
-    expect(RommCapabilities(observedAt: DateTime.now()).routes(game(), browserAvailable: true), isEmpty);
+    expect(cached.routes(game(), receiverAvailable: true).single.available, isFalse);
+    expect(RommCapabilities(observedAt: DateTime.now()).routes(game(), receiverAvailable: true), isEmpty);
+  });
+
+  test('server disc choices are only available from the live game details', () {
+    final hash = List.filled(40, 'a').join();
+    final title = RommGame.fromJson('library_0001', {
+      'id': 42,
+      'platform_id': 1,
+      'platform_slug': 'ps',
+      'name': 'Test',
+      'sha1_hash': hash,
+      'files': [
+        {'id': 1, 'file_name': 'Test.m3u'},
+        {'id': 2, 'file_name': 'Test (Disc 2).cue'},
+        {'id': 3, 'file_name': 'Test (Disc 1).cue'},
+        {'id': 4, 'file_name': 'Test (Disc 1).bin'},
+      ],
+    });
+    expect(title.discFiles.map((disc) => disc.id), [3, 2]);
+    final json = title.toJson();
+    expect(json, isNot(contains('files')));
+    final cached = RommGame.fromJson(title.connectionId, json);
+    expect(cached.discFiles, isEmpty);
+    expect(cached.key, title.key);
+    expect(cached.sha1, hash);
+  });
+
+  test('cached filters and stream choices cannot start a session', () {
+    final caps = RommCapabilities(
+      observedAt: DateTime.now(),
+      platformVersions: const {'gb': 'mapped'},
+      platforms: const [
+        {'id': 1, 'name': 'Game Boy', 'ignored': 'unused'},
+      ],
+      streams: const [
+        {
+          'platform': 'mapped',
+          'emulator': 'server1',
+          'capabilities': {'max_slots': 1},
+        },
+        {
+          'platform': 'mapped',
+          'emulator': 'server1',
+          'capabilities': {'max_slots': 1},
+        },
+      ],
+    );
+    expect(caps.routes(game(), receiverAvailable: true).single.available, isTrue);
+    final data = caps.toJson();
+    expect(data['platforms'], [
+      {'id': 1, 'display_name': 'Game Boy'},
+    ]);
+    expect(jsonEncode(data), isNot(contains('max_slots')));
+    final cached = RommCapabilities.cached(data);
+    final choice = cached.routes(game(), receiverAvailable: true).single;
+    expect(choice.serverEmulator, 'server1');
+    expect(choice.reason, 'romm.refreshBeforePlay');
+    expect(choice.available, isFalse);
+    for (final flag in ['missing_from_fs', 'is_physical']) {
+      final unavailable = RommGame.fromJson('library_0001', {...game().toJson(), flag: true});
+      expect(caps.routes(unavailable, receiverAvailable: true), isEmpty);
+    }
+  });
+
+  test('pairing asks for account, catalog and server save permissions', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      expect(request.uri.path, '/api/auth/device/init');
+      final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map<String, dynamic>;
+      expect(
+        body['requested_scopes'],
+        unorderedEquals([
+          'me.read',
+          'roms.read',
+          'roms.user.read',
+          'roms.user.write',
+          'assets.read',
+          'assets.write',
+          'platforms.read',
+          'collections.read',
+          'collections.write',
+        ]),
+      );
+      request.response.headers.contentType = ContentType.json;
+      request.response.write('{"device_code":"code"}');
+      await request.response.close();
+    });
+    final client = RommClient(Uri.parse('http://127.0.0.1:${server.port}/'));
+    addTearDown(client.close);
+    expect(await client.startPairing('id', 'TV'), {'device_code': 'code'});
   });
 
   test('resuming a copy and saving on exit use the claimed server session only', () async {

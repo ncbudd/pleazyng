@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../focus/focusable_text_field.dart';
 import '../../games/moonlight_web_invite.dart';
@@ -25,7 +24,6 @@ class _GameWebPlayerScreenState extends State<GameWebPlayerScreen> {
   final _tizenSurface = GlobalKey<TizenGameWebSurfaceState>();
   Uri? _invite;
   bool Function(Uri)? _permits;
-  String? _partition;
   bool _invalid = false;
   bool _failed = false;
   bool _leaving = false;
@@ -42,7 +40,6 @@ class _GameWebPlayerScreenState extends State<GameWebPlayerScreen> {
       _invalid = invite == null;
       _invite = invite;
       _failed = false;
-      _partition = invite == null ? null : const Uuid().v4();
     });
     if (invite != null) {
       FocusManager.instance.primaryFocus?.unfocus();
@@ -54,15 +51,15 @@ class _GameWebPlayerScreenState extends State<GameWebPlayerScreen> {
     if (_leaving) return;
     _leaving = true;
     final tizen = _tizenSurface.currentState;
-    final controller = _surface.currentState?.remoteController;
-    if (tizen != null || controller != null) {
+    final surface = _surface.currentState;
+    if (tizen != null || surface != null) {
       final gateway = widget.steam || _invite?.path == '/moonlight';
       final script = gateway
           ? 'document.getElementById("disconnect")?.click()'
           : 'navigator.sendBeacon("/api/share/player/leave", '
                 'new Blob(["{}"], {type:"application/json"}))';
       try {
-        final leave = tizen != null ? tizen.evaluate(script) : controller!.evaluateJavascript(source: script);
+        final leave = tizen != null ? tizen.evaluate(script) : surface!.signalLeave(script);
         await leave.timeout(const Duration(seconds: 1));
       } catch (_) {
         // Closing the surface still disconnects the media transport.
@@ -72,7 +69,6 @@ class _GameWebPlayerScreenState extends State<GameWebPlayerScreen> {
     setState(() {
       _invite = null;
       _permits = null;
-      _partition = null;
       _failed = false;
       _leaving = false;
     });
@@ -137,14 +133,7 @@ class _GameWebPlayerScreenState extends State<GameWebPlayerScreen> {
             ? Center(child: Text(t.games.unavailable))
             : PlatformDetector.isTizenBuild()
             ? TizenGameWebSurface(key: _tizenSurface, url: invite, permits: _permits!, onError: playError)
-            : RommWebSurface(
-                key: _surface,
-                url: invite,
-                partition: _partition!,
-                permits: _permits!,
-                remotePlayer: true,
-                onError: playError,
-              ),
+            : RommWebSurface(key: _surface, url: invite, permits: _permits!, onError: playError),
       ),
     );
   }

@@ -1,6 +1,4 @@
 import 'dart:io';
-import 'dart:convert';
-import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -11,18 +9,14 @@ class RommWebSurface extends StatefulWidget {
   const RommWebSurface({
     super.key,
     required this.url,
-    required this.partition,
     required this.permits,
     required this.onError,
-    this.remotePlayer = false,
     this.publication = false,
     this.nativeVisible = true,
   });
   final Uri url;
-  final String partition;
   final bool Function(Uri) permits;
   final VoidCallback onError;
-  final bool remotePlayer;
   final bool publication;
   final bool nativeVisible;
   static const channel = MethodChannel('com.plezy/romm_web');
@@ -60,15 +54,16 @@ class RommWebSurface extends StatefulWidget {
 class RommWebSurfaceState extends State<RommWebSurface> {
   static final _surfaces = <String, RommWebSurfaceState>{};
   static final _listening = <MethodChannel>{};
+  // Only direct HTTPS invites need to notify the gateway when leaving.
+  // RomM uses its session API and a loopback WebRTC room.
+  bool get _invite => !widget.publication && widget.url.scheme == 'https';
+  InAppWebViewController? _remoteController;
   bool get _native => !(Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isWindows);
   final _bounds = GlobalKey();
   final _owner = const Uuid().v4();
   bool _attached = false, _opening = false;
   bool _visible = true;
   MethodChannel get _channel => widget.publication ? RommWebSurface.publicationChannel : RommWebSurface.channel;
-  // Only the remote game player needs to signal the gateway before closing.
-  InAppWebViewController? _remoteController;
-  InAppWebViewController? get remoteController => widget.remotePlayer && !widget.publication ? _remoteController : null;
   Uri? _loadedUrl;
   Rect? _lastBounds;
   @override
@@ -97,6 +92,15 @@ class RommWebSurfaceState extends State<RommWebSurface> {
     }
   }
 
+  Future<void> signalLeave(String script) async {
+    if (!_invite || !mounted) return;
+    if (_native) {
+      await _channel.invokeMethod<void>('signalLeave', {'owner': _owner, 'script': script});
+    } else {
+      await _remoteController?.evaluateJavascript(source: script);
+    }
+  }
+
   Future<void> _layout() async {
     if (!mounted || !_native || _opening) {
       return;
@@ -118,8 +122,7 @@ class RommWebSurfaceState extends State<RommWebSurface> {
         'visible': _visible && widget.nativeVisible ? 1 : 0,
         'url': widget.url.toString(),
         'origin': widget.url.origin,
-        if (widget.remotePlayer) 'remotePlayer': 1,
-        'partition': sha256.convert(utf8.encode(widget.partition)).toString(),
+        if (_invite) 'remotePlayer': 1,
         'x': rect.left,
         'y': rect.top,
         'width': rect.width,
@@ -168,7 +171,7 @@ class RommWebSurfaceState extends State<RommWebSurface> {
   @override
   void didUpdateWidget(RommWebSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.url != widget.url || oldWidget.remotePlayer != widget.remotePlayer) {
+    if (oldWidget.url != widget.url || oldWidget.publication != widget.publication) {
       _remoteController = null;
     }
     if (oldWidget.nativeVisible != widget.nativeVisible) {
@@ -207,15 +210,15 @@ class RommWebSurfaceState extends State<RommWebSurface> {
         supportMultipleWindows: false,
         allowFileAccess: false,
         allowContentAccess: false,
-        cacheEnabled: !widget.remotePlayer,
-        thirdPartyCookiesEnabled: !widget.remotePlayer,
+        cacheEnabled: widget.publication,
+        thirdPartyCookiesEnabled: widget.publication,
         useShouldOverrideUrlLoading: true,
         javaScriptHandlersForMainFrameOnly: true,
         javaScriptBridgeForMainFrameOnly: true,
         javaScriptBridgeOriginAllowList: {widget.url.origin},
       ),
       onWebViewCreated: (controller) {
-        if (mounted && widget.remotePlayer && !widget.publication && expectedUrl == widget.url) {
+        if (mounted && _invite && expectedUrl == widget.url) {
           _remoteController = controller;
         }
       },

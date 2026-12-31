@@ -232,7 +232,7 @@ class AppleStoreIPAMetadataTests(unittest.TestCase):
 
     def test_allows_retained_translation_keys_without_feature_implementation(self):
         self.write_ipa(executable=(
-            b"games.moonlightWebHelp games.moonlightWebInvite games.steamCloudFiles romm.playWith "
+            b"games.moonlightWebHelp games.moonlightWebInvite games.steamCloudFiles romm.stream "
             b"streaming.stremioStreams games.steamAccountLinked"
         ))
         verify_ipa(self.ipa, platform="ios")

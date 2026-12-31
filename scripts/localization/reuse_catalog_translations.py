@@ -98,7 +98,6 @@ SHARED_TERMS = {
     'discover.findNext.openLibraryName': 'Open Library',
     'externalAccessUi.appleMusic': 'Apple Music',
     'games.familySteamId': 'SteamID64',
-    'games.mib': '${value1} · ${value2} MiB',
     'games.moonlightWeb': 'MoonlightWeb',
     'games.steamAppID': 'Steam AppID: ${value1}',
     'games.steam_f71a8503': 'Steam',

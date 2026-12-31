@@ -317,7 +317,7 @@ class _ReadingListsState extends State<_ReadingLists> {
                             entry?.title ??
                                 (row.matches.isEmpty
                                     ? t.fileSources.noMatches
-                                    : '${row.matches.length} · ${t.romm.select}'),
+                                    : '${row.matches.length} · ${t.ng.select}'),
                           ),
                           onTap: () => open(i),
                           trailing: IconButton(
