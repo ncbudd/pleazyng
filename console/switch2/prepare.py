@@ -11,6 +11,7 @@ from prepare_party import prepare
 from prepare_panes import prepare_panes
 from prepare_gl import prepare_gl
 from prepare_hdr import prepare_hdr
+from prepare_hevc import prepare_hevc
 
 tree = Path(sys.argv[1])
 src = tree / "source"
@@ -509,3 +510,4 @@ edit("main.c","    VideoStats s = playerStats(app->player);",r'''    VideoStats 
 prepare_panes(src, edit)
 prepare_gl(src, edit)
 prepare_hdr(src, edit, tree)
+prepare_hevc(src, edit)

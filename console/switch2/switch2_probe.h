@@ -31,12 +31,13 @@ inline ProbeResult probeSwitch2(bool onConsole){
                 r.detail+="hdrStatusErr="+std::to_string(hrc)+"/"+std::to_string(wrc)+"; ";
         }else r.detail+="hdrDisplay=none; ";
     }
-    if(gsvInitialize()==0 && viddecInitialize()==0){
+    const bool root=R_SUCCEEDED(gsvInitialize());
+    if(root && R_SUCCEEDED(viddecInitialize())){
         Dimensions fourK{3840,2160,30};
         for(size_t i=0;i<static_cast<size_t>(Codec::Count);++i){
             Codec c=static_cast<Codec>(i);
             if(!Switch2Viddec::hasHardware(c)){
-                r.detail+="hevc=gated(in GSV1, no public codec case); ";
+                r.detail+="hevc=no SDK work-size entry; ";
                 continue;
             }
             VideoDecoder decoder{};
@@ -83,15 +84,16 @@ inline ProbeResult probeSwitch2(bool onConsole){
         static const uint8_t hevcConfig[64]={
             0,0,0,1,0x40,1,0x0c,1,0,0,0,1,0x42,1,1,1,0,0,0,1,0x44,1,0xc0
         };
-        ViddecDecoder hevc{};
-        Result hopen=viddecOpenDecoder(&hevc);
+        VideoDecoder hevc{};
+        Result hopen=viddecOpenDecoder(&hevc.decoder);
+        hevc.decoder_open=R_SUCCEEDED(hopen);
         Result hinit=hopen;
-        void *hevcWork=nullptr;
         if(R_SUCCEEDED(hopen)){
             constexpr u64 hevcWorkSize=320ull*1024*1024;
-            hevcWork=std::aligned_alloc(0x1000,hevcWorkSize);
-            if(hevcWork){
-                armDCacheFlush(hevcWork,hevcWorkSize);
+            hevc.work_size=hevcWorkSize;
+            hevc.work=std::aligned_alloc(0x1000,hevcWorkSize);
+            if(hevc.work){
+                armDCacheFlush(hevc.work,hevcWorkSize);
                 ViddecDecoderConfig hc{};
                 hc.codec=static_cast<ViddecCodec>(2);
                 hc.input_format=3;
@@ -99,13 +101,15 @@ inline ProbeResult probeSwitch2(bool onConsole){
                 hc.output_mode=1;
                 hc.width=3840;hc.height=2160;hc.frame_rate=30;
                 hc.max_input_size=3840ull*2160*3/2;
-                hinit=viddecDecoderInitialize(&hevc,&hc,hevcWork,hevcWorkSize,hevcConfig,sizeof(hevcConfig));
+                hinit=viddecDecoderInitialize(&hevc.decoder,&hc,hevc.work,hevcWorkSize,hevcConfig,sizeof(hevcConfig));
             }else hinit=MAKERESULT(Module_Libnx,LibnxError_OutOfMemory);
         }
-        if(R_SUCCEEDED(hopen))viddecDecoderClose(&hevc);
-        if(R_FAILED(hinit))std::free(hevcWork);
-        r.detail+="hevcRaw codec=2 init=0x"+std::to_string(hinit)+" open=0x"+std::to_string(hopen)+"; ";
+        // Wait for transfer memory to be returned before releasing it.
+        videoDecoderClose(&hevc);
+        viddecExit();
+        r.detail+="hevcRaw codec=2 init="+std::to_string(hinit)+" open="+std::to_string(hopen)+"; ";
     }else r.detail+="gsv/viddec initialize failed";
+    if(root)gsvExit();
 #endif
     return r;
 }

@@ -20,6 +20,11 @@ fetch_source ouncebrew/ounce-devkit devkit
 fetch_source DaveGamble/cJSON cjson
 app=$work/player
 python3 -B console/switch2/prepare.py "$app" "$work/cjson"
+if pkg-config --exists libavformat && command -v ffmpeg >/dev/null && ffmpeg -hide_banner -encoders 2>/dev/null | grep -w libx265 >/dev/null; then
+  bash console/tests/hevc_service.sh "$app/source"
+else
+  echo "HEVC startup simulation needs FFmpeg with libx265 and libavformat headers"
+fi
 cc -std=c11 -Wall -Wextra -Werror -DPLZ_POD_TEST -I"$app/source" console/tests/podcast_test.c \
   "$app/source/xmlread.c" -lcurl -pthread -o "$work/test-podcast"
 python3 console/tests/podcast.py "$work/test-podcast"

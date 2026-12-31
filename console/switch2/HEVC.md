@@ -13,16 +13,30 @@ applications and FS; it does not expose the GSV1 process handle, so patching
 GSV1's bitmask needs a separate GSV1-root/process privilege primitive. Do not
 replace the CPU fallback with an unverified GPU/MMIO path.
 
-`switch2_probe.h` reports `hevc=gated(in GSV1, no public codec case)` and the
-live HDR status. It also probes codec slot 2 directly (`hevcRaw codec=2`) with
-a 4K/30 `ViddecDecoderConfig` and a 320 MiB work buffer, so a console run
-records the exact result from GSV1 command 201 before the CPU fallback is
-used. A future hardware probe can use the GSV1 root creator and
-`viddec` configure path with codec id 2 to capture the exact rejection Result
-and then locate the bitmask in the matching GSV1 build. That work must keep
-the CPU HEVC decoder as the shipping fallback until a privileged, versioned
-allowance is implemented and qualified.
+## Player service trial
 
+The normal Switch 2 build requests slot 2 through the public decoder
+service for 8-bit 4:2:0 HEVC Main at a known, supported frame rate. The
+high-level SDK table has no HEVC work-size entry. The trial reserves
+320 MiB of work memory, the requested NV12 image pools and a bounded
+packet queue. It uses the same SDK submission, sync, copy and shutdown
+operations as other codecs. A refusal ends the trial. No firmware changes
+are made. The service can still reject every request on a given system.
+
+FFmpeg converts the stream configuration and samples to Annex B. A failed
+open keeps the original FFmpeg route. Until the first successful hardware
+copy, the player retains up to 24 packets or 16 MiB. On an early submit
+failure, a timeout, or exhausting that window without output, it opens the
+software decoder with the filtered parameters and replays the packets in
+decode order without seeking. Main10, Dolby Vision and PQ/HLG sources stay
+on the existing software path to preserve color precision and metadata.
+
+The standalone probe reports the raw service result for a synthetic
+configuration. It cannot establish that a picture was decoded. Use the
+moving SDR HEVC fixture and check displayed frames with
+`hardware.py counters last-playback.json --expect hevcHardware`.
+The host fixture in `console/tests/hevc_service.sh` exercises the startup
+paths with a simulated service and real FFmpeg packets.
 
 ## Offline firmware status (2026-12-30)
 
