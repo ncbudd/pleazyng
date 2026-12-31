@@ -629,7 +629,7 @@ class Mosaic {
         ~Scale(){sws_freeContext(ctx);}
     };
     std::array<Scale,4> scales{};
-    int canvasWidth=0,canvasHeight=0,canvasCount=0;
+    int canvasWidth=0,canvasHeight=0,canvasCount=0,canvasFocus=-1;
 public:
     // Layout coordinates in the TV interface, independent of image resolution.
     static constexpr int width=1920,height=1080,W=width/2,H=height/2;
@@ -741,7 +741,7 @@ public:
         }
         reading=editing=active=false;std::vector<uint32_t>().swap(composite);
         for(auto& scale:scales){sws_freeContext(scale.ctx);scale.ctx=nullptr;}
-        canvasCount=0;painted={};
+        canvasCount=0;canvasFocus=-1;painted={};
     }
     struct Stats {int width,height;unsigned decoded,submitted,nativeFrames;bool recovered;long long longestGap,span,sourceSpan;
         unsigned direct,uhdSubmitted,sourceBreaks;
@@ -786,26 +786,33 @@ public:
     // unavailable, compose directly at the current display size.
     const uint32_t* compose(int w,int h){
         if(!active || w<320 || h<180 || w>4096 || h>2160)return nullptr;
-        // Only non-overlapping, aligned grid tiles survive the next draw.
-        // Floating panes must repaint when the background changes.
-        bool grid=!fullscreen && !floating && count>1 && !(w%64);
-        if(!grid || canvasWidth!=w || canvasHeight!=h || canvasCount!=count){
-            composite.assign(size_t(w)*h+16,0xff0b0807u);
-            canvasWidth=w;canvasHeight=h;canvasCount=grid?count:0;painted={};
+        // A fullscreen promotion replaces all cached tiles, even when
+        // both feeds happen to have the same version. Floating panes
+        // must redraw the background when an overlay moves.
+        const bool single=fullscreen || count==1;
+        const bool reusable=single || (!floating && !(w%64));
+        const int owner=single?focus:-1;
+        if(!reusable || canvasWidth!=w || canvasHeight!=h || canvasCount!=count || canvasFocus!=owner){
+            // Two- and three-pane layouts leave part of the canvas exposed.
+            // The other layouts paint every pixel, including letterboxing.
+            if(!single && !floating && count<4)
+                composite.assign(size_t(w)*h+16,0xff0b0807u);
+            else composite.resize(size_t(w)*h+16);
+            canvasWidth=w;canvasHeight=h;canvasCount=reusable?count:0;canvasFocus=owner;painted={};
         }
         visitChecked([&](int i,const uint32_t* src,int sw,int sh,int x,int y,int bw,int bh,
                          bool selected,bool audio,unsigned version,bool){
             auto& previous=painted[i];
-            if(grid && previous.valid && previous.version==version && previous.x==x && previous.y==y &&
+            if(reusable && previous.valid && previous.version==version && previous.x==x && previous.y==y &&
                previous.selected==selected && previous.audio==audio)return true;
             bool success=true;
             int left=x*w/width,top=y*h/height;
             int dw=(x+bw)*w/width-left,dh=(y+bh)*h/height-top;
             uint32_t* dst=composite.data()+top*w+left;
-            for(int row=0;row<dh;row++)std::fill_n(dst+row*w,dw,0xff000000u);
+            int fw=0,fh=0;
             if(src && sw>0 && sh>0){
-                int fw=std::max(1,std::min(dw,dh*sw/sh));
-                int fh=std::max(1,std::min(dh,dw*sh/sw));
+                fw=std::max(1,std::min(dw,dh*sw/sh));
+                fh=std::max(1,std::min(dh,dw*sh/sw));
                 uint32_t* base=dst+((dh-fh)/2)*w+(dw-fw)/2;
                 if(fw==sw && fh==sh){
                     for(int row=0;row<fh;row++)std::copy_n(src+row*sw,sw,base+row*w);
@@ -819,6 +826,21 @@ public:
                     success=ctx && sws_scale(ctx,from,stride,0,sh,to,pitch)==fh;
                 }
             }
+            // Avoid a second full-frame write before every copy or scale.
+            // A failed scale can leave partial rows. Blank the whole pane
+            // and leave its pending picture unacknowledged for a retry.
+            if(!success)fw=fh=0;
+            if(fw!=dw || fh!=dh){
+                const int side=(dw-fw)/2,bar=(dh-fh)/2;
+                for(int row=0;row<dh;row++){
+                    auto line=dst+row*w;
+                    if(row<bar || row>=bar+fh)std::fill_n(line,dw,0xff000000u);
+                    else if(fw<dw){
+                        std::fill_n(line,side,0xff000000u);
+                        std::fill(line+side+fw,line+dw,0xff000000u);
+                    }
+                }
+            }
             uint32_t border=selected?0xfffaf7f5u:0xff262321u;
             for(int row=0;row<dh;row++){
                 auto line=dst+row*w;
@@ -828,7 +850,7 @@ public:
                     if(audio && row>=dh-7 && row<dh-3)std::fill_n(line+4,dw/5,0xff8cebd2u);
                 }
             }
-            previous={version,x,y,selected,audio,grid && success};
+            previous={version,x,y,selected,audio,reusable && success};
             return success;
         });
         return composite.data();

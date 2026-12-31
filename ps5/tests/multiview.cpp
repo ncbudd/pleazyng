@@ -58,6 +58,20 @@ static void recoverGrid(const char* clip,unsigned frames=48){
         std::this_thread::sleep_for(milliseconds(3));
     }
     assert(stalled && independent);
+    // All four decoders ended on the same picture. A fullscreen redraw
+    // must not leak into cached tiles, even with odd display dimensions.
+    for(auto size:{std::pair{640,360},std::pair{641,361}}){
+        const auto [w,h]=size;
+        auto pixels=grid.compose(w,h);
+        assert(pixels);
+        std::vector<uint32_t> original(pixels,pixels+w*h);
+        grid.fullscreen=true;
+        assert(grid.compose(w,h));
+        grid.fullscreen=false;
+        pixels=grid.compose(w,h);
+        assert(pixels && std::equal(original.begin(),original.end(),pixels));
+        assert(std::equal(original.begin(),original.end(),grid.compose(w,h)));
+    }
     for(auto& pane:grid.gridStats()){
         assert(pane.decoded==frames && pane.submitted==frames && !pane.sourceBreaks);
         if(frames==144)assert(pane.uhdSubmitted==frames && pane.cadence.windows && pane.cadence.min_milli_fps);
@@ -141,6 +155,17 @@ int main(int argc, char** argv){
         assert(image[w*(h/4)+w/2]==(grid.focus==1?0xfffaf7f5u:0xff262321u));
     };
     checkGrid(640,360);checkGrid(640,360);
+    // Fullscreen can cover both cached tiles. Switching the owner and
+    // returning to the grid must restore both pictures and the backdrop.
+    grid.fullscreen=true;
+    for(int i:{1,0,1}){
+        grid.focus=i;
+        auto image=grid.compose(640,360);
+        assert(image && ((image[180*640+320]>>(i*16))&255)>220);
+    }
+    grid.fullscreen=false;
+    checkGrid(640,360);
+    assert(grid.compose(640,360)[20*640+320]==0xff0b0807u);
     grid.lockAudio();grid.move(1);
     checkGrid(640,360);checkGrid(1280,720);
     assert(grid.focus==0 && grid.audible==1 && plz::previewAudio.token(1));
@@ -177,6 +202,23 @@ int main(int argc, char** argv){
         }
         hybrid.cycle();
     }
+    // Repeated visits to a static fullscreen frame must not acknowledge
+    // more uploads. An aspect change needs fresh black bars on both axes.
+    hybrid.fullscreen=true;
+    auto full=hybrid.compose(3840,2160);
+    assert(full && full[3840*540+960]==tile[3840*540+960]);
+    auto submitted=hybrid.stats(1).submitted;
+    assert(hybrid.compose(3840,2160)==full && hybrid.stats(1).submitted==submitted);
+    std::vector<uint32_t> patch(320*180,0xffbc5621u);
+    hybrid.gameFrame(patch.data(),160,180);
+    auto narrow=hybrid.compose(321,180);
+    for(int column:{3,79,240,317})assert(narrow[90*321+column]==0xff000000u);
+    assert(narrow[90*321+80]==patch[0] && narrow[90*321+239]==patch[0]);
+    hybrid.gameFrame(patch.data(),320,90);
+    auto wide=hybrid.compose(320,181);
+    for(int row:{3,44,135,177})assert(wide[row*320+160]==0xff000000u);
+    assert(wide[45*320+160]==patch[0] && wide[134*320+160]==patch[0]);
+    hybrid.fullscreen=false;
     hybrid.move(-1);assert(hybrid.focus==0);tone(44);
     hybrid.close();
     plz::Mosaic audio;
