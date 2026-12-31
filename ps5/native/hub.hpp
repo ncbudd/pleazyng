@@ -142,9 +142,10 @@ struct Browse {
     int number=0;
 };
 enum class Route { Other, Rail, HomeLayout, LibraryLayout, SavedPicks, RemoteLibraries,
-                   Report, Search, Settings, Setup, Requests, Profiles, Libraries, Rules, SearchResults, StartupPicker };
+                   Report, Search, Settings, Setup, Requests, Profiles, Libraries, Rules, SearchResults, StartupPicker, LiveSources, LiveGrid };
 struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
     bool queryHistory=false,partyMenu=false,recordingPage=false;
+    std::shared_ptr<plztv::Guide> guide=nullptr;
     int downloadFilter=0;
     string downloadsDir{},albumSource{},albumBase{},audioDirectory{};
     std::shared_ptr<Browse> browse=nullptr;
@@ -2044,6 +2045,7 @@ struct Hub {
         }
         if(toolsOpen && !busy && (keys&PadButtons::Options)){closeTools();return true;}
         if(letterInput(keys) || railInput(keys) || deckInput(keys))return true;
+        if(!reading && !mosaic.active && !busy && page.guide && guideInput(keys))return true;
         if(!reading && !mosaic.active && !busy && sectionInput(keys))return true;
         if(mosaic.active && !reading && editStack(keys))return true;
         if(mosaic.active && !reading && ((keys&PadButtons::TouchPad) ||

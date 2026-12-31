@@ -88,7 +88,7 @@
         });
     }
     void liveSources(){
-        show("Live TV","Choose a source to browse channels and schedules");
+        show("Live TV","Choose a source to browse channels and schedules",true,Route::LiveSources);
         add("IPTV","M3U playlists and XMLTV guide","",[this]{openSource("iptv");});
         add("Xtream","Live channels, guide and video on demand","",[this]{openSource("xtream");});
         add("Record a live stream","Save a direct HTTPS stream in Downloads",recorder.waiting()?"Scheduled":recorder.active()?"Recording":"Local",[this]{
@@ -113,17 +113,26 @@
         route("On now","Shows currently airing",TvList::Now);
         route("Channels","Tune in, check the schedule or add a pane",TvList::Channels);
         route("Favorite channels","Favorites from your server",TvList::Favorites);
-        route("Program guide","Current and upcoming programs",TvList::Guide);
+        add("Program guide","Browse the schedule by time and channel","",[this,a]{openGuide(a,guideNow(),0,false,true);});
+        route("Program list","Current and upcoming programs",TvList::Guide);
         route("Sports","Current and upcoming events",TvList::Sports);
         route("Recordings","Play recorded shows",TvList::Recordings);
         route("Scheduled recordings","Manage individual recordings",TvList::Timers);
         route("Series recordings","Manage repeating recordings",TvList::Series);
     }
+#include "live_guide.hpp"
     void tvRequest(TvAccount a,const char* method,string path,string body,Result done){
         string auth;
         if(!a.read(auth)){page.hint="The TV account changed. Reopen Live TV.";return;}
         request(method,a.base+"/LiveTv/"+path,body,auth,std::move(done),true,4u<<20,"Accept: application/json");
     }
+    struct DvrPlan {
+        TvAccount provider;
+        string title,when,original,editId;
+        bool series=false;
+        std::map<string,int> changes;
+    };
+    using PlanPtr=std::shared_ptr<DvrPlan>;
     void tvList(TvAccount a,TvList kind,string label,string channel="",int offset=0,bool remember=true){
         const bool channels=kind==TvList::Channels || kind==TvList::Favorites;
         const bool timers=kind==TvList::Timers || kind==TvList::Series;
@@ -160,9 +169,15 @@
                 auto when=tvDate(row);
                 if(timers){
                     bool series=kind==TvList::Series;
+                    string raw=series?asJson(row):string{};
                     add(name,when+"  "+str(row,"ChannelName"),str(row,"Status"),[=]{
                         tvCancel(a,id,name,series);
-                    });
+                        if(series)add("Edit series","Change the timing and recording rules","",[this,a,id,name,when,raw]{
+                            auto plan=std::make_shared<DvrPlan>();plan->provider=a;plan->series=true;
+                            plan->original=raw;plan->editId=id;plan->title=name;plan->when=when;
+                            back();dvrReview(plan,true);
+                        });
+                    },{},nullptr,"Timer");
                 }else if(recorded){
                     auto t=std::make_shared<TitleItem>();
                     t->provider=a.id;t->name=a.name();t->id="i:"+id;t->title=name;
@@ -184,8 +199,10 @@
                     auto rating=str(program,"OfficialRating");
                     auto timer=tvId(program,"TimerId"),series=tvId(program,"SeriesTimerId");
                     bool repeat=cJSON_IsTrue(prop(program,"IsSeries")) || !tvId(program,"SeriesId").empty();
+                    auto now=std::time(nullptr),start=std::time_t(guideTime(str(program,"StartDate"))),end=std::time_t(guideTime(str(program,"EndDate")));
+                    bool airing=channels || ((start<0 || start<=now) && (end<0 || end>now));
                     add(heading,detail,!timer.empty()?"Scheduled":str(program,"EpisodeTitle"),[=]{
-                        tvProgram(a,ch,station,title,pid,timer,series,info,rating,repeat);
+                        tvProgram(a,ch,station,title,pid,timer,series,info,rating,repeat,airing);
                     });
                 }
             }
@@ -196,14 +213,14 @@
         });
     }
     void tvProgram(TvAccount a,string ch,string station,string title,string pid,string timer,string series,
-                   string info,string rating,bool repeat){
+                   string info,string rating,bool repeat,bool airing=true){
         auto t=std::make_shared<TitleItem>();
         t->provider=a.id;t->name=a.name();t->id="tv:"+ch;t->live=true;
         t->video=true;t->rating=std::move(rating);
         t->title=station.empty()?title:station;
         string ref=pickRef(t);
         show(title.empty()?t->title:title,t->title+"  /  "+a.name());
-        add("Watch channel","Tune in live",parentalChannelLocked(ref)?"Locked":"",[this,ref,t]{
+        if(airing)add("Watch channel","Tune in live",parentalChannelLocked(ref)?"Locked":"",[this,ref,t]{
             parentalAuthorize(true,t->rating,[this,ref,t]{
                 if(!ProviderHostScreen::launchRecent(ref.c_str(),t->title.c_str(),0))
                     page.hint="Could not tune this channel";
@@ -211,7 +228,7 @@
         });
         const bool locked=parentalChannelLocked(ref);
         const string lockAction=locked?"Unlock channel":"Lock channel";
-        add(lockAction,locked?"Require a PIN before tuning this channel":"Require a PIN before tuning this channel",
+        add(lockAction,locked?"Remove this channel lock":"Require a PIN before tuning this channel",
             locked?"Locked":"",[this,ref,locked,lockAction]{
                 if(parentalPinHash.empty()){
                     parentalSettings();
@@ -229,7 +246,7 @@
                     page.hint=locked?"Channel unlocked.":"Channel locked.";
                 });
             });
-        add("Add to Multiview",t->title,parentalChannelLocked(ref)?"Locked":"",[this,ref,t]{
+        if(airing)add("Add to Multiview",t->title,parentalChannelLocked(ref)?"Locked":"",[this,ref,t]{
             parentalAuthorize(true,t->rating,[this,ref,t]{
                 if(pin(ref,t->title,t))paneMenu();
                 else page.hint="Already selected or all four panes are in use.";
@@ -247,7 +264,7 @@
     }
     void tvChanged(TvAccount a,string message){
         // Discard stale actions so Back cannot repeat a submitted timer.
-        while(!history.empty() && history.back().title!="Live TV")history.pop_back();
+        while(!history.empty() && history.back().route!=Route::LiveSources)history.pop_back();
         tvMenu(a,false);page.hint=message;
     }
     void tvCancel(TvAccount a,string id,string title,bool series){
@@ -266,12 +283,83 @@
                str(o,"StartDate").empty() || str(o,"EndDate").empty()){
                 page.hint="The server could not match this program. Refresh the guide.";return;
             }
-            string warning=title+"  /  "+tvDate(o)+"  /  "+a.name()+" DVR defaults";
-            // Post the server's timer, including timezone, padding and series rules.
-            confirmed(series?"Record series":"Record program",warning,[=]{
-                tvRequest(a,"POST",series?"SeriesTimers":"Timers",body,[=](const string&){
-                    tvChanged(a,series?"Series scheduled":"Recording scheduled");
-                });
+            auto planData=std::make_shared<DvrPlan>();
+            planData->provider=a;planData->series=series;
+            planData->title=title;planData->when=tvDate(o);planData->original=body;
+            dvrReview(planData,true);
+        });
+    }
+
+    static bool dvrFlag(const string& field){
+        return field=="RecordNewOnly" || field=="RecordAnyChannel" ||
+               field=="RecordAnyTime" || field=="SkipEpisodesInLibrary";
+    }
+    static string dvrBody(const DvrPlan& plan){
+        if(plan.changes.empty())return plan.original;
+        Json obj(cJSON_ParseWithLength(plan.original.data(),plan.original.size()),cJSON_Delete);
+        if(!cJSON_IsObject(obj.get()))return {};
+        for(auto& kv:plan.changes){
+            bool flag=dvrFlag(kv.first);
+            auto* value=prop(obj.get(),kv.first.c_str());
+            if(value && !cJSON_IsNull(value) && !(flag?cJSON_IsBool(value):cJSON_IsNumber(value)))return {};
+            if(!value){
+                value=flag?cJSON_CreateBool(kv.second):cJSON_CreateNumber(kv.second);
+                if(!value)return {};
+                cJSON_AddItemToObject(obj.get(),kv.first.c_str(),value);
+            }
+            value->type=flag?(kv.second?cJSON_True:cJSON_False):cJSON_Number;
+            value->valuedouble=value->valueint=kv.second;
+        }
+        return asJson(obj.get());
+    }
+    void dvrReview(PlanPtr plan,bool remember,int cursor=0){
+        auto a=plan->provider;
+        string info=plan->title+"   "+plan->when+"   "+a.name();
+        const bool edit=!plan->editId.empty();
+        show(edit?"Edit series":plan->series?"Record series":"Record program",info,remember);
+        add("Cancel","Discard changes","",[this]{back();});
+        add("Confirm",info,plan->changes.empty()?"Server defaults":"Custom",[this,plan,a,edit]{
+            auto body=dvrBody(*plan);
+            if(body.empty()){page.hint="Could not apply recording options. Reopen the program.";return;}
+            string path=plan->series?"SeriesTimers":"Timers";
+            if(edit)path+="/"+plan->editId;
+            back();
+            tvRequest(a,"POST",path,body,[this,a,plan,edit](const string&){
+                tvChanged(a,edit?"Series updated":plan->series?"Series scheduled":"Recording scheduled");
             });
         });
+        Json obj(cJSON_ParseWithLength(plan->original.data(),plan->original.size()),cJSON_Delete);
+        auto setting=[&](string key,string label){
+            auto it=plan->changes.find(key);
+            auto* field=prop(obj.get(),key.c_str());
+            bool flag=dvrFlag(key);
+            const bool keep=key=="KeepUpTo";
+            bool known=it!=plan->changes.end() || (flag?cJSON_IsBool(field):cJSON_IsNumber(field));
+            int value=it!=plan->changes.end()?it->second:field?field->valueint:0;
+            string hint=flag?(value?"On":"Off"):keep?(value?std::to_string(value):"All"):std::to_string(value)+" s";
+            add(label,flag?"Choose whether this rule applies":keep?"Maximum episodes to keep":"Padding in seconds",
+                known?hint:"Server default",[this,plan,key,label,flag,keep]{
+                int focus=page.pos;
+                show(label,"Choose a value or keep the server setting.");
+                auto commit=[this,plan,key,focus](int n){
+                    if(n<0)plan->changes.erase(key);else plan->changes[key]=n;
+                    back();dvrReview(plan,false,focus);
+                };
+                add("Server default","Keep the original value","",[commit]{commit(-1);});
+                if(flag){
+                    add("On","","",[commit]{commit(1);});
+                    add("Off","","",[commit]{commit(0);});
+                }else{
+                    vector<int> options=keep?vector<int>{0,1,3,5,10,20,50}:vector<int>{0,30,60,120,180,300,600,900,1800,3600};
+                    for(int n:options)add(keep?(n?std::to_string(n):"All"):std::to_string(n)+" s","","",[commit,n]{commit(n);});
+                }
+            });
+        };
+        setting("PrePaddingSeconds","Start early");setting("PostPaddingSeconds","End late");
+        if(plan->series){
+            setting("RecordNewOnly","New episodes only");setting("RecordAnyChannel","Any channel");
+            setting("RecordAnyTime","Any time");setting("SkipEpisodesInLibrary","Skip episodes in library");
+            setting("KeepUpTo","Keep episodes");
+        }
+        page.pos=std::clamp(cursor,0,int(page.rows.size())-1);
     }

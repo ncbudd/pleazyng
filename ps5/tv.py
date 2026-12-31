@@ -29,6 +29,11 @@ def generate(out):
             raise ValueError(f"Missing TV design constant {name}")
         return match.group(1)
 
+    guide = (ROOT / "lib/ng/tv/livetv/ng_livetv_guide.dart").read_text()
+    for name in ("channelWidth", "rowHeight", "rowGap", "rulerHeight", "stripHeight", "minutesVisible"):
+        raw = extract(guide, rf"static const double {name} = ([\d.]+);", name)
+        unit = "" if name == "minutesVisible" else "*1.6f"
+        lines.append(f"inline constexpr float guide{name[0].upper()}{name[1:]}={float(raw)}f{unit};")
     for name in ("canvas", "platinum", "platinumBright", "textBody", "textSecondary",
                  "textTertiary", "textQuiet", "neutralAccent"):
         color = extract(palette, rf"Color {name} = Color\(0xFF([\da-fA-F]{{6}})\)", name)

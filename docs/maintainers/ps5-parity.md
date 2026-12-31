@@ -50,6 +50,7 @@ fixtures that need a matching test harness.
 | T06 | Standard and 4K requests with season and destination selection | Verify actual server response, denied permission, pending duplicates, approval and later availability. |
 | S00, S03–S05, S07 | Settings categories, player-backed audio, subtitle and playback options, profile-specific sidebar and Home shortcuts | Verify live player defaults, stream-specific overrides, accessibility, firmware behavior and recovery. |
 | H04, D01–D02, G01 | Watchlist type and known watch state, download folder filters, pending automatic transfer snapshot, recent and favorite remote games | Compare service watchlists, offline reconciliation, interrupted transfers, quality and on-device streaming controls. |
+| L01, L02, L04 | Two-hour Jellyfin and Emby guide with channel paging, program selection, schedule search, favorites and day navigation. Single and series recording rules include padding, episode, time, channel and retention options. | Verify time zones, conflicts and changing listings against real tuners. Check separate IPTV and Xtream guide, replay and timeshift flows. |
 | V10, L07, X06 | Host-side checks only in this change set | Collect console captures, HDMI observations, input latency, sustained frame pacing and simultaneous stream measurements. |
 
 The table identifies changed paths. It does not certify an audit ID as complete.

@@ -1403,6 +1403,8 @@ int main(int argc,char** argv){
     click("Controller game");click("Unfavorite");click("Show games");click("Show games");
     click("Search games");enter("cOnTroLLer");click("Controller game");click("Remove from library");
     assert(h.page.title=="Saved games" && h.page.hint.find("No matching games")!=std::string::npos);
+    assert(plz::Hub::guideTime("2026-12-25T23:30:00.0000000+02:30")==plz::Hub::guideTime("2026-12-25T21:00:00Z"));
+    assert(plz::Hub::guideTime("2026-02-29T12:00:00Z")==-1 && plz::Hub::guideTime("2024-02-29T12:00:00Z")>0);
     // Exercise the actual rail, provider references, server DVR defaults and
     // confirmation screens. Both server families must preserve proxy paths.
     for(bool emby:{false,true}){
@@ -1410,7 +1412,33 @@ int main(int argc,char** argv){
         std::string endpoint=emby?"https://emby.example.org/emby/LiveTv/":"https://jelly.example.org/media/LiveTv/";
         std::string provider=emby?"emby":"jellyfin";
         std::string base="evo://"+provider+"/";
-        h.home();click("Live TV");click(name);click("Channels");
+        h.home();click("Live TV");click(name);click("Program guide");
+        assert(url.find(endpoint+"Channels?")==0);
+        reply(R"({"Items":[{"Id":"239","Name":"Nine","Number":"9"},{"Id":"42","Name":"World"},{"Id":"../x","Name":"Invalid"}]})");
+        assert(url.find("ChannelIds=239,42")!=std::string::npos && url.find("MinEndDate=")!=std::string::npos);
+        int64_t now=std::time(nullptr);
+        auto channel=[&](std::string id,std::string ch,std::string name,int64_t start,int64_t end){
+            return R"({"Id":")"+id+R"(","ChannelId":")"+ch+R"(","Name":")"+name+
+                R"(","StartDate":")"+plz::Hub::guideDate(start)+R"(","EndDate":")"+plz::Hub::guideDate(end)+"\"}";
+        };
+        auto current=channel("20","239","Current",now-3600,now+1200);
+        auto next=channel("21","239","Later",now+1200,now+2800);
+        auto world=channel("22","42","Earth",now-1200,now+1900);
+        reply("{\"TotalRecordCount\":4,\"Items\":["+next+","+current+"]}");
+        assert(url.find("StartIndex=2")!=std::string::npos);
+        reply("{\"TotalRecordCount\":4,\"Items\":["+world+","+current+"]}");
+        auto grid=h.page.guide;
+        assert(grid && grid->stations.size()==2 && grid->stations[0].shows.size()==2 && grid->col==0);
+        h.input(PadButtons::Right);h.input(PadButtons::Cross);
+        assert(h.page.title=="Later" && std::none_of(h.page.rows.begin(),h.page.rows.end(),[](auto& r){return r.label=="Watch channel";}));
+        h.back();assert(h.page.guide==grid && grid->col==1);
+        h.input(PadButtons::Down);assert(grid->row==1 && grid->col==0);
+        h.input(PadButtons::Options);click("Search guide");enter("Curr");click("Current");
+        assert(h.page.guide==grid && grid->row==0 && grid->col==0);
+        h.input(PadButtons::Cross);click("Watch channel");assert(ProviderHostScreen::promoted==base+"tv:239");
+        h.back();h.input(PadButtons::R1);assert(h.busy);
+        h.back();reply("{}");assert(h.page.title==name+" Live TV");
+        click("Channels");
         assert(url.find(endpoint+"Channels?UserId="+(emby?"user2":"user1"))==0);
         assert(header==(emby?"X-Emby-Token: test":"Authorization: MediaBrowser test"));
         reply(R"({"Items":[{"Id":"239","Number":"9","Name":"Nine","CurrentProgram":{"Name":"Climb","Id":"99"}}]})");
@@ -1430,8 +1458,12 @@ int main(int argc,char** argv){
         click("Record program");reply(defaults);click("Confirm");
         assert(url==endpoint+"Timers" && verb=="POST" && post==defaults);
         reply("",403);assert(h.page.hint.find("403")!=std::string::npos);
-        click("Record series");reply(defaults);click("Confirm");
-        assert(verb=="POST" && url==endpoint+"SeriesTimers" && post==defaults);
+        click("Record series");reply(defaults);click("Start early");click("120 s");
+        click("New episodes only");click("On");click("Confirm");
+        assert(post.find("\"PrePaddingSeconds\":120")!=std::string::npos &&
+               post.find("\"RecordNewOnly\":true")!=std::string::npos &&
+               post.find("\"ChannelId\":\"239\"")!=std::string::npos);
+        assert(verb=="POST" && url==endpoint+"SeriesTimers");
         reply("",204);assert(h.page.hint=="Series scheduled");
         for(bool series:{true,false}){
             click(series?"Series recordings":"Scheduled recordings");
@@ -1439,6 +1471,11 @@ int main(int argc,char** argv){
             assert(url==route && verb=="GET");
             reply(R"({"Items":[{"Id":"T91","Name":"Mountain"},{"Id":"../bad","Name":"Hidden"}]})");
             assert(h.page.rows.size()==2);
+            if(series){
+                click("Mountain");click("Edit series");click("Keep episodes");click("5");click("Confirm");
+                assert(verb=="POST" && url==route+"/T91" && post.find("\"KeepUpTo\":5")!=std::string::npos);
+                reply("",403);assert(h.page.hint.find("403")!=std::string::npos);
+            }
             click("Mountain");click("Cancel");assert(!callback);
             click("Mountain");click("Confirm");assert(url==route+"/T91" && verb=="DELETE" && post.empty());
             reply("",204);assert(h.page.title==name+" Live TV");

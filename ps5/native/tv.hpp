@@ -53,6 +53,43 @@ inline std::string formatClock(const std::tm& local,ClockFormat format){
 }
 // Created on demand for one render. Never added to a page, card or cache.
 inline constexpr char keyboardKeys[]="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+struct Guide {
+    struct Program {
+        std::string id,title,episode,info,rating,timer,series;
+        int64_t start=0,end=0;
+        bool repeat=false;
+    };
+    struct Station {
+        std::string id,number,name;
+        std::vector<Program> shows;
+    };
+    std::vector<Station> stations;
+    std::string provider,base,user,name,notice;
+    int64_t from=0;
+    int offset=0,row=0,col=-1;
+    bool more=false,favorites=false;
+    ClockFormat clock=ClockFormat::System;
+    static constexpr int span=int(guideMinutesVisible)*60;
+    static std::string label(int64_t when,ClockFormat format,bool day=false){
+        std::time_t time=std::time_t(when);
+        std::tm local{};
+        if(!localtime_r(&time,&local))return {};
+        if(!day)return formatClock(local,format);
+        char date[64]{};
+        return std::strftime(date,sizeof date,"%a %d %b",&local)?date:"";
+    }
+    void nearest(int64_t anchor){
+        col=-1;
+        if(size_t(row)>=stations.size())return;
+        const auto& programs=stations[row].shows;
+        int64_t best=span+1;
+        for(size_t i=0;i<programs.size();++i){
+            auto& p=programs[i];
+            int64_t delta=anchor<p.start?p.start-anchor:anchor>=p.end?anchor-p.end+1:0;
+            if(delta<best){best=delta;col=int(i);}
+        }
+    }
+};
 struct Panel {
     struct Line {std::string title,description,badge;bool selected=false;};
     std::string title,hint,heading,query;

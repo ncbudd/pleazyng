@@ -289,6 +289,68 @@ static void pleazyngCard(DrawList &list,const Context &ctx,const plztv::Poster &
     }
 }
 
+extern "C" const plztv::Guide *pleazyng_guide();
+static bool pleazyngGuide(DrawList& list,const Context& ctx){
+    using namespace plztv;
+    auto g=pleazyng_guide();
+    if(!g || size_t(g->row)>=g->stations.size())return false;
+    const auto& f=ctx.fonts;
+    const auto& p=ctx.palette;
+    const auto ink=Color::rgb(canvas),accent=Color::rgb(neutralAccent);
+    const float x=contentLeft,right=1920.f-contentRightInset;
+    float grid=x+guideChannelWidth+guideRowGap,top=guideStripHeight+104;
+    const float scale=pleazyng_appearance()->textScale();
+    const float height=guideRowHeight*scale,pitch=height+guideRowGap;
+    const int count=std::max(1,int((992-top)/pitch));
+    int first=std::clamp(g->row-count/2,0,std::max(0,int(g->stations.size())-count));
+    const int64_t now=std::time(nullptr);
+    auto px=[&](int64_t when){return grid+float(when-g->from)*(right-grid)/Guide::span;};
+    auto label=[&](const std::string& s,float xx,float y,float size,float w,Color color){
+        if(w>24)ui::text(list,f.semibold,fit(f.semibold,s,size,w),xx,y,size,color);
+    };
+    list.rounded_rect({0,0,1920,1080},0,ink);
+    if(!pleazyng_appearance()->solid)list.glow({x,-250,600,415},180,600,accent.with_alpha(.14f));
+    const auto& ch=g->stations[g->row];
+    const auto* v=size_t(g->col)<ch.shows.size()?&ch.shows[g->col]:nullptr;
+    label(g->name+"   /   "+(g->favorites?"Favorites":"Program guide")+"   ·   "+Guide::label(g->from,g->clock,true),x,64,24,right-x,p.text_muted);
+    label(v?v->title:ch.name,x,127,45,right-x,kWhite);
+    std::string sub=ch.number+"  "+ch.name;
+    if(v)sub+="     "+Guide::label(v->start,g->clock)+" – "+Guide::label(v->end,g->clock)+"     "+v->episode+"   "+v->rating;
+    label(sub,x,174,25,right-x,kWhite);
+    label(!g->notice.empty()?g->notice:v?v->info:"Cross   Channel options",x,218,23,right-x,p.text_muted);
+    label("Channels",x,top-guideRulerHeight*.54f,22,guideChannelWidth,p.text_muted);
+    for(int n=0;n<Guide::span;n+=1800){
+        float tick=px(g->from+n);
+        label(Guide::label(g->from+n,g->clock),tick+8,top-guideRulerHeight*.54f,22,320,p.text_muted);
+        list.rounded_rect({tick,top,1,pitch*count},0,kWhite.with_alpha(.11f));
+    }
+    auto tile=[&](float start,float y,float w,std::string title,bool active,bool current,bool scheduled){
+        if(w<3)return;
+        const Rect box{start,y,w,height};
+        list.rounded_rect(box,std::min(12.f,w*.25f),active?kWhite:current?accent.with_alpha(.23f):p.surface);
+        if(active && pleazyng_appearance()->strongFocus)list.bordered_rect(box.inset(-4),14,ink.with_alpha(0),3,accent);
+        if(scheduled && w>24)list.rounded_rect({start+10,y+9,10,10},5,Color::rgb(0xf05262));
+        label(title,start+14,y+height*.62f,22*scale,w-26,active?ink:kWhite);
+    };
+    for(int i=first;i<std::min(int(g->stations.size()),first+count);++i){
+        const auto& station=g->stations[i];
+        float y=top+(i-first)*pitch;
+        tile(x,y,guideChannelWidth,station.number+"  "+station.name,i==g->row && g->col<0,false,false);
+        if(station.shows.empty())label("No listings",grid+16,y+height*.61f,22,530,p.text_muted);
+        for(int j=0;j<int(station.shows.size());++j){
+            auto& cell=station.shows[j];
+            float start=std::max(grid,px(cell.start)),end=std::min(right,px(cell.end));
+            bool selected=i==g->row && j==g->col;
+            tile(start,y,std::max(selected?3.f:0.f,end-start-guideRowGap),cell.title,selected,
+                cell.start<=now && cell.end>now,!cell.timer.empty() || !cell.series.empty());
+        }
+    }
+    if(now>=g->from && now<g->from+Guide::span)
+        list.rounded_rect({px(now),top-9,3,count*pitch+9},1.5f,Color::rgb(0xf05262));
+    label("Cross   Details       Triangle   Now       L1 / R1   Time       L2 / R2   Day       Options   Search and channels       Circle   Back",
+        x,1042,22,right-x,p.text_muted);
+    return true;
+}
 extern "C" const plztv::Gallery *pleazyng_gallery();
 static bool pleazyngGallery(DrawList &list,const Context &ctx){
     using namespace plztv;
