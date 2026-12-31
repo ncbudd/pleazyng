@@ -154,7 +154,9 @@ single 31-minute silent timeline. It exercises SDR cadence only. Use
 independent titles for multiview and real layered media for FEL.
 
 For a repeatable multiview run, use the same server command with
-`--grid h264` or `--grid hevc` in place of `--long hevc`. Allow about
+`--grid h264`, `--grid hevc` or `--grid pq` in place of `--long hevc`.
+The PQ option needs FFmpeg with zscale and a 10-bit libx265 encoder.
+It converts the moving pattern to BT.2020 PQ before encoding. Allow about
 5 GB of temporary space. Open `/grid-1.mp4` through `/grid-4.mp4` as
 separate sources. Each 31-minute 4K24 stream has a different banner,
 one to four white bars and a 220, 440, 660 or 880 Hz pulse during the
@@ -172,6 +174,22 @@ check on the lab host.
 ```sh
 python3 hardware.py grid last-grid.json last-soak.json --fps 24
 ```
+
+For Switch 2 with four PQ feeds, verify the software HEVC path and HDR
+presentation together. The grid report counts decoder and color routes per
+pane and swaps once per display refresh. Older reports can still establish
+cadence, but cannot satisfy these additional requirements.
+
+```sh
+python3 hardware.py grid last-grid.json last-soak.json --fps 24 --require hevcSoftware baseTenBit nativeHdr
+```
+
+Use `hevcHardware` in place of `hevcSoftware` only to check a hardware
+decoder. Even one software picture on any pane fails that check. Native
+HDR counters cover the compositor. Verify the HDMI signal independently.
+To measure concurrent CPU decode on a development host, run
+`python3 -m scripts.qa.console_replay . --test grid --codec pq --seconds 60`
+from the checkout. This generates its own clips and reports host timing only.
 
 This checks for four UHD sources, decoder or presenter evidence, an
 uninterrupted 30-minute run and source counts at the specified cadence.

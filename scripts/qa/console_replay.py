@@ -58,10 +58,12 @@ def grid(directory, codec, seconds):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kit", type=Path, help="Unpacked hardware-test-kit directory")
-    parser.add_argument("--codec", choices=["h264", "hevc", "both"], default="both")
+    parser.add_argument("--codec", choices=["h264", "hevc", "pq", "both"], default="both")
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--test", choices=["motion", "grid", "both"], default="both")
     args = parser.parse_args()
+    if args.codec == "pq" and args.test != "grid":
+        parser.error("Use --test grid for the 10-bit PQ fixture")
     if not 4 <= args.seconds <= 1860 or args.seconds % 4:
         parser.error("Use a multiple of four seconds between 4 and 1860")
     root = Path(__file__).resolve().parents[2]

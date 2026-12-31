@@ -233,6 +233,9 @@ class Counters(unittest.TestCase):
                      serverConverted=0, elapsedMs=1805000, tenBit=43157)
         self.assertFalse(hardware.check_single(stats, timing, "fel", 24000/1001, ["tenBit"]))
         self.assertTrue(hardware.check_single(dict(stats, tenBit=1), timing, "fel", 24000/1001, ["tenBit"]))
+        routed = dict(stats, hevcHardware=0, hevcSoftware=43157, displayQueried=1, hdrFormats=3, toneMapped=0)
+        self.assertFalse(hardware.check_single(routed, timing, "fel", 24000/1001, ["hevcSoftware"]))
+        self.assertTrue(hardware.check_single(routed, timing, "fel", 24000/1001, ["hevcHardware"]))
         stats.update(fel=0, tenBit=0, midpoints=42000)
         timing.update(fel4kMs=0, neural4kMs=1800000)
         self.assertFalse(hardware.check_single(stats, timing, "neural", 24000/1001))
@@ -280,6 +283,22 @@ class Counters(unittest.TestCase):
         timing["platform"] = "switch2"
         self.assertEqual(hardware.check_grid(switch, timing), [])
         self.assertTrue(hardware.check_grid(switch, timing, require=["d3d11va"]))
+        requirements = ["hevcHardware", "nativeHdr", "baseTenBit"]
+        self.assertTrue(hardware.check_grid(switch, timing, require=requirements))
+        measured = dict(switch, hdrSwaps=43201, hdrSwapFailures=0, panes=[
+            dict(p, hevcHardware=43200, hevcSoftware=0, nativeHdr=43199, hdrFallbacks=0,
+                 tenBit=0, baseTenBit=43200, toneMapped=1, unmappedTenBit=0) for p in switch["panes"]])
+        self.assertEqual(hardware.check_grid(measured, timing, require=requirements), [])
+        for changes in (dict(hdrSwaps=43198), dict(hdrSwapFailures=1)):
+            self.assertTrue(hardware.check_grid(dict(measured, **changes), timing, require=requirements))
+        for change in (dict(hevcHardware=43199, hevcSoftware=1), dict(hdrFallbacks=1)):
+            bad = [dict(p, **change) if p["index"] == 2 else p for p in measured["panes"]]
+            issues = hardware.check_grid(dict(measured, panes=bad), timing, require=requirements)
+            self.assertEqual(len(issues), 1)
+            self.assertTrue(issues[0].startswith("pane 3 "))
+        del measured["panes"][0]["nativeHdr"]
+        with self.assertRaises(ValueError):
+            hardware.check_grid(measured, timing)
         # Staggered pane starts do not make the last pane's cadence invalid.
         switch["panes"][0].update(decoded=44400, shown=44400)
         self.assertFalse(hardware.check_grid(switch, timing))

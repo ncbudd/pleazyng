@@ -71,7 +71,18 @@ def ffmpeg(directory, *args):
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], cwd=directory, check=True)
 
 
+HDR10_PARAMS = ("pools=2:frame-threads=2:log-level=error:repeat-headers=1:hdr10=1:colorprim=bt2020:"
+                "transfer=smpte2084:colormatrix=bt2020nc:master-display="
+                "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400")
+
+
 def uhd_encoder(codec):
+    if codec == "pq":
+        # Convert the moving 709 test pattern to limited-range 10-bit PQ.
+        return ["-vf", "zscale=pin=709:tin=709:min=709:rin=limited:p=2020:t=smpte2084:"
+                "m=2020_ncl:r=limited:npl=203,format=yuv420p10le",
+                "-c:v", "libx265", "-tag:v", "hvc1", "-x265-params",
+                HDR10_PARAMS + ":scenecut=0:open-gop=0"]
     return (["-c:v", "libx264", "-x264-params", "threads=4:scenecut=0:colorprim=bt709:transfer=bt709:colormatrix=bt709"] if codec == "h264" else
                    ["-c:v", "libx265", "-tag:v", "hvc1", "-x265-params",
                     "pools=2:frame-threads=2:log-level=error:scenecut=0:open-gop=0:colorprim=bt709:transfer=bt709:colormatrix=bt709"])
@@ -79,8 +90,9 @@ def uhd_encoder(codec):
 
 def grid_media(folder, codec, seconds=1860):
     """Four independent closed GOPs. Repeat only video packets, keeping AAC continuous."""
-    if codec not in ("h264", "hevc") or seconds < 4 or seconds % 4:
+    if codec not in ("h264", "hevc", "pq") or seconds < 4 or seconds % 4:
         raise ValueError("Invalid grid fixture request")
+    pixel = "yuv420p10le" if codec == "pq" else "yuv420p"
     paths = {}
     for index, color in enumerate(("red", "yellow", "green", "blue"), start=1):
         base = folder / "gop.mp4"
@@ -92,7 +104,7 @@ def grid_media(folder, codec, seconds=1860):
                    f"drawbox=y=0:w=iw:h=520:t=fill:color={color}{marks},"
                    "drawbox=y=ih-160:w=iw:h=160:t=fill:color=white:enable='lt(mod(t,1),0.10)'")
         ffmpeg(folder, "-f", "lavfi", "-i", pattern, *uhd_encoder(codec), "-g", "96", "-bf", "0",
-               "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-b:v", "3M", "-maxrate", "4M",
+               "-pix_fmt", pixel, "-preset", "ultrafast", "-b:v", "3M", "-maxrate", "4M",
                "-bufsize", "4M", "-color_range", "tv", base.name)
         sound = (f"sine=frequency={220*index}:sample_rate=48000:duration={seconds},"
                  "volume='if(lt(mod(t,1),0.10),0.5,0)':eval=frame")
@@ -103,8 +115,12 @@ def grid_media(folder, codec, seconds=1860):
         dest = (folder / name).resolve()
         video, audio = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_streams",
                                                            "-of", "json", str(dest)]))["streams"]
-        if (video["codec_name"] != codec or (video["width"], video["height"]) != (3840, 2160)
-                or video["color_transfer"] != "bt709" or int(video["nb_frames"]) != seconds*24
+        if (video["codec_name"] != ("hevc" if codec == "pq" else codec)
+                or video["pix_fmt"] != pixel
+                or (codec == "pq" and (video["color_primaries"], video["color_space"], video["color_range"])
+                    != ("bt2020", "bt2020nc", "tv"))
+                or (video["width"], video["height"]) != (3840, 2160)
+                or video["color_transfer"] != ("smpte2084" if codec == "pq" else "bt709") or int(video["nb_frames"]) != seconds*24
                 or abs(float(video["duration"])-seconds) > .01 or audio["codec_name"] != "aac"
                 or audio["channels"] != 2 or abs(float(audio["duration"])-seconds) > .05):
             raise ValueError("Grid video or audio failed verification")
@@ -153,12 +169,9 @@ def media(folder):
     row = b"".join(pq(n).to_bytes(2, "little") * 480 for n in [0, 1, 10, 100, 203, 400, 1000, 0])
     raw = folder / "frame.raw"
     raw.write_bytes(row * 2160 + b"\x00\x02" * (3840 * 1080))
-    params = ("pools=2:frame-threads=2:log-level=error:repeat-headers=1:hdr10=1:colorprim=bt2020:"
-              "transfer=smpte2084:colormatrix=bt2020nc:master-display="
-              "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400")
     ffmpeg(folder, "-stream_loop", "-1", "-f", "rawvideo", "-pixel_format", "yuv420p10le",
            "-video_size", "3840x2160", "-framerate", "24", "-i", raw.name, *tone, "-t", "8",
-           "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", params, "-g", "48",
+           "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", HDR10_PARAMS, "-g", "48",
            "-tag:v", "hvc1", "-c:a", "aac", "-movflags", "+faststart", "pq.mp4")
     raw.unlink()
     (folder / "channels.m3u").write_text("#EXTM3U\n" + "".join(
@@ -572,14 +585,16 @@ def check_pair(data, timing, fps):
     return []
 
 
-def counters(data, expect):
+def counters(data, expect, *, pane=False):
     device = data["platform"]
     common = {"schema", "error", "fel", "rpuOnly", "midpoints"}
     if device == "switch2":
         fields = common | {"decoded", "shown", "dropped", "midpointMisses", "seeks",
                            "rebuffers", "serverConverted", "elapsedMs"}
         fields.update(k for k in ("tenBit", "baseTenBit") if k in data)
-        route = {"hevcHardware", "hevcSoftware", "toneMapped", "displayQueried", "hdrFormats"}
+        route = {"hevcHardware", "hevcSoftware", "toneMapped"}
+        if not pane:
+            route.update(("displayQueried", "hdrFormats"))
         hdr = {"nativeHdr", "hdrFallbacks", "hdrSwaps", "hdrSwapFailures", "unmappedTenBit"}
         if hdr.intersection(data):
             fields.update(hdr | route | {"baseTenBit"})
@@ -604,9 +619,9 @@ def counters(data, expect):
         raise ValueError("Inconsistent picture counts")
     if data.get("toneMapped", 0) > frames:
         raise ValueError("Inconsistent SDR tone mapping count")
-    if device == "switch2" and "displayQueried" in data:
-        if data["displayQueried"] > 1 or data["hdrFormats"] > 3 or (
-                not data["displayQueried"] and data["hdrFormats"]):
+    if device == "switch2" and "hevcHardware" in data:
+        if not pane and (data["displayQueried"] > 1 or data["hdrFormats"] > 3 or (
+                not data["displayQueried"] and data["hdrFormats"])):
             raise ValueError("Invalid Switch 2 display capabilities")
         if data["hevcHardware"] + data["hevcSoftware"] > frames:
             raise ValueError("Inconsistent HEVC picture counts")
@@ -682,6 +697,10 @@ def soak(data, route):
     return issues
 
 
+PROCESSING_REQUIREMENTS = ("fel", "gpu", "d3d11va", "hevcHardware", "hevcSoftware",
+                     "nativeHdr", "baseTenBit", "tenBit", "toneMapped")
+
+
 def check_single(data, timing, route, fps=24, require=()):
     """Require both a continuous measured interval and full-session picture evidence."""
     if route not in ("fel", "neural") or type(fps) not in (int, float) or not 19 <= fps <= 61:
@@ -692,7 +711,7 @@ def check_single(data, timing, route, fps=24, require=()):
     issues = soak(timing, route) + check_pair(data, timing, fps)
     features = ["fel" if route == "fel" else "midpoints"]
     for key in require:
-        if key not in ("tenBit", "toneMapped", "nativeHdr", "gpu", "d3d11va", "fel"):
+        if key not in PROCESSING_REQUIREMENTS:
             raise ValueError("Unknown processing requirement")
         if key not in features:
             features.append(key)
@@ -866,14 +885,22 @@ def check_grid(data, timing, fps=24, require=()):
     if type(fps) not in (int, float) or not 19 <= fps <= 61:
         raise ValueError("Invalid frame rate")
     issues = soak(timing, "grid") + check_pair(data, timing, fps)
-    if any(key not in ("gpu", "d3d11va", "fel") for key in require):
+    if any(key not in PROCESSING_REQUIREMENTS for key in require):
         raise ValueError("Unknown pane processing requirement")
     if timing["breaks"] or timing["observedMs"] != timing["grid4kMs"]:
         issues.append("timing interrupted or mixed playback paths during this session")
     counts = []
     expected = {"schema", "platform", "panes"} | session_fields(data)
+    swaps = {"hdrSwaps", "hdrSwapFailures"}
+    routes = {"hevcHardware", "hevcSoftware", "tenBit", "baseTenBit", "nativeHdr",
+              "hdrFallbacks", "toneMapped", "unmappedTenBit"}
+    measured = device == "switch2" and bool(swaps.intersection(data))
     if device == "switch2":
         expected.add("audioPane")
+        if measured:
+            expected.update(swaps)
+            if any(type(data.get(k)) is not int or not 0 <= data[k] < 2**63 for k in swaps):
+                raise ValueError("Invalid HDR swap counters")
     panes = data["panes"]
     if set(data) != expected or not isinstance(panes, list) or not 1 <= len(panes) <= 4:
         raise ValueError("Invalid pane list")
@@ -888,10 +915,16 @@ def check_grid(data, timing, fps=24, require=()):
             if type(index) is not int or not 0 <= index < 4 or index in indices:
                 raise ValueError("Invalid or duplicate pane index")
             indices.add(index)
-            if set(row) != {"index", "width", "height", "decoded", "shown", "fel", "rpuOnly",
-                            "dropped", "midpoints", "midpointMisses"}:
+            fields = {"index", "width", "height", "decoded", "shown", "fel", "rpuOnly",
+                      "dropped", "midpoints", "midpointMisses"}
+            if measured:
+                fields.update(routes)
+            if set(row) != fields:
                 raise ValueError("Invalid presenter counters")
             values = {k: v for k, v in row.items() if k not in ("index", "width", "height")}
+            if measured:
+                # All four panes share a single display swap on each refresh.
+                values.update({k: data[k] for k in swaps})
             values.update(seeks=0, rebuffers=0, serverConverted=0, elapsedMs=0)
             width, height, count = row["width"], row["height"], row["shown"]
         else:
@@ -912,7 +945,7 @@ def check_grid(data, timing, fps=24, require=()):
                     "rpuOnly", "midpoints", "d3d11va", "gpu", "overBudget", "peakUs"}:
                 raise ValueError("Invalid decoder counters")
             width, height, count = values["width"], values["height"], values["sourceFrames"]
-        for issue in counters(dict(values, schema=1, platform=device, error=0), require):
+        for issue in counters(dict(values, schema=1, platform=device, error=0), require, pane=True):
             issues.append(f"pane {index+1} {issue}")
         if device == "xbox":
             if values["peakUs"] == 0 or values["peakUs"] > 1000000 / fps + 1:
@@ -958,7 +991,7 @@ def main():
     server.add_argument("--cert", type=Path, help="PEM chain for direct TLS. Omit when using an HTTPS reverse proxy.")
     server.add_argument("--key", type=Path, help="PEM key for direct TLS")
     generated = server.add_mutually_exclusive_group()
-    generated.add_argument("--grid", choices=("hevc", "h264"), help="Four distinct 31-minute UHD videos with audio")
+    generated.add_argument("--grid", choices=("hevc", "h264", "pq"), help="Four distinct 31-minute UHD videos with audio")
     generated.add_argument("--long", choices=("hevc", "h264"), help="Build and serve a temporary 31-minute UHD test")
     stats = commands.add_parser("counters")
     stats.add_argument("file", type=Path)
@@ -973,12 +1006,12 @@ def main():
     single.add_argument("timing", type=Path)
     single.add_argument("--expect", choices=("fel", "neural"), required=True)
     single.add_argument("--fps", type=float, required=True, help="Actual source cadence before interpolation")
-    single.add_argument("--require", nargs="+", choices=("tenBit", "toneMapped", "nativeHdr", "gpu", "d3d11va", "fel"), default=[])
+    single.add_argument("--require", nargs="+", choices=PROCESSING_REQUIREMENTS, default=[])
     grid_check = commands.add_parser("grid", help="Review a four-pane UHD run against its timed report")
     grid_check.add_argument("panes", type=Path)
     grid_check.add_argument("timing", type=Path)
     grid_check.add_argument("--fps", type=float, default=24, help="Source cadence shared by all four clips")
-    grid_check.add_argument("--require", nargs="+", choices=("fel", "gpu", "d3d11va"), default=[],
+    grid_check.add_argument("--require", nargs="+", choices=PROCESSING_REQUIREMENTS, default=[],
                             help="Require each processing path on every picture in all four panes")
     timed = commands.add_parser("soak")
     timed.add_argument("file", type=Path)
