@@ -119,6 +119,68 @@ static void check_adaptive_sampling(void){
     }
 }
 
+// Compare the GPU staging kernels with the scalar formulas on unpadded
+// decoder rows, including a two-pixel tail, chroma motion and reflection.
+static void check_gpu_staging(void){
+    const int w=102,h=94,pw=112,ph=96;
+    plz_refinement *r=av_mallocz(sizeof(*r));assert(r);
+    r->delta=av_malloc(3*w*h);assert(r->delta);
+    plz_compute gpu={.width=pw,.height=ph,.input=av_malloc(pw*ph*8*sizeof(float)),
+                     .output=av_malloc(pw*ph*4*sizeof(float))};
+    float *expected=av_malloc(pw*ph*8*sizeof(float));
+    assert(gpu.input && gpu.output && expected);
+    for(int i=0;i<pw*ph*4;i++)gpu.output[i]=((i*31%257)-128)/512.f;
+    for(int i=0;i<42;i++)if(i%7 && i%7<6 && i/7 && i/7<5)
+        r->field[i]=(plz_flow){i%2?-3:4,i%3?2:-1,i==8?256:(i*67)%257};
+    for(int ten=0;ten<=1;ten++){
+        AVFrame f[2]={0};
+        for(int k=0;k<2;k++){
+            f[k].format=ten?AV_PIX_FMT_YUV420P10LE:AV_PIX_FMT_YUV420P;
+            f[k].width=w;f[k].height=h;
+            for(int c=0;c<3;c++){
+                int size=(w>>!!c)*(h>>!!c);
+                f[k].linesize[c]=(w>>!!c)*(1+ten);
+                f[k].data[c]=malloc(size*(1+ten));assert(f[k].data[c]);
+                for(int i=0;i<size;i++){
+                    int code=(i*191+k*97+c*89)&(ten?1023:255);
+                    if(ten)((uint16_t*)f[k].data[c])[i]=code;
+                    else f[k].data[c][i]=code;
+                }
+            }
+        }
+        for(int full=0;full<=1;full++)for(int hd=0;hd<=1;hd++){
+            plz_refine_job j={.r=r,.a=f,.b=f+1,.width=w,.height=h,.kr=hd?.2126f:.299f,
+                .kb=hd?.0722f:.114f,.yscale=full?255:219,.cscale=full?255:224,
+                .black=full?0:16,.factor=1,.count=ph,.scale=ten?4:1,.gpu=&gpu};
+            float *actual=gpu.input;gpu.input=expected;
+            for(int k=0;k<2;k++)plz_align(r,f+k,k?1:-1,j.kr,j.kb,j.yscale,j.cscale,j.black,0,ph,&gpu,1);
+            gpu.input=actual;
+            plz_prepare_input(&j);
+            for(int i=0;i<pw*ph*8;i++)assert(fabsf(gpu.input[i]-expected[i])<1e-6f);
+            j.count=h/2;
+            plz_residual(&j,0,1);
+            assert(!j.invalid[0]);
+            for(int y=0;y<h;y+=2)for(int x=0;x<w;x+=2){
+                float u=0,v=0;
+                for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++){
+                    const float *s=gpu.output+4*((y+dy)*pw+x+dx);
+                    float l=j.kr*s[0]+(1-j.kr-j.kb)*s[1]+j.kb*s[2];
+                    assert(r->delta[(y+dy)*w+x+dx]==plz_delta(l*j.yscale,j.scale));
+                    u+=s[2]-l;v+=s[0]-l;
+                }
+                int pos=w*h+(y/2)*(w/2)+x/2;
+                assert(r->delta[pos]==plz_delta(u*j.cscale/(8*(1-j.kb)),j.scale));
+                assert(r->delta[pos+w*h/4]==plz_delta(v*j.cscale/(8*(1-j.kr)),j.scale));
+            }
+            gpu.output[4*(pw+7)+2]=NAN;
+            plz_residual(&j,0,1);assert(j.invalid[0]);
+            gpu.output[4*(pw+7)+2]=0;
+        }
+        for(int k=0;k<2;k++)for(int c=0;c<3;c++)free(f[k].data[c]);
+    }
+    av_free(gpu.input);av_free(gpu.output);av_free(expected);av_free(r->delta);av_free(r);
+}
+
 static void check_reflected_input(void){
     AVFrame *a=picture(0),*b=picture(4);
     plz_refinement *r=av_mallocz(sizeof(*r));assert(r);
@@ -310,7 +372,7 @@ int main(int argc,char **argv){
     int samples=pixel?atoi(pixel):4;
     assert(samples>=1 && samples<=43200);
     check_uhd(PLZ_PIXEL_QUALITY,samples);
-    check_search();check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();
+    check_search();check_gpu_staging();check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();
     int flags=av_get_cpu_flags();
     if(flags&AV_CPU_FLAG_AVX2){
         av_force_cpu_flags(flags&~AV_CPU_FLAG_AVX2);

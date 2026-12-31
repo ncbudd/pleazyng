@@ -365,6 +365,13 @@ Graph timing excludes alignment, upload, readback and the final YUV correction. 
 to print per-layer GPU timestamps when diagnosing a slow graph. Use the
 default run for whole-graph timing comparisons.
 
+Full-resolution GPU playback prepares both motion-aligned RGB inputs
+in a single pass over the destination. Its SSE2 output conversion handles
+four 2 × 2 chroma blocks together and uses the scalar formula for any
+remaining pairs. The motion tests compare these paths with scalar results
+for tight 8-bit and 10-bit rows, reflected edges, both color ranges and
+BT.601/BT.709. Time these stages separately from the graph and copies.
+
 Three paired RX 9070 XT host runs compared the previous shader with the
 new input layout and direct weight reads. Median 4K graph time fell from
 86.60 to 73.57 ms for ANVIL-S and from 156.51 to 131.85 ms for ANVIL-M.

@@ -165,9 +165,88 @@ typedef struct {
     plz_compute *gpu;
 } plz_refine_job;
 
+// Four adjacent Y values or two 4:2:0 samples. Limit reads to the visible
+// row even for a final two-pixel fragment or a tightly packed decoder plane.
+static inline __m128i plz_plane4(const uint8_t *src,int ten,int chroma,int tail){
+    __m128i v;
+    if(ten){
+        if(!chroma && !tail)v=_mm_loadl_epi64((const __m128i*)src);
+        else if(chroma && tail){uint16_t a;memcpy(&a,src,2);v=_mm_cvtsi32_si128(a);}
+        else {int a;memcpy(&a,src,4);v=_mm_cvtsi32_si128(a);}
+    }else{
+        if(!chroma && !tail){int a;memcpy(&a,src,4);v=_mm_cvtsi32_si128(a);}
+        else if(chroma && tail)v=_mm_cvtsi32_si128(*src);
+        else {uint16_t a;memcpy(&a,src,2);v=_mm_cvtsi32_si128(a);}
+        v=_mm_unpacklo_epi8(v,_mm_setzero_si128());
+    }
+    return chroma?_mm_unpacklo_epi16(v,v):v;
+}
+
+static inline __m128 plz_clip_rgb(__m128 v){
+    return _mm_min_ps(_mm_set1_ps(1),_mm_max_ps(_mm_setzero_ps(),v));
+}
+
+// Fuse both sources into one sequential pass over the GPU input. Combining
+// the original and displaced samples in 32-bit lanes preserves all ten bits.
+static void plz_gpu_pair(plz_refine_job *p,int first,int end){
+    const int width=p->a->width,pitch=(width+15)/16,ten=p->a->format==AV_PIX_FMT_YUV420P10LE;
+    const __m128 unit=_mm_set1_ps(ten?1.f/1024:1.f/256);
+    const __m128 kr=_mm_set1_ps(p->kr),kb=_mm_set1_ps(p->kb);
+    for(int row=first;row<end;row++){
+        int y=plz_reflect(row,p->a->height);
+        float *dst=p->gpu->input+(size_t)row*p->gpu->width*8;
+        for(int tile=0;tile<width;tile+=16){
+            plz_flow flow=p->r->field[(y/16)*pitch+tile/16];
+            __m128i weights=_mm_set1_epi32((flow.confidence<<16)|(256-flow.confidence));
+            const uint8_t *base[2][3];
+            int offset[2][3];
+            for(int side=0;side<2;side++){
+                const AVFrame *f=side?p->b:p->a;
+                for(int c=0;c<3;c++){
+                    int sub=!!c,stride=f->linesize[c];
+                    base[side][c]=f->data[c]+(y>>sub)*stride;
+                    offset[side][c]=(side?1:-1)*((flow.dy/(1<<sub))*stride+(flow.dx/(1<<sub))*(1+ten));
+                }
+            }
+            for(int x=tile;x<tile+16 && x<width;x+=4){
+                int tail=x+4>width;
+                __m128 rgb[8];
+                for(int side=0;side<2;side++){
+                    __m128 value[3];
+                    for(int c=0;c<3;c++){
+                        const uint8_t *src=base[side][c]+(x>>!!c)*(1+ten);
+                        __m128i a=plz_plane4(src,ten,!!c,tail);
+                        __m128i b=plz_plane4(src+offset[side][c],ten,!!c,tail);
+                        value[c]=_mm_mul_ps(unit,_mm_cvtepi32_ps(_mm_madd_epi16(_mm_unpacklo_epi16(a,b),weights)));
+                    }
+                    __m128 l=_mm_div_ps(_mm_sub_ps(value[0],_mm_set1_ps(p->black)),_mm_set1_ps(p->yscale));
+                    __m128 u=_mm_div_ps(_mm_sub_ps(value[1],_mm_set1_ps(128)),_mm_set1_ps(p->cscale));
+                    __m128 v=_mm_div_ps(_mm_sub_ps(value[2],_mm_set1_ps(128)),_mm_set1_ps(p->cscale));
+                    __m128 red=_mm_add_ps(l,_mm_mul_ps(_mm_set1_ps(2*(1-p->kr)),v));
+                    __m128 blue=_mm_add_ps(l,_mm_mul_ps(_mm_set1_ps(2*(1-p->kb)),u));
+                    __m128 green=_mm_sub_ps(_mm_sub_ps(l,_mm_mul_ps(kr,red)),_mm_mul_ps(kb,blue));
+                    rgb[3*side]=plz_clip_rgb(red);
+                    rgb[3*side+1]=plz_clip_rgb(_mm_div_ps(green,_mm_set1_ps(1-p->kr-p->kb)));
+                    rgb[3*side+2]=plz_clip_rgb(blue);
+                }
+                rgb[6]=rgb[7]=_mm_setzero_ps();
+                _MM_TRANSPOSE4_PS(rgb[0],rgb[1],rgb[2],rgb[3]);
+                _MM_TRANSPOSE4_PS(rgb[4],rgb[5],rgb[6],rgb[7]);
+                for(int j=0;j<(tail?2:4);j++){
+                    _mm_storeu_ps(dst+(x+j)*8,rgb[j]);
+                    _mm_storeu_ps(dst+(x+j)*8+4,rgb[j+4]);
+                }
+            }
+        }
+        for(int x=width;x<p->gpu->width;x++)
+            memcpy(dst+x*8,dst+plz_reflect(x,width)*8,8*sizeof(float));
+    }
+}
+
 static void plz_prepare_pair(void *arg,int job,int jobs){
     plz_refine_job *p=arg;
     int first=p->first+p->count*job/jobs,end=p->first+p->count*(job+1)/jobs;
+    if(p->gpu && p->factor==1){plz_gpu_pair(p,first,end);return;}
     plz_align(p->r,p->a,-1,p->kr,p->kb,p->yscale,p->cscale,p->black,first,end,p->gpu,p->factor);
     plz_align(p->r,p->b, 1,p->kr,p->kb,p->yscale,p->cscale,p->black,first,end,p->gpu,p->factor);
 }
@@ -197,6 +276,51 @@ static void plz_prepare_input(plz_refine_job *p){
     }
 }
 
+static inline __m128i plz_delta4(__m128 value,int scale){
+    __m128 clipped=_mm_min_ps(_mm_set1_ps(16),_mm_max_ps(_mm_set1_ps(-16),value));
+    return _mm_cvtps_epi32(_mm_mul_ps(clipped,_mm_set1_ps(scale)));
+}
+
+static inline int plz_finite4(__m128 value){
+    __m128i mask=_mm_set1_epi32(0x7f800000);
+    __m128i exp=_mm_and_si128(_mm_castps_si128(value),mask);
+    return !_mm_movemask_epi8(_mm_cmpeq_epi32(exp,mask));
+}
+
+// Each vector holds four independent 2x2 chroma blocks. Sum their samples
+// in raster order, just like the scalar tail, before rounding to a code.
+static int plz_gpu_residual8(const plz_refine_job *p,const float *lines[2],int x,int y){
+    int w=p->width,h=p->height;
+    int16_t *delta=p->r->delta;
+    __m128 u=_mm_setzero_ps(),v=_mm_setzero_ps();
+    for(int j=0;j<2;j++){
+        __m128i codes[2];
+        for(int i=0;i<2;i++){
+            const float *src=lines[j]+4*(x+i);
+            __m128 red=_mm_loadu_ps(src),green=_mm_loadu_ps(src+8);
+            __m128 blue=_mm_loadu_ps(src+16),pad=_mm_loadu_ps(src+24);
+            _MM_TRANSPOSE4_PS(red,green,blue,pad);
+            __m128 l=_mm_add_ps(_mm_mul_ps(red,_mm_set1_ps(p->kr)),
+                                _mm_mul_ps(green,_mm_set1_ps(1-p->kr-p->kb)));
+            l=_mm_add_ps(l,_mm_mul_ps(blue,_mm_set1_ps(p->kb)));
+            if(!plz_finite4(l))return 0;
+            codes[i]=plz_delta4(_mm_mul_ps(l,_mm_set1_ps(p->yscale)),p->scale);
+            u=_mm_add_ps(u,_mm_sub_ps(blue,l));
+            v=_mm_add_ps(v,_mm_sub_ps(red,l));
+        }
+        __m128i lo=_mm_unpacklo_epi32(codes[0],codes[1]),hi=_mm_unpackhi_epi32(codes[0],codes[1]);
+        _mm_storeu_si128((__m128i*)(delta+(y+j)*w+x),_mm_packs_epi32(lo,hi));
+    }
+    if(!plz_finite4(u) || !plz_finite4(v))return 0;
+    u=_mm_div_ps(_mm_mul_ps(u,_mm_set1_ps(p->cscale)),_mm_set1_ps(8*(1-p->kb)));
+    v=_mm_div_ps(_mm_mul_ps(v,_mm_set1_ps(p->cscale)),_mm_set1_ps(8*(1-p->kr)));
+    int uv=w*h+(y/2)*(w/2)+x/2;
+    __m128i pair=_mm_packs_epi32(plz_delta4(u,p->scale),plz_delta4(v,p->scale));
+    _mm_storel_epi64((__m128i*)(delta+uv),pair);
+    _mm_storel_epi64((__m128i*)(delta+uv+w*h/4),_mm_srli_si128(pair,8));
+    return 1;
+}
+
 // A job owns whole pairs of rows, including the shared chroma samples.
 // Record invalid output separately so that no partial correction is visible.
 static void plz_residual(void *arg,int job,int jobs){
@@ -210,7 +334,10 @@ static void plz_residual(void *arg,int job,int jobs){
         for(int j=0;j<2;j++)
             lines[j]=p->gpu?p->gpu->output+(size_t)(y+j)*p->gpu->width*4:
                            plz_anvil_row(&r->net,last,y+j)+3;
-        for(int x=0;x<w;x+=2){
+        int x=0;
+        if(p->gpu)for(;x+8<=w;x+=8)
+            if(!plz_gpu_residual8(p,lines,x,y)){p->invalid[job]=1;return;}
+        for(;x<w;x+=2){
             float u=0,v=0;
             for(int j=0;j<2;j++)for(int i=0;i<2;i++){
                 const float *raw=lines[j]+(x+i)*(p->gpu?4:3);
