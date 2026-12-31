@@ -21,17 +21,84 @@ function OpenSubsonicPath(server as string, apiKey as string, method as string, 
     return path
 end function
 
-function OpenSubsonicSongs(data as dynamic) as object
-    rows = []
-    if data = invalid then return rows
+function OpenSubsonicEnvelope(data as dynamic) as dynamic
+    if GetInterface(data, "ifAssociativeArray") = invalid then return invalid
     envelope = data.Lookup("subsonic-response")
-    if GetInterface(envelope, "ifAssociativeArray") = invalid or envelope.status <> "ok" then return rows
-    result = envelope.searchResult3
-    if GetInterface(result, "ifAssociativeArray") = invalid then return rows
-    songs = result.song
-    if GetInterface(songs, "ifArray") <> invalid then return songs
-    if GetInterface(songs, "ifAssociativeArray") <> invalid then rows.Push(songs)
+    if GetInterface(envelope, "ifAssociativeArray") = invalid or envelope.status <> "ok" then return invalid
+    return envelope
+end function
+
+function OpenSubsonicRows(data as dynamic, mode as string) as object
+    rows = []
+    envelope = OpenSubsonicEnvelope(data)
+    if envelope = invalid then return rows
+    result = invalid
+    if mode = "search"
+        result = envelope.searchResult3
+        if GetInterface(result, "ifAssociativeArray") <> invalid then rows = result.song
+    else if mode = "artists"
+        result = envelope.artists
+        if GetInterface(result, "ifAssociativeArray") = invalid then return []
+        groups = result.index
+        if GetInterface(groups, "ifArray") <> invalid
+            for each group in groups
+                if GetInterface(group, "ifAssociativeArray") <> invalid
+                    artists = group.artist
+                    if GetInterface(artists, "ifArray") <> invalid
+                        for each artist in artists
+                            rows.Push(artist)
+                        end for
+                    else if GetInterface(artists, "ifAssociativeArray") <> invalid
+                        rows.Push(artists)
+                    end if
+                end if
+            end for
+        else if GetInterface(groups, "ifAssociativeArray") <> invalid
+            if GetInterface(groups.artist, "ifArray") <> invalid then rows = groups.artist
+            else if GetInterface(groups.artist, "ifAssociativeArray") <> invalid then rows.Push(groups.artist)
+        end if
+    else if mode = "albums" or mode = "recent"
+        result = envelope.albumList2
+        if GetInterface(result, "ifAssociativeArray") <> invalid then rows = result.album
+    else if mode = "artist"
+        result = envelope.artist
+        if GetInterface(result, "ifAssociativeArray") <> invalid and result.id = m.musicTarget then rows = result.album
+    else if mode = "album"
+        result = envelope.album
+        if GetInterface(result, "ifAssociativeArray") <> invalid and result.id = m.musicTarget then rows = result.song
+    end if
+    if GetInterface(rows, "ifArray") <> invalid then return rows
+    if GetInterface(rows, "ifAssociativeArray") <> invalid then return [rows]
+    rows = []
     return rows
+end function
+
+function OpenSubsonicEntry(row as dynamic, mode as string) as dynamic
+    if GetInterface(row, "ifAssociativeArray") = invalid then return invalid
+    if mode = "artists"
+        if not SafeOpenSubsonicValue(row.id, 2048) or GetInterface(row.name, "ifString") = invalid or row.name.Trim() = "" then return invalid
+        return {title:row.name, action:"musicArtist", id:row.id}
+    else if mode = "albums" or mode = "recent" or mode = "artist"
+        if not SafeOpenSubsonicValue(row.id, 2048) or GetInterface(row.name, "ifString") = invalid or row.name.Trim() = "" then return invalid
+        name = row.name
+        artist = row.artist
+        if mode = "artist" and m.musicArtistName <> "" then artist = m.musicArtistName
+        if GetInterface(artist, "ifString") <> invalid and artist.Trim() <> "" then name = artist.Trim() + " — " + name
+        return {title:name, action:"musicAlbum", id:row.id, artist:artist}
+    else if mode = "album" and GetInterface(row.artist, "ifString") = invalid and m.musicAlbumArtist <> ""
+        return MusicTrack({id:row.id, title:row.title, artist:m.musicAlbumArtist}, false, true)
+    end if
+    return MusicTrack(row, false, true)
+end function
+
+function OpenSubsonicHomeRows() as object
+    return [
+        {title:"Search artist, album, or track", action:"musicSearch"},
+        {title:"Browse artists", action:"musicMode", mode:"artists"},
+        {title:"Browse albums", action:"musicMode", mode:"albums"},
+        {title:"Recent albums", action:"musicMode", mode:"recent"},
+        {title:"Back to Pleazyng", action:"home"}
+    ]
 end function
 
 function MusicTrack(row as dynamic, plex as boolean, openSubsonic as boolean) as dynamic
@@ -81,7 +148,23 @@ sub LoadMusic(page as integer)
     headers = {}
     if m.mediaSource <> "opensubsonic" then headers = MediaHeaders(m.mediaToken)
     if m.mediaSource = "opensubsonic"
-        path = OpenSubsonicPath(m.server, m.mediaToken, "search3", {query:m.musicQuery, artistCount:"0", albumCount:"0", songCount:"24", songOffset:start})
+        if m.musicMode = "search"
+            path = OpenSubsonicPath(m.server, m.mediaToken, "search3", {query:m.musicQuery, artistCount:"0", albumCount:"0", songCount:"24", songOffset:start})
+        else if m.musicMode = "artists"
+            path = OpenSubsonicPath(m.server, m.mediaToken, "getArtists", invalid)
+        else if m.musicMode = "albums" or m.musicMode = "recent"
+            albumType = "alphabeticalByName"
+            if m.musicMode = "recent" then albumType = "newest"
+            path = OpenSubsonicPath(m.server, m.mediaToken, "getAlbumList2", {type:albumType, size:"24", offset:start})
+        else if m.musicMode = "artist"
+            if not SafeOpenSubsonicValue(m.musicTarget, 2048) then return
+            path = OpenSubsonicPath(m.server, m.mediaToken, "getArtist", {id:m.musicTarget})
+        else if m.musicMode = "album"
+            if not SafeOpenSubsonicValue(m.musicTarget, 2048) then return
+            path = OpenSubsonicPath(m.server, m.mediaToken, "getAlbum", {id:m.musicTarget})
+        else
+            return
+        end if
         SendRequest("music", path, invalid, {"Accept":"application/json"})
         return
     else if m.mediaSource = "plex"
@@ -100,8 +183,10 @@ function MusicRows(data as dynamic, plex as boolean, page as integer, openSubson
     if GetInterface(data, "ifAssociativeArray") <> invalid
         rows = invalid
         total = invalid
+        mode = "search"
         if openSubsonic
-            rows = OpenSubsonicSongs(data)
+            if GetInterface(m.musicMode, "ifString") <> invalid then mode = m.musicMode
+            rows = OpenSubsonicRows(data, mode)
         else if plex and GetInterface(data.MediaContainer, "ifAssociativeArray") <> invalid
             rows = data.MediaContainer.Metadata
             total = data.MediaContainer.totalSize
@@ -110,18 +195,30 @@ function MusicRows(data as dynamic, plex as boolean, page as integer, openSubson
             total = data.TotalRecordCount
         end if
         if GetInterface(rows, "ifArray") <> invalid
-            for each row in rows
-                entry = MusicTrack(row, plex, openSubsonic)
+            displayRows = rows
+            localPaging = openSubsonic and (mode = "artists" or mode = "artist" or mode = "album")
+            if localPaging
+                startIndex = page * 24
+                displayRows = []
+                for rowIndex = 0 to rows.Count() - 1
+                    if rowIndex >= startIndex and displayRows.Count() < 24 then displayRows.Push(rows[rowIndex])
+                end for
+            end if
+            for each row in displayRows
+                entry = invalid
+                if openSubsonic then entry = OpenSubsonicEntry(row, mode)
+                if not openSubsonic then entry = MusicTrack(row, plex, false)
                 if entry <> invalid then entries.Push(entry)
             end for
             more = rows.Count() = 24
-            if Type(total) = "Integer" or Type(total) = "roInt" then more = rows.Count() > 0 and total > (page + 1) * 24
+            if localPaging then more = (page + 1) * 24 < rows.Count()
+            else if Type(total) = "Integer" or Type(total) = "roInt" then more = rows.Count() > 0 and total > (page + 1) * 24
             if more then entries.Push({title:"Next page", action:"musicPage", page:page + 1})
         end if
     end if
     if openSubsonic
         entries.Push({title:"Search music", action:"musicSearch"})
-        entries.Push({title:"Back to Pleazyng", action:"home"})
+        entries.Push({title:"Music home", action:"musicHome"})
     else
         entries.Push({title:"Back to libraries", action:"library"})
     end if

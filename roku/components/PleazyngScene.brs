@@ -223,7 +223,38 @@ sub OnMenuSelection(event as object)
         if entry.id <> invalid then m.plexSection = entry.id
         LoadMusic(entry.page)
     else if action = "musicSearch"
+        m.musicMode = "search"
+        m.musicTarget = ""
         Prompt("musicSearch", "Search artist, album, or track")
+    else if action = "musicMode"
+        if m.mediaSource <> "opensubsonic" or not SafeOpenSubsonicValue(entry.mode, 16) then return
+        m.musicMode = entry.mode
+        m.musicTarget = ""
+        m.musicArtistName = ""
+        m.musicAlbumArtist = ""
+        m.musicQuery = ""
+        LoadMusic(0)
+    else if action = "musicArtist"
+        if m.mediaSource <> "opensubsonic" or not SafeOpenSubsonicValue(entry.id, 2048) then return
+        m.musicMode = "artist"
+        m.musicTarget = entry.id
+        m.musicArtistName = entry.title
+        m.musicAlbumArtist = ""
+        LoadMusic(0)
+    else if action = "musicAlbum"
+        if m.mediaSource <> "opensubsonic" or not SafeOpenSubsonicValue(entry.id, 2048) then return
+        m.musicMode = "album"
+        m.musicTarget = entry.id
+        m.musicAlbumArtist = ""
+        if GetInterface(entry.artist, "ifString") <> invalid then m.musicAlbumArtist = entry.artist
+        LoadMusic(0)
+    else if action = "musicHome"
+        if m.mediaSource <> "opensubsonic" then return
+        m.musicMode = "home"
+        m.musicTarget = ""
+        m.musicRows = OpenSubsonicHomeRows()
+        m.musicIndex = 0
+        ShowMusic("Choose search or browse.")
     else if action = "musicTrack"
         StartMusic(index)
     else if action = "musicSkip"
@@ -404,6 +435,8 @@ sub OnPrompt(event as object)
             return
         end if
         m.musicQuery = query
+        m.musicMode = "search"
+        m.musicTarget = ""
         LoadMusic(0)
     else if field = "plexToken"
         token = input.Trim()
@@ -632,8 +665,13 @@ sub OnResponse(event as object)
         m.mediaToken = m.pendingToken
         m.pendingToken = ""
         m.musicQuery = ""
-        ShowHome("Connected to OpenSubsonic. Search for an artist, album, or track.")
-        Prompt("musicSearch", "Search artist, album, or track")
+        m.musicMode = "home"
+        m.musicTarget = ""
+        m.musicArtistName = ""
+        m.musicAlbumArtist = ""
+        m.musicRows = OpenSubsonicHomeRows()
+        m.musicIndex = 0
+        ShowMusic("Connected to OpenSubsonic. Choose search or browse.")
     else if operation = "state"
         if data <> invalid and data.owned = true
             ShowHome("This account has lifetime access.")
@@ -655,8 +693,18 @@ sub OnResponse(event as object)
         m.musicRows = MusicRows(data, m.mediaSource = "plex", m.musicPage, m.mediaSource = "opensubsonic")
         m.musicIndex = 0
         label = "Select a track to start listening."
+        if m.musicMode = "artists" then label = "Select an artist to browse albums."
+        else if m.musicMode = "albums" or m.musicMode = "recent" or m.musicMode = "artist" then label = "Select an album to browse tracks."
         if m.musicRows[0].action = "musicPage" and m.musicPage > 0 then m.musicIndex = 1
-        if m.musicRows[m.musicIndex].action <> "musicTrack" then label = "No playable tracks on this page."
+        selectable = 0
+        for each row in m.musicRows
+            if row.action = "musicTrack" or row.action = "musicArtist" or row.action = "musicAlbum" then selectable = selectable + 1
+        end for
+        if selectable = 0
+            if m.musicMode = "artists" then label = "No artists found. Choose another music view."
+            else if m.musicMode = "albums" or m.musicMode = "recent" or m.musicMode = "artist" then label = "No albums found. Choose another music view."
+            else label = "No playable tracks on this page."
+        end if
         ShowMusic(label)
     else if operation = "plexLogin" or operation = "plexSections"
         if data = invalid or data.MediaContainer = invalid

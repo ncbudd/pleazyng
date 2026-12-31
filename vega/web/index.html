@@ -150,10 +150,17 @@
       </form>
       <div id="library" hidden>
         <button id="switch-library">Music</button>
+        <label id="music-view-row" hidden><span>Browse OpenSubsonic</span><select id="music-mode">
+          <option value="search">Search tracks</option>
+          <option value="artists">Artists</option>
+          <option value="albums">Albums</option>
+          <option value="recent">Recent albums</option>
+        </select></label>
         <form id="music-search" hidden autocomplete="off">
           <label><span>Search artist, album, or track</span><input id="music-query" type="search" maxlength="200" /></label>
           <button>Search music</button>
         </form>
+        <button id="music-back" hidden>Back</button>
         <label id="library-label" for="videos">Videos</label>
         <button id="previous">Previous</button>
         <select id="videos"></select>

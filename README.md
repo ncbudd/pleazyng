@@ -486,7 +486,7 @@ Set up a private media server before sign-in with WireGuard, Tailscale, Headscal
 - Paired music transfer to compatible Pleazyng sessions, with a [managed Linux ARM64 / Raspberry Pi endpoint](scripts/music_endpoint/README.md)
 - Offline playback of downloaded albums and tracks
 - Streaming quality presets — Original, 320, 192, or 128 kbps
-- OpenSubsonic/Subsonic artist, album, track and recent-album browsing, search and shared-player playback; progress is profile-local, with optional WebDAV state sync. Roku and Vega currently provide API-key sign-in, track search and playback.
+- OpenSubsonic/Subsonic artist, album, track and recent-album browsing, search and shared-player playback; progress is profile-local, with optional WebDAV state sync. Roku and Vega support API-key sign-in, artist/album/recent-album browsing, track search and playback.
 - Visualizer preset library with offline starter pack, local preset/texture-pack imports, search, favorites, playlists, shuffle, lock and fullscreen controls. Native projectM/MilkRust rendering is experimental and needs matching engine/PCM dependencies; see the [visualizer guide](docs/plezyng/visualizations/USER_GUIDE.md).
 
 ### Podcasts
