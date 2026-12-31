@@ -6,6 +6,8 @@
 #include <libswscale/swscale.h>
 
 extern void test_arm(void);
+extern void test_acquire(int64_t pts);
+extern void test_luma(int x,int y,unsigned code);
 extern plz_dv_stream *test_channel(void);
 extern void test_present(int64_t pts);
 extern void test_expected(int64_t pts,unsigned code);
@@ -20,6 +22,49 @@ static AVFrame *rectangle(int width,int height,int level){
     return a;
 }
 static AVFrame *picture(int width,int level){return rectangle(width,width,level);}
+#if LIBAVUTIL_VERSION_MAJOR >= 59
+// Slide a 4K viewport across padded decoder planes without timing generation.
+static AVFrame *pattern(int scale){
+    AVFrame *a=rectangle((3840+128)/scale,2160/scale,0);
+    for(int c=0;c<3;c++)for(int y=0;y<(a->height>>!!c);y++){
+        uint16_t *row=plz_row(a,c,y);
+        for(int x=0;x<(a->width>>!!c);x++){
+            int v=x*19+y*23+x*y+c*137;
+            row[x]=scale==1?128+(v%768):480+(v%65);
+        }
+    }
+    a->width=3840/scale;
+    return a;
+}
+static AVFrame *viewport(AVFrame *a,int offset){
+    AVFrame *view=av_frame_clone(a);
+    assert(view);
+    for(int c=0;c<3;c++)view->data[c]+=2*(offset>>!!c);
+    return view;
+}
+// Independent half-resolution interpolation at even and odd positions.
+// Stay below the packet rows, including both sides of SIMD and tile edges.
+static void check_scanout(AVFrame *b,AVFrame *e,const plz_curve *t){
+    const int xs[]={0,15,16,127,128,511,512,1919,1920,3838,3839};
+    for(int y=2159;y>=128;y-=127){
+        int row=y/2,other=row+((y&1)?1:-1);
+        if(other>=1080)other=row;
+        uint16_t *p=plz_row(e,0,row),*q=plz_row(e,0,other);
+        for(size_t i=0;i<sizeof(xs)/sizeof(*xs);i++){
+            int x=xs[i],l=x/2,r=l+((x&1) && x<3839);
+            int el=(3*(p[l]+p[r])+q[l]+q[r]+4)/8;
+            int bl=plz_row(b,0,y)[x];
+            uint16_t code;
+            plz_both(t,bl,el,bl,0,0,&code);
+            test_luma(x,y,code);
+        }
+    }
+}
+static int compare_time(const void *a,const void *b){
+    int64_t x=*(const int64_t*)a,y=*(const int64_t*)b;
+    return (x>y)-(x<y);
+}
+#endif
 // Simulate HEVC retaining its reference and the presenter holding an older
 // composed frame across a resolution change and a seek.
 static void check_references(AVDOVIMetadata *md,int scale){
@@ -601,27 +646,41 @@ int main(int argc,char **argv){
     assert(curves && scratch);
     int late=0;
     int64_t total=0,peak=0;
-    AVFrame *reference=rectangle(3840,2160,512);
+    AVFrame *reference=pattern(1),*residual=pattern(2);
+    plz_curve scalar[3];
+    assert(plz_fel_tables(md,scalar) && scalar[0].plain);
+    int64_t *times=av_malloc_array(frames,sizeof(*times));
+    assert(times);
     for(int n=0;n<frames;n++){
         int64_t pts=1000000+(int64_t)n*1000000/24;
-        AVFrame *display=av_frame_clone(reference);
+        AVFrame *input=viewport(reference,4*(n%33));
+        AVFrame *el=viewport(residual,2*(n%33));
+        AVFrame *display=av_frame_clone(input);
         assert(display);
-        display->pts=enhancement->pts=pts;
+        uint16_t first=plz_row(input,0,0)[0];
+        display->pts=el->pts=pts;
         int64_t start=av_gettime_relative();
-        assert(plz_compose_timed(&f,display,enhancement,md,pts));
+        assert(plz_compose_timed(&f,display,el,md,pts));
         assert(!f.frameToken && curves==f.curveStorage && scratch==f.scratch);
-        test_present(pts);
+        test_acquire(pts);
+        check_scanout(input,el,scalar);
         test_complete(1);
         int64_t elapsed=av_gettime_relative()-start;
+        times[n]=elapsed;
         total+=elapsed;
         if(elapsed>peak)peak=elapsed;
         if(elapsed*24>1000000)late++;
-        assert(plz_row(reference,0,0)[0]==512);
+        assert(display->data[0]!=input->data[0] && plz_row(input,0,0)[0]==first);
         av_frame_free(&display);
+        av_frame_free(&input);
+        av_frame_free(&el);
     }
     av_frame_free(&reference);
-    printf("4K FEL compose and mock scanout: %d frames, %d late, %.2f ms mean, %.2f ms peak\n",
-           frames,late,total/(1000.*frames),peak/1000.);
+    av_frame_free(&residual);
+    qsort(times,frames,sizeof(*times),compare_time);
+    printf("4K FEL compose and mock scanout: %d frames, %d late, %.2f ms mean, %.2f ms p95, %.2f ms peak\n",
+           frames,late,total/(1000.*frames),times[(frames*95-1)/100]/1000.,peak/1000.);
+    av_free(times);
     plz_fel_reset(&f,0); // The next fixture seeks back to PTS 43.
     AVDOVINLQParams original[3];
     memcpy(original,m->nlq,sizeof(original));

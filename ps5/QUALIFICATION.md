@@ -249,11 +249,15 @@ depths. On AVX2 hosts, `PLEAZYNG_UPLOAD_PAIRS=32` also compares all three
 
 Set `PLEAZYNG_FEL_FRAMES=7200` when running `ps5/tests/controller.sh` to
 exercise five minutes of 24 fps timestamps without pacing. Each iteration
-keeps a decoder reference alive, applies a synthetic 1920 × 1080 residual
-to a 3840 × 2160 base and checks the 12-bit carrier at the simulated sink.
-Timing includes reconstruction, packing and simulated scanout, excluding
-HEVC decoding and physical HDMI. The test checks storage reuse, then
-flushes before seeking back to the single-layer fixtures.
+keeps a decoder reference alive and pans across padded, textured 3840 × 2160
+base and 1920 × 1080 enhancement views. The 33 positions repeat. The mock
+sink checks 176 packed 12-bit luma values per frame against scalar reconstruction,
+including odd and even columns and both picture edges. The test reports
+mean, p95, peak and frames over 1/24 second. Timing includes reconstruction,
+packing and simulated scanout with sample checks. It excludes pattern generation,
+HEVC decoding and physical HDMI. Earlier flat-field timings exercised repeated
+blocks and are unsuitable for direct comparison. The test checks storage
+reuse, then flushes before seeking back to the single-layer fixtures.
 
 Set `PLEAZYNG_FAST_FRAMES=7200` when running `ps5/tests/controller.sh` for 7,200 intervals per Fast model using alternating, shifted 4K 10-bit test frames. The host test runs without pacing or decode. It reports applied corrections, deadline stops, late midpoints and the mean time for applied corrections. The skipped count reports recovery midpoints separately. Keep full-rate, real-content console qualification separate.
 
