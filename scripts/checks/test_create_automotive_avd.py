@@ -82,12 +82,16 @@ class CreateAutomotiveAvdTests(unittest.TestCase):
         self.assertIn("python3 scripts/ci/create_automotive_avd.py", create_step)
         self.assertIn('emulator="$ANDROID_HOME/emulator/emulator"', create_step)
 
-    def test_arm64_automotive_guest_uses_hosted_arm64_software_emulation(self) -> None:
+    def test_arm64_automotive_guest_uses_private_arm64_software_emulation(self) -> None:
         workflow = (ROOT / ".github/workflows/android-automotive-interactive-qa.yml").read_text(
             encoding="utf-8"
         )
         self.assertIn('"variant":"amazon","runner":"macos-26"', workflow)
-        self.assertIn("runs-on: ${{ matrix.runner }}", workflow)
+        self.assertNotIn("runs-on: ${{ matrix.runner }}", workflow)
+        self.assertIn("runs-on: ${{ matrix.runner == 'macos-26' && fromJSON(format('{{\"group\":\"private-apple-builds\"", workflow)
+        self.assertIn('"group":"ng-shared-main-jit"', workflow)
+        self.assertIn('test "$RUNNER_ENVIRONMENT" = self-hosted', workflow)
+        self.assertNotIn("github-hosted", workflow)
         self.assertIn("system-images;android-36.1;android-automotive;arm64-v8a", workflow)
         self.assertIn('test "$(uname -m)" = arm64', workflow)
         self.assertIn("ANDROID_I_WANT_MY_TCG=yes", workflow)

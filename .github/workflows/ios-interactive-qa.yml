@@ -70,6 +70,7 @@ jobs:
         uses: ./.github/actions/setup-flutter-apple
         with:
           hosted-xcode-version: '26.5'
+          apple-scratch-job: ios
           flutter-version: ${{ env.FLUTTER_VERSION }}
 
       - name: Ensure CMake and Apple native build tools
@@ -211,13 +212,13 @@ jobs:
             --run-id "$RELEASE_RUN_ID" \
             --producer-attempt "$PRODUCER_ATTEMPT"
 
-      - name: Require the hosted iOS 26.5 simulator runtime
+      - name: Require the private iOS 26.5 simulator runtime
         shell: bash
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
-          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_ENVIRONMENT" = self-hosted
           test "$(uname -m)" = arm64
           selected_developer=''
           for developer in \
@@ -237,7 +238,7 @@ jobs:
             fi
           done
           [[ -n "$selected_developer" ]] || {
-            echo 'The macos-26 runner must provide the iOS 26.5 simulator runtime.' >&2
+            echo 'The private Apple runner must provide the iOS 26.5 simulator runtime.' >&2
             exit 1
           }
           echo "DEVELOPER_DIR=$selected_developer" >> "$GITHUB_ENV"
@@ -376,7 +377,7 @@ jobs:
               if identifier.startswith("com.apple.CoreSimulator.SimDeviceType."):
                   candidates.append(("iPad Pro" not in line, identifier))
           if not candidates:
-              sys.exit("The hosted Xcode image has no 13-inch iPad simulator device type.")
+              sys.exit("The private Apple runner has no 13-inch iPad simulator device type.")
           candidates.sort()
           print(candidates[0][1])
           PY

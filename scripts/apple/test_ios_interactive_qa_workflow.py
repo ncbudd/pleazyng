@@ -8,7 +8,7 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 
 
 class IOSInteractiveQAWorkflowTests(unittest.TestCase):
-    def test_dispatcher_uses_the_verified_hosted_simulator_lane(self) -> None:
+    def test_dispatcher_uses_the_verified_private_simulator_lane(self) -> None:
         dispatcher = (ROOT_DIR / ".github/workflows/foldable-android.yml").read_text()
         workflow = (ROOT_DIR / ".github/workflows/ios-interactive-qa.yml").read_text()
         firetv = dispatcher.split("  firetv:\n", maxsplit=1)[1].split("  ios:\n", maxsplit=1)[0]
@@ -22,13 +22,16 @@ class IOSInteractiveQAWorkflowTests(unittest.TestCase):
         self.assertNotIn("source_app_run_attempt:", firetv)
         self.assertIn("source_app_run_id: ${{ inputs.ios_app_run_id }}", ios)
         self.assertIn("source_app_run_attempt: ${{ inputs.ios_app_run_attempt }}", ios)
-        self.assertIn("runs-on: macos-26", workflow)
+        self.assertNotIn("runs-on: macos-26", workflow)
+        self.assertIn('"group":"private-apple-builds"', workflow)
+        self.assertIn('"private-apple"', workflow)
         self.assertIn("build_source:\n        description:", workflow)
         self.assertIn("type: boolean", workflow)
         self.assertNotIn("inputs.source_sha", workflow)
         self.assertIn("name: iOS source app build", workflow)
         source_build = workflow.split("  ios-source-build:\n", maxsplit=1)[1].split("  ios:\n", maxsplit=1)[0]
-        self.assertIn("runs-on: macos-26", source_build)
+        self.assertIn("gha-{0}-ios-source-build", source_build)
+        self.assertIn("apple-scratch-job: ios", source_build)
         self.assertIn("hosted-xcode-version: '26.5'", source_build)
         self.assertNotIn("require-duo-sdk: 'true'", source_build)
         self.assertNotIn("runs-on: xcode-27", source_build)
@@ -41,6 +44,7 @@ class IOSInteractiveQAWorkflowTests(unittest.TestCase):
         self.assertIn("defer-older-iphone-smoke: 'true'", workflow)
         self.assertIn("candidate-source-sha: ${{ github.sha }}", source_build)
         self.assertIn("needs: ios-source-build", workflow)
+        self.assertIn("gha-{0}-ios", workflow)
         self.assertIn("inputs.build_source && github.run_id", workflow)
         self.assertIn(
             "ios-compatibility-app-${{ inputs.source_app_run_id != '' && inputs.source_app_run_id || inputs.build_source && github.run_id || inputs.release_run }}",
@@ -73,7 +77,8 @@ class IOSInteractiveQAWorkflowTests(unittest.TestCase):
         self.assertIn("timeout-minutes: 75", iphone_flow)
         self.assertIn('MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000"', iphone_flow)
         self.assertIn(".maestro/flows", iphone_flow)
-        self.assertIn('test "$RUNNER_ENVIRONMENT" = github-hosted', workflow)
+        self.assertIn('test "$RUNNER_ENVIRONMENT" = self-hosted', workflow)
+        self.assertNotIn("github-hosted", workflow)
         self.assertIn('maestro --device "$IOS_SIMULATOR_ID" test', workflow)
         self.assertIn('["xcrun", "simctl", "list", "devicetypes"]', workflow)
         self.assertIn('iPad Pro', workflow)

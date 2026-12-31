@@ -226,7 +226,8 @@ class RuntimeReceiptTests(unittest.TestCase):
             self.assertIn(value, workflow)
         self.assertIn('export GITHUB_ACTIONS=true', script)
         self.assertIn('export RUNNER_ENVIRONMENT=', script)
-        self.assertIn('PLEAZYNG_MACOS_MILKRUST_RUNNER_ENVIRONMENT: github-hosted', workflow)
+        self.assertIn('PLEAZYNG_MACOS_MILKRUST_RUNNER_ENVIRONMENT: self-hosted', workflow)
+        self.assertNotIn('PLEAZYNG_MACOS_MILKRUST_RUNNER_ENVIRONMENT: github-hosted', workflow)
 
     def test_checkout_includes_runtime_source_without_unrelated_long_presets(self):
         with tempfile.TemporaryDirectory() as temp:
