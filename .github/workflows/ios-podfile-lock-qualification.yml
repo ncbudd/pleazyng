@@ -1,6 +1,6 @@
 # ng-runner-policy: private-jit-only-v1
 name: iOS CocoaPods lock qualification
-run-name: ios-pods:${{ inputs.source_sha || github.sha }}
+run-name: action:ios-pods:pool:private
 
 on:
   workflow_call:

@@ -12,6 +12,7 @@ class IOSPodfileLockQualificationWorkflowTests(unittest.TestCase):
 
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("workflow_call:", workflow)
+        self.assertIn("run-name: action:ios-pods:pool:private", workflow)
         self.assertIn("ref: ${{ inputs.source_sha || github.sha }}", workflow)
         self.assertIn("SOURCE_SHA: ${{ inputs.source_sha || github.sha }}", workflow)
         self.assertIn("workflow_dispatch:\n\npermissions:", workflow)
