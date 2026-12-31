@@ -114,14 +114,22 @@ mat4 transformInput(mat4 d) {
 }
 
 void winogradTile(int lane, int quad, int group, int start, vec4 bias) {
-    int px = int(gl_WorkGroupID.x) * 32 + 2 * lane;
+    int origin = int(gl_WorkGroupID.x) * 32;
+    int px = origin + 2 * lane;
     int py = int(gl_WorkGroupID.z) * 2;
+    // All lanes read the same 34 x 4 footprint across channel groups.
+    // Check the one-pixel halo once, including the partial last tile.
+    bool interior = origin > 0 && origin + 32 < inputShape.x &&
+                    py > 0 && py + 2 < inputShape.y;
     vec4 acc[16];
     for (int t = 0; t < 16; t++) acc[t] = vec4(0);
     for (int channel = 0; channel < inputShape.z; channel += 4) {
         int sy = py - 1 + quad;
         mat4 d = mat4(0);
-        if (sy >= 0 && sy < inputShape.y) {
+        if (interior) {
+            int row = vecIndex(px - 1, sy, channel / 4, inputShape);
+            for (int k = 0; k < 4; k++) d[k] = uintBitsToFloat(inputWords[row + k]);
+        } else if (sy >= 0 && sy < inputShape.y) {
             int row = vecIndex(0, sy, channel / 4, inputShape);
             for (int k = 0; k < 4; k++) d[k] = readTap(row, px + k - 1);
         }

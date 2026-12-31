@@ -26,14 +26,27 @@ read -ra gl <<< "$(pkg-config --cflags --libs egl gl libavutil)"
 gcc -O2 -std=c11 -I"$tmp/include/pleazyng" $(pkg-config --cflags libavutil) \
   -c ps5/tests/anvil_playback.c -o "$tmp/playback.o"
 compare=()
-if [[ -n ${PLZ_ANVIL_COMPARE_REF:-} ]]; then
-  # Only compare compatible, trusted local motion implementations. Freeze
-  # the GPU protocol and every other dependency at the checkout revision.
-  ref=$(git rev-parse --verify --end-of-options "$PLZ_ANVIL_COMPARE_REF^{commit}")
-  git show "$ref:ps5/native/motion.hpp" >"$tmp/reference.hpp"
-  echo "Comparing motion.hpp from $ref against the checkout"
-  for version in reference current; do
+shader=()
+if [[ -n ${PLZ_ANVIL_COMPARE_REF:-} && -n ${PLZ_ANVIL_COMPARE_SHADER_REF:-} ]]; then
+  echo "Compare only one of motion.hpp or anvil.comp at a time." >&2
+  exit 2
+fi
+revision=${PLZ_ANVIL_COMPARE_SHADER_REF:-${PLZ_ANVIL_COMPARE_REF:-}}
+if [[ -n $revision ]]; then
+  # Only compare compatible, trusted local revisions. Hold all other
+  # dependencies (especially weight packing and dispatch geometry) fixed.
+  ref=$(git rev-parse --verify --end-of-options "$revision^{commit}")
+  header=ps5/native/motion.hpp
+  if [[ -n ${PLZ_ANVIL_COMPARE_SHADER_REF:-} ]]; then
+    git show "$ref:ps5/shaders/anvil.comp" >"$tmp/reference.comp"
+    shader=("$tmp/reference.comp")
+    echo "Comparing anvil.comp from $ref against the checkout"
+  else
+    git show "$ref:ps5/native/motion.hpp" >"$tmp/reference.hpp"
     header="$tmp/reference.hpp"
+    echo "Comparing motion.hpp from $ref against the checkout"
+  fi
+  for version in reference current; do
     if [[ $version == current ]]; then header=ps5/native/motion.hpp; fi
     gcc -O2 -std=c11 -I"$tmp/include/pleazyng" -Ips5/native $(pkg-config --cflags libavutil) \
       -include "$header" -DPLZ_PAIR_RUN=pair_$version -c ps5/tests/anvil_pair.c -o "$tmp/$version.o"
@@ -50,4 +63,4 @@ if (( ${#nodes[@]} > 1 )); then
     --unsetenv XDG_RUNTIME_DIR --unsetenv DBUS_SESSION_BUS_ADDRESS
     --bind "$tmp" "$tmp" --setenv MESA_SHADER_CACHE_DIR "$tmp/cache")
 fi
-"${launcher[@]}" "$tmp/anvil-gpu" ps5/shaders/anvil.comp "$tmp/assets/pleazyng/anvil-s.bin" "$tmp/assets/pleazyng/anvil-m.bin"
+"${launcher[@]}" "$tmp/anvil-gpu" ps5/shaders/anvil.comp "$tmp/assets/pleazyng/anvil-s.bin" "$tmp/assets/pleazyng/anvil-m.bin" "${shader[@]}"

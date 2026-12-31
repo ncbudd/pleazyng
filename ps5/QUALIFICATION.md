@@ -521,7 +521,10 @@ To check a motion regression, set `PLZ_ANVIL_COMPARE_REF` to a trusted
 local Git revision with a compatible `ps5/native/motion.hpp`. The fixture
 compiles that header alongside the checkout version. Both use the current
 dependencies, model, GPU program and buffers. This isolates changes in the
-header. Use separate builds to evaluate shader or backend changes.
+header. To compare shaders instead, set `PLZ_ANVIL_COMPARE_SHADER_REF`
+to a trusted local revision that uses the same weight layout, format
+flags and dispatch geometry. Use separate builds for backend or layout
+changes. The script rejects selecting both comparisons at once.
 
 ```sh
 PLZ_ANVIL_COMPARE_REF=825910270 PLZ_ANVIL_4K_MODEL=M \
@@ -579,6 +582,52 @@ was effectively unchanged (102.27 / 102.26 ms). The p95 was 133.55 /
 every deadline. These tests show a modest reduction in CPU work and
 substantial variation between runs. They do not establish sustained
 24 fps playback.
+
+### Comparing full-resolution shader revisions
+
+On a host with more than one GPU, set `PLZ_ANVIL_RENDER_NODE` to the
+verified render node for the intended adapter first. The test isolates it
+with bubblewrap and prints the actual renderer. For example, to compare
+the interior Winograd loads against the previous boundary checks, run
+
+```sh
+PLZ_ANVIL_COMPARE_SHADER_REF=41e980d0b PLZ_ANVIL_4K_RUNS=180 \
+  PLZ_ANVIL_RESIDENT_INPUT=1 PLZ_ANVIL_PLAYBACK_PAIRS=240 \
+  PLZ_ANVIL_MAPPED_PLAYBACK=1 bash ps5/tests/anvil_gpu.sh
+```
+
+The reference and checkout programs share the same device, model,
+buffers and motion implementation. The graph test alternates execution
+order after one warmup per shader. It compares all 24,883,200 floating
+point results from the reference warmup and final checkout run for
+exact numerical equality. The moving test uses the same alternating
+order and YUV checks as the motion comparison. Omit the playback pair
+count for a graph-only comparison or omit the graph run count for
+playback only. Use an even graph run count for balanced order.
+
+Each Winograd group writes 32 × 2 pixels and reads a 34 × 4 rectangle.
+If the whole rectangle is inside the input, all lanes can read directly
+for every four-channel block. Groups touching a border or extending
+beyond the last column retain zero padding and masked stores.
+
+The command above on the RX 7900 XT produced the following paired
+results in ms (reference / checkout). Both 4K tensors matched exactly.
+
+| Model and measurement | Median | p95 | Checkout faster | Checkout late |
+| --- | --- | --- | --- | --- |
+| S resident graph | 38.31 / 37.49 | 39.08 / 38.23 | 170/180 | 0/180 |
+| M resident graph | 61.28 / 60.01 | 62.02 / 61.04 | 170/180 | 180/180 |
+| S mapped midpoint | 58.70 / 57.48 | 70.44 / 68.81 | 172/240 | 240/240 |
+| M mapped midpoint | 80.17 / 79.70 | 91.41 / 91.41 | 123/240 | 240/240 |
+
+The median paired change for M was −0.66 ms in dispatch and −0.11 ms
+for the complete midpoint. M was faster in 72/120 pairs when run first
+and 51/120 when run second. The graph gain was consistent, but the
+playback difference was small and sensitive to execution order. The
+reference itself had a much lower p95 than in the earlier CPU comparison.
+Do not attribute that difference between runs to the shader.
+
+### Transfer modes
 
 For an OpenGL 4.4 host comparison, add `PLZ_ANVIL_MAPPED_PLAYBACK=1`.
 The first pass reads the CPU's persistent coherent buffer directly.

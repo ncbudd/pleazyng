@@ -125,7 +125,8 @@ static double medianMs(std::vector<int64_t> values){
 
 // Compare identical motion directions in both execution orders. Time the
 // entire callback, including transfers and synchronization, as dispatch.
-static void comparePlayback(char model,plz_compute& gpu,int64_t& dispatchUs,std::vector<int64_t>& current){
+template<class Select>
+static void comparePlayback(Select select,char model,plz_compute& gpu,int64_t& dispatchUs,std::vector<int64_t>& current){
     const int n=int(current.size());
     std::vector<int64_t> reference(n),delta(n),outside(n),dispatch(n);
     // Record absolute tails separately. The p95 of paired differences
@@ -145,6 +146,7 @@ static void comparePlayback(char model,plz_compute& gpu,int64_t& dispatchUs,std:
         int first=(j/2)&1;
         for(int pass=0;pass<2;pass++){
             int b=pass^first;
+            select(b);
             dispatchUs=-1;
             pictures[b]=run[b](&gpu,j,&total[b]);
             device[b]=dispatchUs;
@@ -198,7 +200,8 @@ static void comparePlayback(char model,plz_compute& gpu,int64_t& dispatchUs,std:
 static int reflect(int x,int n){return x<n?x:2*n-2-x;}
 
 static void check(GLuint program,const plz_spec &spec,GLuint weights,const char *modelPath,
-                  int w,int h,int ref,char model,plz_compute *frame=nullptr,bool fuseProjection=true){
+                  int w,int h,int ref,char model,plz_compute *frame=nullptr,bool fuseProjection=true,
+                  GLuint referenceProgram=0){
     const int pw=(w+15)&~15,ph=(h+15)&~15;
     GLint alignment=0;
     GLint64 limit=0;
@@ -226,10 +229,23 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         for(int c=0;c<6;c++)input[(size_t(y)*pw+x)*6+c]=((sample+c)*27%251)/250.f;
     }
 
-    const GLint inputShape=glGetUniformLocation(program,"inputShape");
-    const GLint outputShape=glGetUniformLocation(program,"outputShape");
-    const GLint layerAttrs=glGetUniformLocation(program,"layer");
+    struct Uniforms {
+        GLint input,output,layer;
+        explicit Uniforms(GLuint id):input(glGetUniformLocation(id,"inputShape")),
+            output(glGetUniformLocation(id,"outputShape")),layer(glGetUniformLocation(id,"layer")){
+            require(input>=0 && output>=0 && layer>=0,"Incompatible ANVIL uniforms");
+        }
+    };
+    Uniforms uniforms(program);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER,1,weights);
+    // Programs can assign different locations to the same uniforms.
+    // Switch before starting the decoder timer and restore afterwards.
+    const Uniforms current=uniforms,prior=referenceProgram?Uniforms(referenceProgram):current;
+    auto select=[&](int b){
+        if(!referenceProgram)return;
+        glUseProgram(b?program:referenceProgram);
+        uniforms=b?current:prior;
+    };
     GLuint query=0;
     glGenQueries(1,&query);
     GLuint64 elapsed=0;
@@ -268,9 +284,9 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
             bind(2,tensors[pass.tensors[1]]);
             if(mappedOutput && i==layout.passes-1)glBindBufferBase(GL_SHADER_STORAGE_BUFFER,3,mappedOutput);
             else bind(3,tensors[pass.tensors[2]]);
-            glUniform4iv(inputShape,1,pass.params[0].data());
-            glUniform4iv(outputShape,1,pass.params[1].data());
-            glUniform4iv(layerAttrs,1,pass.params[2].data());
+            glUniform4iv(uniforms.input,1,pass.params[0].data());
+            glUniform4iv(uniforms.output,1,pass.params[1].data());
+            glUniform4iv(uniforms.layer,1,pass.params[2].data());
             if(stamp)glQueryCounter(timestamps[i],GL_TIMESTAMP);
             glDispatchCompute(pass.groups[0],pass.groups[1],pass.groups[2]);
             glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
@@ -278,18 +294,42 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
         if(stamp)glQueryCounter(timestamps.back(),GL_TIMESTAMP);
     };
-    std::vector<GLuint64> times;
+    std::vector<GLuint64> times,baseline;
+    const bool compareGraph=referenceProgram && runs>1;
+    // Alternate which program runs first. End on the checkout program
+    // so the existing numerical checks always inspect its result.
+    const auto &output=tensors[spec.count];
+    std::vector<float> expected;
     for(int repetition=0;repetition<=runs;repetition++){
-        // Earlier inference may have reused this input range.
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
-        if(!resident)glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,tensors[0].bytes(),input.data());
-        glFinish();
-        glBeginQuery(GL_TIME_ELAPSED,query);
-        dispatch(resident,profile && repetition==1);
-        glEndQuery(GL_TIME_ELAPSED);
-        glGetQueryObjectui64v(query,GL_QUERY_RESULT,&elapsed);
-        require(glGetError()==GL_NO_ERROR,"ANVIL GPU dispatch failed");
-        if(repetition)times.push_back(elapsed); // exclude warmup
+        const bool checkoutFirst=repetition>0 && (runs-repetition)%2!=0;
+        for(int pass=0;pass<(compareGraph?2:1);pass++){
+            const bool candidate=!compareGraph || (checkoutFirst?pass==0:pass==1);
+            select(candidate);
+            // Earlier inference may have reused this input range.
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
+            if(!resident)glBufferSubData(GL_SHADER_STORAGE_BUFFER,tensors[0].offset,tensors[0].bytes(),input.data());
+            glFinish();
+            glBeginQuery(GL_TIME_ELAPSED,query);
+            dispatch(resident,candidate && profile && repetition==1);
+            glEndQuery(GL_TIME_ELAPSED);
+            glGetQueryObjectui64v(query,GL_QUERY_RESULT,&elapsed);
+            require(glGetError()==GL_NO_ERROR,"ANVIL GPU dispatch failed");
+            if(repetition)(candidate?times:baseline).push_back(elapsed);
+            else if(!candidate){
+                glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
+                expected.resize(output.bytes()/sizeof(float));
+                glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,output.offset,output.bytes(),expected.data());
+                require(glGetError()==GL_NO_ERROR,"Reference graph readback failed");
+            }
+        }
+    }
+    if(compareGraph){
+        long wins=0;
+        for(long i=0;i<runs;++i)wins+=times[i]<baseline[i];
+        const long late=reportCadence(model,"reference graph",baseline,GLuint64(1000000000/24));
+        std::sort(baseline.begin(),baseline.end());
+        std::printf("ANVIL-%c reference graph median %.2f ms, p95 %.2f ms, %ld late, checkout faster %ld/%ld\n",
+                    model,(baseline[(runs-1)/2]+baseline[runs/2])/2e6,baseline[(95*runs-1)/100]/1e6,late,wins,runs);
     }
     glDeleteQueries(1,&query);
     if(resident)glDeleteBuffers(1,&resident);
@@ -313,11 +353,14 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         }
         glDeleteQueries(timestamps.size(),timestamps.data());
     }
-    const auto &output=tensors[spec.count];
     std::vector<float> result(output.bytes()/sizeof(float));
     glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
     glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,output.offset,output.bytes(),result.data());
     require(glGetError()==GL_NO_ERROR,"ANVIL GPU readback failed");
+    if(compareGraph){
+        require(expected==result,"Shader revisions differ on full 4K tensor");
+        std::printf("ANVIL-%c shader revisions agree across %zu output values\n",model,result.size());
+    }
     if(frame){
         std::memcpy(frame->output,result.data(),plz_result_bytes(frame));
         glDeleteBuffers(1,&arena);
@@ -426,7 +469,8 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
 #ifdef PLZ_COMPARE
         int64_t sanity=0;
         measure_playback(&compute,1,&sanity);
-        comparePlayback(model,compute,dispatchUs,us);
+        comparePlayback(select,model,compute,dispatchUs,us);
+        select(1);
 #else
         measure_playback(&compute,n,us.data());
 #endif
@@ -447,17 +491,24 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
 }
 
 int main(int argc,char **argv){
+#ifndef PLZ_COMPARE
     require(argc==4,"Usage: anvil-gpu SHADER PACKED_S PACKED_M");
-#ifdef PLZ_COMPARE
+#else
+    require(argc==4 || argc==5,"Usage: anvil-gpu SHADER PACKED_S PACKED_M [REFERENCE_SHADER]");
     const char *pairs=std::getenv("PLZ_ANVIL_PLAYBACK_PAIRS");
     char *end=nullptr;
     long count=pairs?std::strtol(pairs,&end,10):0;
-    require(count>=4 && count<=7200 && count%4==0 && end && !*end,
-            "Comparison requires PLZ_ANVIL_PLAYBACK_PAIRS divisible by four (4-7200)");
+    if(argc==5 && !pairs){
+        const char *runs=std::getenv("PLZ_ANVIL_4K_RUNS");
+        require(runs && std::strtol(runs,nullptr,10)>1,
+                "Shader comparison requires at least two 4K runs or four playback pairs");
+    }else require(count>=4 && count<=7200 && count%4==0 && end && !*end,
+                  "Comparison requires PLZ_ANVIL_PLAYBACK_PAIRS divisible by four (4-7200)");
 #endif
     EGLContext context=EGL_NO_CONTEXT;
     auto display=start(context);
     GLuint program=compile(argv[1]);
+    GLuint previous=argc==5?compile(argv[4]):0;
     glUseProgram(program);
     for(int i=0;i<2;i++){
         const auto &spec=i?plz_m:plz_s;
@@ -495,9 +546,10 @@ int main(int argc,char **argv){
         check(program,spec,buffer,argv[i+2],128,64,-1,i?'M':'S');
         check(program,spec,buffer,argv[i+2],240,144,-1,i?'M':'S');
         check(program,spec,buffer,argv[i+2],1920,1080,2+i,i?'M':'S');
-        check(program,spec,buffer,argv[i+2],3840,2160,4+i,i?'M':'S');
+        check(program,spec,buffer,argv[i+2],3840,2160,4+i,i?'M':'S',nullptr,true,previous);
         glDeleteBuffers(1,&buffer);
     }
+    if(previous)glDeleteProgram(previous);
     glDeleteProgram(program);
     eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
     eglDestroyContext(display,context);
