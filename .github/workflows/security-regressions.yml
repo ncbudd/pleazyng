@@ -78,7 +78,8 @@ jobs:
   dart:
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/audit-remediation/')
     runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-dart"]}}', github.run_id)) }}
-    timeout-minutes: 60
+    # Cold Flutter setup and the complete two-worker suite share this budget.
+    timeout-minutes: 180
     env:
       DASH__SUPPRESS_ANALYTICS: 'true'
       FLUTTER_SUPPRESS_ANALYTICS: 'true'
