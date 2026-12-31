@@ -25,6 +25,10 @@ struct Engine {
     bool store(double v){mark=v;return true;}
     void seek(double v){++seeks;pos=v;}
     void pause(){paused=true;}
+    std::array<int,PLZ_EQ_VALUES> stored{},activeCurve{};
+    void readCurve(int* v){std::copy(stored.begin(),stored.end(),v);}
+    bool saveCurve(std::array<int,PLZ_EQ_VALUES> v){stored=v;return true;}
+    void applyCurve(std::array<int,PLZ_EQ_VALUES> v){activeCurve=v;}
     int magnification=100;
     int zoom()const{return magnification;}
     void setZoom(int v){magnification=v;}
@@ -101,6 +105,14 @@ int main(){
     press(T::Back);assert(menu.opened && menu.selection==T::Subtitle);
     menu.selection=T::Gain;press(T::Increase);assert(e.boost==10);
     e.bitstream=true;press(T::Increase);assert(e.boost==10);
+    menu.selection=T::Equalizer;press(T::Select);assert(menu.choice<0);
+    e.bitstream=false;press(T::Select);press(T::Decrease);
+    assert(e.activeCurve[0]==-1);press(T::Next);
+    for(int i=0;i<20;i++)press(T::Increase);
+    assert(e.activeCurve[1]==12);
+    menu.choice=13;press(T::Select);assert(e.stored==e.activeCurve);
+    menu.choice=11;press(T::Select);assert(e.activeCurve[1]==0);
+    press(T::Next);press(T::Select);assert(e.activeCurve[1]==12);press(T::Back);
     e.room=true;e.pos=80;menu.selection=T::Jump;press(T::Select);
     assert(e.pos==80 && menu.a<0 && menu.b<0);
     e.room=false;e.stream=true;press(T::Select);assert(e.pos==80);

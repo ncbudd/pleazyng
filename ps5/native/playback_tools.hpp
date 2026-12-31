@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "tempo.h"
+#include "equalizer.h"
 #include "dialogue.hpp"
 #include <algorithm>
 #include <array>
@@ -11,11 +12,11 @@
 
 namespace plztv {
 struct PlaybackTools {
-    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Gain, Save, Recall, LoopStart, LoopEnd, Count };
+    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Gain, Equalizer, Save, Recall, LoopStart, LoopEnd, Count };
     enum Key { Toggle, Back, Previous, Next, Decrease, Increase, Select, Reset };
     const char* label(int i)const{
         static const char* titles[]={"Playback speed","Sleep timer","Play next episode automatically","Zoom",
-                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume boost","Set bookmark",
+                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume boost","Equalizer","Set bookmark",
                                      "Go to bookmark","Loop start","Loop end"};
         return titles[i];
     }
@@ -26,6 +27,28 @@ struct PlaybackTools {
     bool endSleep=false;
     std::string choices[PLZ_SPEED_COUNT],preview;
     Dialogue dialogue;
+    std::array<int,PLZ_EQ_VALUES> curve{},savedCurve{};
+    void eqLabels(){
+        static const char* names[]={"Preamp","31.25 Hz","62.5 Hz","125 Hz","250 Hz","500 Hz",
+                                    "1 kHz","2 kHz","4 kHz","8 kHz","16 kHz"};
+        for(int i=0;i<PLZ_EQ_VALUES;++i)
+            choices[i]=std::string(names[i])+"    "+(curve[i]>0?"+":"")+std::to_string(curve[i])+" dB";
+        choices[11]="Flat";choices[12]="Restore saved settings";choices[13]="Save for this profile";
+    }
+    template<class Engine> void adjustEq(Engine& e,bool select,bool reset,int sign){
+        if(!e.pcm()){hint="Choose decoded audio to adjust EQ";return;}
+        if(choice<PLZ_EQ_VALUES){
+            curve[choice]=reset?0:std::clamp(curve[choice]+sign,choice?-12:-24,choice?12:0);
+        }else if(!select)return;
+        else if(choice==11)curve={};
+        else if(choice==12)curve=savedCurve;
+        else{
+            if(e.saveCurve(curve)){savedCurve=curve;hint="Equalizer saved for this profile";}
+            else hint="Could not save the equalizer";
+            return;
+        }
+        e.applyCurve(curve);eqLabels();
+    }
     static constexpr int sleeps[]={0,-1,5,10,15,30,45,60,90,120};
     static constexpr int zooms[]={50,75,90,100,110,120,130,140,150,175,200};
     static std::string speedText(int v){
@@ -42,6 +65,7 @@ struct PlaybackTools {
     }
     template<class Engine> void picker(Engine& e){
         chosen=-1;choice=0;preview.clear();
+        if(selection==Equalizer){items=14;eqLabels();return;}
         if(selection==Subtitle){
             dialogue.nearest(e);items=Dialogue::Actions;
             for(int i=0;i<items;i++)choices[i]=Dialogue::label(i);
@@ -80,6 +104,7 @@ struct PlaybackTools {
         if(!e.active()){if(e.speed()!=100)e.setSpeed(100);if(e.zoom()!=100)e.setZoom(100);*this={};return;}
         if(key!=e.key()){
             e.setSpeed(100);e.setZoom(100);*this={};key=e.key();title=e.title();mark=e.bookmark();
+            e.readCurve(curve.data());savedCurve=curve;e.applyCurve(curve);
         }
         duration=e.duration();
         inRoom=e.inRoom();
@@ -118,6 +143,8 @@ struct PlaybackTools {
         char subtitle[24];
         std::snprintf(subtitle,sizeof subtitle,"%.1f s",e.subtitle()/1000.);
         value[Subtitle]=subtitle;
+        value[Equalizer]=!e.pcm()?"PCM required":curve!=savedCurve?"Unsaved":
+            std::any_of(curve.begin(),curve.end(),[](int value){return value!=0;})?"Custom":"Flat";
         value[Gain]=e.passthrough()?"Bitstream":"+"+std::to_string(e.gain())+"%";
     }
     template<class Engine> bool input(Engine& e,Key action,uint64_t now){
@@ -150,6 +177,7 @@ struct PlaybackTools {
         }
         if(e.busy()){hint="Wait for the current seek";return true;}
         if(choice>=0){
+            if(selection==Equalizer){adjustEq(e,select,reset,sign);return true;}
             if(selection==Subtitle){
                 if(select || reset){
                     hint=dialogue.apply(e,reset?int(Dialogue::Reset):choice,canSeek);
@@ -224,6 +252,11 @@ struct PlaybackTools {
         case Aspect:e.view(reset);break;
         case Sound:e.setSound(reset?0:std::clamp(e.sound()+sign*50,-500,500));break;
         case Subtitle:e.nudge(reset?-e.subtitle():sign*100);break;
+        case Equalizer:
+            if(!e.pcm())hint="Choose decoded audio to adjust EQ";
+            else if(select)picker(e);
+            else if(reset){curve={};e.applyCurve(curve);}
+            break;
         case Gain:
             if(e.passthrough())hint="Volume boost requires decoded audio";
             else e.setGain(reset?0:std::clamp(e.gain()+sign*10,0,300));

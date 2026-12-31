@@ -4,12 +4,21 @@
 #include <pthread.h>
 #define PLZ_TEMPO_IMPLEMENTATION
 #include "tempo.h"
+#define PLZ_EQ_IMPLEMENTATION
+#include "equalizer.h"
 _Static_assert(PLZ_GRAIN==AUDIO_BLOCK_SAMPLES && PLZ_CHANNELS==EVO_AUDIO_MAX_CH,"audio format changed");
 
 static PlzTempo plz_pcm;
+static PlzEqualizer plz_eq;
 static int plz_rate=100;
 static unsigned plz_audio_epoch;
 static pthread_mutex_t plz_pcm_lock=PTHREAD_MUTEX_INITIALIZER;
+
+void pleazyng_set_curve(const int *v){
+    pthread_mutex_lock(&plz_pcm_lock);
+    plz_eq_configure(&plz_eq,v);
+    pthread_mutex_unlock(&plz_pcm_lock);
+}
 
 int pleazyng_speed(void){
     return __atomic_load_n(&plz_rate,__ATOMIC_RELAXED);
@@ -26,6 +35,7 @@ void pleazyng_set_speed(int percent){
 void pleazyng_audio_reset(void){
     pthread_mutex_lock(&plz_pcm_lock);
     ++plz_audio_epoch;
+    plz_eq.channels=0;
     plz_pcm.channels=0;
     plz_pcm.history=plz_pcm.cursor=plz_pcm.waiting=0;
     audio_queue_read=audio_queue_write=0;
@@ -46,6 +56,7 @@ static int plz_audio_pull(unsigned *epoch){
         used=plz_render_audio(&plz_pcm,audio_queue,AUDIO_QUEUE_BLOCKS,audio_queue_read,
                               count,evo_audio_channels,speed,&released);
     }
+    if(used)plz_eq_process(&plz_eq,plz_pcm.output,PLZ_GRAIN,evo_audio_channels);
     audio_queue_read=(audio_queue_read+released)%AUDIO_QUEUE_BLOCKS;
     if(released)__atomic_fetch_sub(&audio_queue_count,released,__ATOMIC_RELEASE);
     pthread_mutex_unlock(&plz_pcm_lock);

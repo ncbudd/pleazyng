@@ -45,7 +45,36 @@ static void verify(int rate,int ch){
     assert(crossings>=245 && crossings<=247);
 }
 
+static void verify_equalizer(void){
+    int curve[PLZ_EQ_VALUES]={0};
+    int16_t pcm[PLZ_GRAIN*8]={0};
+    pcm[0]=20000;
+    pleazyng_set_curve(curve);
+    plz_eq_process(&plz_eq,pcm,PLZ_GRAIN,8);
+    assert(pcm[0]==20000 && !pcm[8]);
+    curve[0]=-6;pleazyng_set_curve(curve);
+    plz_eq_process(&plz_eq,pcm,PLZ_GRAIN,8);
+    assert(pcm[0]==10024);
+    curve[0]=1;assert(!plz_valid_curve(curve));
+    curve[0]=0;curve[6]=-12;pleazyng_set_curve(curve);
+    // At the centre frequency a -12 dB cut should leave 25.12% amplitude.
+    for(int i=0;i<PLZ_GRAIN;i++)pcm[i*8]=(int16_t)(20000*sin(6.283185307179586*i/48.));
+    plz_eq_process(&plz_eq,pcm,PLZ_GRAIN,8);
+    for(int i=1024;i<PLZ_GRAIN;i++){
+        assert(fabs(pcm[i*8]-5023.77*sin(6.283185307179586*i/48.))<3);
+        for(int c=1;c<8;c++)assert(!pcm[i*8+c]);
+    }
+    curve[6]=13;pleazyng_set_curve(curve);assert(plz_eq.controls[6]==-12);
+    curve[6]=12;curve[8]=6;pleazyng_set_curve(curve);
+    assert(fabs(plz_eq.gain-pow(10.,-.9))<.00001);
+    pleazyng_audio_reset();
+    memset(pcm,0,sizeof pcm);plz_eq_process(&plz_eq,pcm,PLZ_GRAIN,8);
+    for(int i=0;i<PLZ_GRAIN*8;i++)assert(!pcm[i]);
+    memset(curve,0,sizeof curve);pleazyng_set_curve(curve);
+}
+
 int main(void){
+    verify_equalizer();
     for(int i=0;i<PLZ_SPEED_COUNT;i++){
         verify(plz_speeds[i],2);
         verify(plz_speeds[i],6);

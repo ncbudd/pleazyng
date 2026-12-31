@@ -807,6 +807,34 @@ extern "C" void pleazyng_background(){
     h.musicTick(app.getPlaybackController(),app.isPlaybackStarting());
     h.offlineTick(app.getPlaybackController(),app.isPlaybackStarting());
 }
+#include "pleazyng/equalizer.h"
+extern "C" bool pleazyng_profile_curve(int *v,bool save){
+    auto &h=plz::hub();
+    std::string filename="pleazyng-eq-"+h.profileStore.activeId()+".json";
+    std::string path=evo_data_path(filename.c_str());
+    if(save){
+        if(!plz_valid_curve(v))return false;
+        std::string raw="[";
+        for(int i=0;i<PLZ_EQ_VALUES;++i){
+            if(i)raw+=",";
+            raw+=std::to_string(v[i]);
+        }
+        return h.writeSettingsBackupFile(path,raw+"]",256);
+    }
+    std::string raw;
+    if(!h.readSettingsBackupFile(path,raw,256))return false;
+    plz::Json array(cJSON_ParseWithLength(raw.data(),raw.size()),cJSON_Delete);
+    if(!cJSON_IsArray(array.get()) || cJSON_GetArraySize(array.get())!=PLZ_EQ_VALUES)return false;
+    int result[PLZ_EQ_VALUES]={};
+    for(int i=0;i<PLZ_EQ_VALUES;++i){
+        auto *n=cJSON_GetArrayItem(array.get(),i);
+        if(!cJSON_IsNumber(n) || n->valueint!=n->valuedouble)return false;
+        result[i]=n->valueint;
+    }
+    if(!plz_valid_curve(result))return false;
+    std::copy_n(result,PLZ_EQ_VALUES,v);
+    return true;
+}
 extern "C" bool pleazyng_set_auto_next(bool enabled){
     auto &h=plz::hub();
     for(auto& field:h.playerFields(false))if(field.key=="autoPlayNext")return h.changePlayerChoice(field,enabled?1:0);
@@ -847,6 +875,7 @@ extern "C" bool pleazyng_room_input(evo::IPlaybackController*,double);''')
 extern "C" const ProsperoSubtitleCue *pleazyng_external_cue(int);
 extern "C" int pleazyng_export_srt(const char*,const char*,size_t);
 extern "C" int pleazyng_zoom(int);
+extern "C" bool pleazyng_profile_curve(int*,bool);
 #include "evo_audio_gain.h"
 extern "C" double pleazyng_bookmark(const char*,double);
 extern "C" bool pleazyng_set_auto_next(bool);\nextern "C" bool pleazyng_room_bound();
