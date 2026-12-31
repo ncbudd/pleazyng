@@ -191,8 +191,11 @@ python3 hardware.py grid last-grid.json last-soak.json --fps 24
 
 For Switch 2 with four PQ feeds, verify the software HEVC path and HDR
 presentation together. The grid report counts decoder and color routes per
-pane and swaps once per display refresh. Older reports can still establish
-cadence, but cannot satisfy these additional requirements.
+pane. For `nativeHdr`, the checker also requires a successful four-pane
+HDR swap count within two pictures of the expected minimum and a maximum
+gap of 250 ms during the common timing window. Swaps before all four
+panes start do not count. Older reports can still establish cadence
+but lack simultaneous HDR measurements.
 
 ```sh
 python3 hardware.py grid last-grid.json last-soak.json --fps 24 --require hevcSoftware baseTenBit nativeHdr

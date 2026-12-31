@@ -963,6 +963,22 @@ def check_grid(data, timing, fps=24, require=()):
             expected.update(swaps)
             if any(type(data.get(k)) is not int or not 0 <= data[k] < 2**63 for k in swaps):
                 raise ValueError("Invalid HDR swap counters")
+        grid_fields = {"hdrGridSwaps", "hdrGridLongestGapMs"}
+        if grid_fields.intersection(data):
+            expected.update(grid_fields)
+            if not measured or any(type(data.get(k)) is not int or not 0 <= data[k] < 2**32
+                                   for k in grid_fields):
+                raise ValueError("Invalid four-pane HDR swap counters")
+            swaps_in_window = data["hdrGridSwaps"]
+            if swaps_in_window > data["hdrSwaps"]:
+                raise ValueError("Four-pane HDR swaps exceed all HDR swaps")
+            if "nativeHdr" in require:
+                if swaps_in_window + 2 < fps * timing["grid4kMs"] / 1000:
+                    issues.append("too few simultaneous four-pane HDR swaps")
+                if not 0 < data["hdrGridLongestGapMs"] <= 250:
+                    issues.append("missing or interrupted four-pane HDR presentations")
+        elif "nativeHdr" in require:
+            issues.append("missing four-pane HDR swap measurements")
     panes = data["panes"]
     if set(data) != expected or not isinstance(panes, list) or not 1 <= len(panes) <= 4:
         raise ValueError("Invalid pane list")
@@ -985,7 +1001,7 @@ def check_grid(data, timing, fps=24, require=()):
                 raise ValueError("Invalid presenter counters")
             values = {k: v for k, v in row.items() if k not in ("index", "width", "height")}
             if measured:
-                # All four panes share a single display swap on each refresh.
+                # Session totals still cover each pane’s individual startup.
                 values.update({k: data[k] for k in swaps})
             values.update(seeks=0, rebuffers=0, serverConverted=0, elapsedMs=0)
             width, height, count = row["width"], row["height"], row["shown"]

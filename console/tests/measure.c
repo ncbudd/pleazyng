@@ -25,6 +25,8 @@ static VideoStats playerStats(Player *p){return p->stats;}
 unsigned plzHdrSwaps(void){return 0;}
 unsigned plzHdrSwapFailures(void){return 0;}
 #include "../switch2/grid_stats.h"
+void plzHdrGridSample(void) {}
+PlzHdrGridStats plzHdrGridStats(void) { return (PlzHdrGridStats){0}; }
 #include "../switch2/measure.h"
 
 static void run(bool grid, bool stall) {

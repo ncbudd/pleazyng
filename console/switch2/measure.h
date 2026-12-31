@@ -3,6 +3,7 @@
 // Included once after the player and pane definitions in extras.c. The
 // simulated presenter uses the identical sampling and route decisions.
 #include "soak.h"
+#include "native_hdr.h"
 
 PlzSoak plzSoak;
 void plzMeasure(Player *p,uint64_t now,unsigned seeks,bool converted,bool neural) {
@@ -32,6 +33,7 @@ void plzMeasure(Player *p,uint64_t now,unsigned seeks,bool converted,bool neural
             sample.faults+=tile.dropped+tile.budget_misses;
         }
         sample.kind=PLZ_GRID;
+        plzHdrGridSample();
     } else if(s.fel)sample.kind=PLZ_FEL;
     else if(neural&&s.midpoints)sample.kind=PLZ_NEURAL;
     else if(!neural && s.shown && s.hevc_hw+s.hevc_sw==s.shown)sample.kind=PLZ_HEVC;

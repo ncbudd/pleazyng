@@ -11,7 +11,7 @@
 
 static bool ready;
 static int composites, failures;
-void plzHdrComposited(void) { ++composites; }
+void plzHdrComposited(unsigned panes) { assert(panes == 4); ++composites; }
 void plzHdrSetRenderReady(bool value) { ready = value; }
 void plzHdrPoll(int w, int h) { assert(w == 16 && h == 16); }
 bool plzHdrActive(void) { return ready; }

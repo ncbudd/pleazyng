@@ -5,9 +5,11 @@
 
 // The same writer runs against the device's VideoStats and the host fixture.
 static void plzWriteGrid(FILE *out,int audible,Player *player,long long session) {
+    PlzHdrGridStats grid=plzHdrGridStats();
     fprintf(out,"{\"schema\":1,\"platform\":\"switch2\",\"session\":%lld,\"audioPane\":%d,"
-        "\"hdrSwaps\":%u,\"hdrSwapFailures\":%u,\"panes\":[",
-        session,audible+1,plzHdrSwaps(),plzHdrSwapFailures());
+        "\"hdrSwaps\":%u,\"hdrSwapFailures\":%u,"
+        "\"hdrGridSwaps\":%u,\"hdrGridLongestGapMs\":%u,\"panes\":[",
+        session,audible+1,plzHdrSwaps(),plzHdrSwapFailures(),grid.swaps,grid.longestGapMs);
     for(int i=-1;i<3;i++) {
         if(i>=0&&!panes[i].v)continue;
         int w,h;double aspect;

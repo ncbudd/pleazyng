@@ -343,10 +343,24 @@ class Counters(unittest.TestCase):
         self.assertTrue(hardware.check_grid(switch, timing, require=["d3d11va"]))
         requirements = ["hevcSoftware", "nativeHdr", "baseTenBit"]
         self.assertTrue(hardware.check_grid(switch, timing, require=requirements))
-        measured = dict(switch, hdrSwaps=43201, hdrSwapFailures=0, panes=[
+        measured = dict(switch, hdrSwaps=43201, hdrSwapFailures=0, hdrGridSwaps=43198,
+                        hdrGridLongestGapMs=42, panes=[
             dict(p, hevcHardware=0, hevcSoftware=43200, nativeHdr=43199, hdrFallbacks=0,
                  tenBit=0, baseTenBit=43200, toneMapped=1, unmappedTenBit=0) for p in switch["panes"]])
         self.assertEqual(hardware.check_grid(measured, timing, require=requirements), [])
+        legacy = {k: v for k, v in measured.items() if not k.startswith("hdrGrid")}
+        self.assertEqual(hardware.check_grid(legacy, timing), [])
+        self.assertIn("missing four-pane HDR swap measurements",
+                      hardware.check_grid(legacy, timing, require=requirements))
+        for changes in (dict(hdrGridSwaps=43197), dict(hdrGridLongestGapMs=251), dict(hdrGridLongestGapMs=0)):
+            self.assertTrue(hardware.check_grid(dict(measured, **changes), timing, require=requirements))
+        self.assertEqual(hardware.check_grid(dict(measured, hdrGridLongestGapMs=250), timing,
+                                             require=requirements), [])
+        for changes in (dict(hdrGridSwaps=43202), dict(hdrGridSwaps=True), dict(hdrGridLongestGapMs=-1)):
+            with self.assertRaises(ValueError):
+                hardware.check_grid(dict(measured, **changes), timing)
+        with self.assertRaises(ValueError):
+            hardware.check_grid(dict(legacy, hdrGridSwaps=43200), timing)
         for changes in (dict(hdrSwaps=43198), dict(hdrSwapFailures=1)):
             self.assertTrue(hardware.check_grid(dict(measured, **changes), timing, require=requirements))
         with self.assertRaises(ValueError):

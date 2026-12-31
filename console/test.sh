@@ -47,6 +47,7 @@ with open(sys.argv[1]) as report:
     grid=json.load(report)
 assert grid["session"]==12345 and grid["audioPane"]==3 and [p["index"] for p in grid["panes"]]==[0,3]
 assert grid["panes"][0]["fel"]==89 and grid["panes"][1]["midpointMisses"]==2
+assert grid["hdrGridSwaps"]==120 and grid["hdrGridLongestGapMs"]==42
 assert grid["hdrSwaps"]==215 and grid["hdrSwapFailures"]==0
 assert grid["panes"][0]["hevcSoftware"]==90 and grid["panes"][0]["nativeHdr"]==89
 assert grid["panes"][1]["hevcHardware"]==100 and grid["panes"][1]["hdrFallbacks"]==1

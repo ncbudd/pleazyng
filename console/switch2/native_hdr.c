@@ -47,7 +47,10 @@ static HdrState g_state = HDR_NO_HDR_YET;
 static bool g_initialized, g_enabled = true, g_render_ready;
 static bool g_content;
 static unsigned g_trial_frames, g_swaps, g_swap_failures;
-static bool g_composited, g_restore_pending;
+static unsigned g_composited;
+static bool g_restore_pending, g_grid_started;
+static uint64_t g_grid_last;
+static PlzHdrGridStats g_grid, g_sampled_grid;
 static unsigned g_swap_streak;
 static int g_wanted;
 static int g_screen_hdr;
@@ -196,21 +199,45 @@ void plzHdrNoteContent(bool hdr) {
 
 void plzHdrStartSession(void) {
     g_swaps = g_swap_failures = 0;
-    g_composited = false;
+    g_grid_started = false;
+    g_grid = g_sampled_grid = (PlzHdrGridStats){0};
+    g_composited = 0;
 }
 
 unsigned plzHdrSwaps(void) { return g_swaps; }
 unsigned plzHdrSwapFailures(void) { return g_swap_failures; }
 
-void plzHdrComposited(void) {
-    g_composited = true;
+void plzHdrComposited(unsigned panes) {
+    g_composited = panes;
 }
+
+static void grid_gap(uint64_t now) {
+    // Include the leading and trailing edge, even if no more swaps arrive.
+    // Round up so a gap just over the 250 ms limit cannot pass.
+    uint64_t gap = now < g_grid_last ? UINT32_MAX : (now - g_grid_last + 999999) / 1000000;
+    if (gap > g_grid.longestGapMs)
+        g_grid.longestGapMs = gap > UINT32_MAX ? UINT32_MAX : (unsigned)gap;
+}
+
+void plzHdrGridSample(void) {
+    uint64_t now = now_ns();
+    if (!g_grid_started) {
+        g_grid_started = true;
+        g_grid_last = now;
+    } else {
+        grid_gap(now);
+    }
+    g_sampled_grid = g_grid;
+}
+
+PlzHdrGridStats plzHdrGridStats(void) { return g_sampled_grid; }
 
 void plzHdrSwap(bool success) {
     // Ignore UI-only swaps during the content hold interval.
     if (!g_composited)
         return;
-    g_composited = false;
+    unsigned panes = g_composited;
+    g_composited = 0;
     if (plz_hdr_swap_failed(&g_swap_streak, success))
         __atomic_store_n(&g_present_refused, 1, __ATOMIC_RELEASE);
     if (!success || !plzHdrActive()) {
@@ -219,6 +246,12 @@ void plzHdrSwap(bool success) {
         return;
     }
     ++g_swaps;
+    if (panes == 4 && g_grid_started) {
+        uint64_t now = now_ns();
+        grid_gap(now);
+        ++g_grid.swaps;
+        g_grid_last = now;
+    }
     if (g_state != HDR_ON_TRIAL)
         return;
     if (++g_trial_frames >= HDR_TRIAL_FRAMES) {
@@ -231,7 +264,7 @@ void plzHdrSwap(bool success) {
 void plzHdrRenderFailed(void) {
     // Retire this presentation once. The following EGL swap may succeed
     // on the replacement SDR surface and must not count toward HDR.
-    g_composited = false;
+    g_composited = 0;
     ++g_swap_failures;
     __atomic_store_n(&g_render_failed, 1, __ATOMIC_RELEASE);
     if (g_state == HDR_ON_TRIAL)

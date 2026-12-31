@@ -90,3 +90,17 @@ subsequent fallback. `hdrSwaps` counts successful EGL swaps with one or more
 HDR panes, including repeats. UI-only swaps cannot finish the trial.
 `hdrSwapFailures` counts failed HDR renders, failed swaps and refused presentations. Check the
 TV and receiver independently for HDR signaling and correct colors.
+
+### Four-pane HDR
+
+The grid report records `hdrGridSwaps` and `hdrGridLongestGapMs` during
+the common four-pane timing window. Only successful swaps containing
+four HDR panes count. The timer includes the wait for the first such swap
+and the gap from the last one to the final sample. UI-only, mixed SDR/HDR
+and partial grids cannot fill a gap. The gap rounds up to milliseconds.
+
+Run `python3 scripts/qa/hardware.py grid last-grid.json last-soak.json --fps 24 --require hevcSoftware baseTenBit nativeHdr`
+for four PQ sources. The checker requires enough simultaneous HDR swaps
+for the declared cadence and rejects gaps over 250 ms. Repeated frames
+can count as swaps, so the separate per-pane source picture and timing
+checks still apply. These measurements do not verify HDMI signaling.

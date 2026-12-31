@@ -10,7 +10,11 @@ void plzHdrSetEnabled(bool enabled);
 void plzHdrShutdown(void);
 void plzHdrSetRenderReady(bool ready);
 void plzHdrNoteContent(bool hdr);
-void plzHdrComposited(void);
+void plzHdrComposited(unsigned panes);
+// Four simultaneous HDR panes, sampled over the same window as the decoders.
+typedef struct { unsigned swaps, longestGapMs; } PlzHdrGridStats;
+void plzHdrGridSample(void);
+PlzHdrGridStats plzHdrGridStats(void);
 void plzHdrSwap(bool success);
 void plzHdrStartSession(void);
 unsigned plzHdrSwaps(void);

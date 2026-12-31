@@ -14,6 +14,8 @@ static VideoStats playerStats(Player *p){return p->stats;}
 #define videoSize playerSize
 #define videoStats playerStats
 #include "../switch2/grid_stats.h"
+void plzHdrGridSample(void) {}
+PlzHdrGridStats plzHdrGridStats(void) { return (PlzHdrGridStats){120,42}; }
 int main(void) {
     Player mainVideo={3840,2160,{90,90,0,89,1,0,0,0,90,90,0,89,0,1,0}};
     Player side={1920,1080,{104,100,4,0,0,99,2,100,0,0,100,97,1,2,1}};

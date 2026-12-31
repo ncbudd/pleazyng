@@ -94,7 +94,7 @@ int main(void) {
     plzHdrSwap(true);
     assert(!plzHdrSwaps());
     for (int i = 0; i < 29; i++) {
-        plzHdrComposited();
+        plzHdrComposited(1);
         plzHdrSwap(true);
     }
     assert(marker() && plzHdrSwaps() == 29);
@@ -108,10 +108,36 @@ int main(void) {
 
     start();
     for (int i = 0; i < 30; i++) {
-        plzHdrComposited();
+        plzHdrComposited(1);
         plzHdrSwap(true);
     }
     assert(!marker() && plzHdrSwaps() == 30 && !plzHdrSwapFailures());
+    // Swaps while the user assembles the grid precede the common window.
+    plzHdrComposited(4);
+    plzHdrSwap(true);
+    plzHdrGridSample();
+    assert(!plzHdrGridStats().swaps);
+    ticks += 40000000;
+    plzHdrComposited(4);
+    plzHdrSwap(true);
+    plzHdrSwap(true); // UI only
+    ticks += 200000000;
+    plzHdrComposited(3);
+    plzHdrSwap(true);
+    plzHdrGridSample();
+    assert(plzHdrGridStats().swaps == 1 && plzHdrGridStats().longestGapMs == 200);
+    ticks += 50000001;
+    plzHdrComposited(4);
+    plzHdrSwap(false);
+    plzHdrGridSample();
+    assert(plzHdrGridStats().swaps == 1 && plzHdrGridStats().longestGapMs == 251);
+    plzHdrComposited(4);
+    plzHdrSwap(true);
+    assert(plzHdrGridStats().swaps == 1); // frozen until the next sample
+    plzHdrGridSample();
+    assert(plzHdrGridStats().swaps == 2 && plzHdrGridStats().longestGapMs == 251);
+    plzHdrStartSession();
+    assert(!plzHdrGridStats().swaps && !plzHdrGridStats().longestGapMs);
     peak = 203;
     ticks += 1000000000;
     plzHdrPoll(1920, 1080);
@@ -121,11 +147,14 @@ int main(void) {
     peak = 1000;
     start();
     present_result = 7;
-    plzHdrComposited();
+    plzHdrGridSample();
+    plzHdrComposited(4);
     assert(__wrap_vi2PresentLayer(NULL, 0, 1, NULL, NULL, NULL, NULL) == 7);
     plzHdrSwap(true);
     plzHdrPoll(1920, 1080);
     assert(!plzHdrActive() && marker() && current_format == 0);
+    plzHdrGridSample();
+    assert(!plzHdrGridStats().swaps);
     assert(plzHdrSwapFailures() == 1 && !plzHdrSwaps());
     plzHdrShutdown();
     start();

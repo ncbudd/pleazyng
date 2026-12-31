@@ -409,5 +409,5 @@ void plzHdrRenderEnd(void) {
         return;
     }
     if (g_pane_count)
-        plzHdrComposited();
+        plzHdrComposited(g_pane_count);
 }
