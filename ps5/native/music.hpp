@@ -57,10 +57,15 @@
     static bool listName(const string& name){
         return Party::validText(name,64) && name.find("://")==string::npos;
     }
+    string musicFile()const{
+        auto id=profileStore.activeId();
+        const string name=id=="default"?"pleazyng-music.json":"pleazyng-music-"+id+".json";
+        return evo_data_path(name.c_str());
+    }
     void loadMusic(){
         if(music.loaded)return;
         music.loaded=true;
-        auto raw=readSmall(evo_data_path("pleazyng-music.json"),4u<<20);
+        auto raw=readSmall(musicFile(),4u<<20);
         if(raw.empty())return;
         Json j(cJSON_Parse(raw.c_str()),cJSON_Delete);
         auto read=[](cJSON *a,vector<Song>& out,size_t limit){
@@ -101,7 +106,7 @@
             auto o=cJSON_CreateObject();cJSON_AddStringToObject(o,"name",pair.first.c_str());
             cJSON_AddItemToObject(o,"tracks",write(pair.second));cJSON_AddItemToArray(lists,o);
         }
-        string raw=asJson(j.get()),file=evo_data_path("pleazyng-music.json"),tmp=file+".tmp";
+        string raw=asJson(j.get()),file=musicFile(),tmp=file+".tmp";
         if(raw.empty() || raw.size()>(4u<<20)){page.hint="Music library exceeds save capacity.";return;}
         auto f=std::fopen(tmp.c_str(),"wb");
         bool ok=f && std::fwrite(raw.data(),1,raw.size(),f)==raw.size();

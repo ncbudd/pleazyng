@@ -20,7 +20,32 @@
         }
         return true;
     }
+    // The provider ABI has an opaque callback argument and can discard a
+    // callback on cancel. Issue one non-reusable ticket per operation. Only
+    // the UI thread issues, consumes or revokes these tickets.
+    struct PairTicket { Hub* owner;unsigned epoch;string profile; };
+    inline static std::map<uintptr_t,PairTicket> pendingPairs;
+    inline static uintptr_t nextPair=0;
+    uintptr_t pairTicket=0;
+    void* registerPair(){
+        pendingPairs.erase(pairTicket);
+        do{pairTicket=++nextPair;}while(!pairTicket || pendingPairs.count(pairTicket));
+        pendingPairs.emplace(pairTicket,PairTicket{this,generation,profileStore.activeId()});
+        return reinterpret_cast<void*>(pairTicket);
+    }
+    static Hub* takePair(void* ptr){
+        auto token=reinterpret_cast<uintptr_t>(ptr);
+        auto it=pendingPairs.find(token);
+        if(it==pendingPairs.end())return nullptr;
+        auto record=std::move(it->second);pendingPairs.erase(it);
+        auto* owner=record.owner;
+        if(owner->pairTicket!=token)return nullptr;
+        owner->pairTicket=0;
+        if(!owner->visible || owner->generation!=record.epoch || owner->profileStore.activeId()!=record.profile)return nullptr;
+        return owner;
+    }
     void cancelPairing(){
+        pendingPairs.erase(pairTicket);pairTicket=0;
         auto p=pairing.provider;
         pairing={};
         if(p && p->qc_cancel)p->qc_cancel();
@@ -30,6 +55,17 @@
         evo_provider_set_enabled(p->id,1);
         // Rebuild the shelves and drawer with the newly linked account.
         beginFeed();
+        if(firstRun){firstRun=false;save();}
+        if(p->list_catalog && (p->caps&EVO_PROVIDER_CAP_CATALOG)){
+            // Drop the completed PIN form. Back returns to the screen that
+            // initiated the connection instead of resuming a spent code.
+            if(!history.empty()){page=std::move(history.back());history.pop_back();}
+            else page=destinations;
+            if(page.route==Route::Setup){
+                history.clear();page=destinations;section=tabIndex("discover");openHome();
+            }
+            openConnectedCatalog(p);return;
+        }
         connectors(false);
         page.hint=string(p->name)+" connected. Select it to browse.";
         for(size_t i=0;i<page.rows.size();++i)
@@ -59,13 +95,14 @@
         pairing.provider=p;pairing.waiting=true;
         pairing.timeout=Pairing::Clock::now()+std::chrono::seconds(35);
         int rc=p->sign_in(user.c_str(),password.c_str(),[](int ok,const char* msg,void *ptr){
-            auto& h=*static_cast<Hub*>(ptr);
+            auto* owner=takePair(ptr);if(!owner)return;
+            auto& h=*owner;
             auto p=h.pairing.provider;
             if(!p)return;
             h.loading="Connecting";
             if(ok && p->is_signed_in && p->is_signed_in())h.connectionDone(p);
             else h.connectionError(p,msg?msg:"Sign-in failed");
-        },this);
+        },registerPair());
         if(rc)connectionError(p,"Cannot start sign-in. Check the server address.");
     }
     void startPairing(const evo_provider_t *p,bool remember=true){
@@ -75,7 +112,8 @@
         pairing.provider=p;pairing.waiting=true;
         pairing.timeout=Pairing::Clock::now()+std::chrono::seconds(35);
         int rc=p->qc_start([](int ok,const char* code,void* ptr){
-            auto& h=*static_cast<Hub*>(ptr);
+            auto* owner=takePair(ptr);if(!owner)return;
+            auto& h=*owner;
             auto& state=h.pairing;
             auto p=state.provider;
             if(!p)return;
@@ -92,7 +130,7 @@
             h.page.hint=id=="plex"?"On your phone or computer, enter these four characters at plex.tv/link":
                 id=="addons"?"Enter this code at link.stremio.com":
                 "Open Jellyfin on another device and go to Settings → Quick Connect.";
-        },this);
+        },registerPair());
         if(rc)connectionError(p,"The network queue is unavailable. Try again.");
     }
     void pollPairing(){
@@ -110,7 +148,8 @@
         pairing.waiting=true;
         pairing.timeout=now+std::chrono::seconds(35);
         int rc=p->qc_poll([](int status,const char* message,void *ptr){
-            auto &h=*static_cast<Hub*>(ptr);
+            auto* owner=takePair(ptr);if(!owner)return;
+            auto& h=*owner;
             auto p=h.pairing.provider;
             if(!p)return;
             if(status==0){
@@ -123,12 +162,19 @@
             }
             if(status>0 && p->is_signed_in && p->is_signed_in())h.connectionDone(p);
             else h.connectionError(p,message?message:"Pairing failed.");
-        },this);
+        },registerPair());
         if(rc)connectionError(p,"Cannot check approval. Request a new code.");
+    }
+    void openConnectedCatalog(const evo_provider_t* p){
+        string id=p->id;
+        if((id=="plex" || id=="jellyfin" || id=="emby") && p->list_catalog &&
+           (p->caps&EVO_PROVIDER_CAP_CATALOG)){
+            singleCatalog(p->name?p->name:id,id,"","",0);
+        }else openSource(p->id);
     }
     void chooseConnector(const evo_provider_t *p){
         string id=p->id;
-        if(p->is_signed_in && p->is_signed_in()){openSource(p->id);return;}
+        if(p->is_signed_in && p->is_signed_in()){openConnectedCatalog(p);return;}
         if((id=="emby" || id=="jellyfin") && !p->is_configured()){
             prompt("Server address including any base path",[this,p](string address){
                 if(address.find_first_of("\r\n?#@")!=string::npos || !p->set_source || p->set_source(address.c_str())!=0){

@@ -218,7 +218,7 @@
         if(it!=rules.end())*it=r;else rules.push_back(r);
         back();save();
         if(r.enabled)startDownloads();
-        if(page.title=="Automatic downloads")downloadRules(false);
+        if(page.route==Route::Rules)downloadRules(false);
         else page.hint=r.enabled?"Rule saved. Progress is in Downloads.":"Rule paused";
     }
     void editRule(Rule r){
@@ -229,7 +229,7 @@
         show(r.title,"Original files. Checks hourly while Pleazyng runs. Saved copies stay until you remove them.");
         if(existing){
             add(r.enabled?"Pause rule":"Enable rule","Keep downloaded files","",[this,r]()mutable{r.enabled=!r.enabled;saveRule(r);});
-            add("Remove rule","Keep downloaded files","",[this,r]{removeRule(r.key());back();if(page.title=="Automatic downloads")downloadRules(false);});
+            add("Remove rule","Keep downloaded files","",[this,r]{removeRule(r.key());back();if(page.route==Route::Rules)downloadRules(false);});
         }
         for(bool only:{true,false}){
             if(r.provider=="rss" && only)continue;
@@ -247,7 +247,7 @@
     void downloadRules(bool remember=true){
         auto &d=downloads;
         show("Automatic downloads",d.active?"Checking subscriptions and libraries":d.note.empty()?
-            "Add a rule from a series, a podcast or a library’s Sort and filter menu.":d.note,remember);
+            "Add a rule from a series, a podcast or a library’s Sort and filter menu.":d.note,remember,Route::Rules);
         if(d.active)add("Cancel run","Stop this check. Rules remain enabled.","",[this]{cancelDownloads();downloadRules(false);});
         else if(!d.rules.empty())add("Run now","Check every enabled source","",[this]{startDownloads();downloadRules(false);});
         add("Refresh status",d.active && d.next?d.rules[d.next-1].title+"   "+downloader->loading:"Hourly while the app runs","",[this]{downloadRules(false);});

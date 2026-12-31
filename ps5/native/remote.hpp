@@ -99,7 +99,7 @@
     }
     void remote(){
         remoteAuth.clear();remoteBase.clear();
-        show("Remote libraries","HTTPS servers. Credentials stay in this session.");
+        show("Remote libraries","HTTPS servers. Credentials stay in this session.",true,Route::RemoteLibraries);
         add("Jellyfin books","Use your signed-in Jellyfin server","",[this]{jellyBooks(0,"");});
         for(string kind:{"Komga","Komga with password","Audiobookshelf","BookOrbit","OPDS","OPDS with token","OPDS with password"}){
             add(kind,kind.find("Komga")==0?"Books, manga and comics":kind=="Audiobookshelf"?"Books, audio and podcast episodes":"Browse a book catalog","",[this,kind]{

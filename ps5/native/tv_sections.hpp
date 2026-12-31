@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Included by Hub. The input model and renderer share the same page and cursor.
+    bool firstRun=false;
+    void welcome(){
+        show("Welcome to Pleazyng","Choose a media server or explore the app without signing in.",true,Route::Setup);
+        for(string id:{"plex","jellyfin","emby"}){
+            auto p=evo_provider_find(id.c_str());
+            if(!p || !p->id || id!=p->id || !p->is_configured || !p->name)continue;
+            add(p->name,id=="plex"?"Link this console at plex.tv/link":"Connect to your media server","",
+                [this,p]{chooseConnector(p);});
+        }
+        add("Other services","Streaming, live TV, books and remote libraries","",[this]{connectors();});
+        add("Continue without a server","You can add a connection later in Settings","",[this]{
+            firstRun=false;save();selectDestination(tabIndex("discover"),true);
+        });
+    }
+    void settingsRoot(){
+        activeProfileAction([this]{settingsMenu();});
+    }
+    void playerPreferences(){
+        if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
+        else page.hint="Player settings are unavailable.";
+    }
+    void settingsMenu(){
+        show("Settings","Choose a category",true,Route::Settings);
+        // Keep this order synchronized with NgSettingsCategory in ng_settings.dart.
+        add("Profiles","Switch profiles, manage names and PINs",profileStore.active()?profileStore.active()->name:"",[this]{profileMenu();});
+        add("Servers","Add a connection, manage sources and test connectivity",std::to_string(connected(false).size()),[this]{connectors();});
+        add("Playback","Dolby Vision, motion smoothing and display output",autoFel?"Automatic":"Manual",[this]{playbackSettings();});
+        add("Audio and subtitles","Audio output, tracks, language and subtitle presentation","",[this]{playerPreferences();});
+        add("Home and sidebar","Startup destination, visible rows and library order","",[this]{
+            show("Home and sidebar","Personalize your starting screen");
+            add("Startup section","Choose where Pleazyng opens",destinations.rows[tabIndex(startup)].label,[this]{startupMenu();});
+            add("Home layout","Show, hide and reorder shelves","",[this]{customizeHome();});
+            if(!dashboard)beginFeed();
+            add("Library layout","Order and hide library shortcuts","",[this]{libraryLayout();});
+            add("Group by server","Group the libraries in the navigation menu",groupByServer?"On":"Off",[this]{
+                groupByServer=!groupByServer;
+                if(!save())groupByServer=!groupByServer;
+                page.rows[page.pos].badge=groupByServer?"On":"Off";
+            });
+        });
+        add("Appearance","Posters, clock, accessibility and focus",plztv::textSizeName(appearance.textSize),[this]{appearanceMenu();});
+        add("Remote and buttons","Controller navigation and shortcuts","",[this]{
+            show("Remote and buttons","DualSense controls");
+            add("Square","Open or close the navigation menu","",[this]{openDrawer();});
+            add("Triangle","Search from Home","",[this]{search();});
+            add("Options","Manage a selected title or filter the current library","",[this]{help();});
+            add("Multiview","Switch panes, move a picture and mix audio","",[this]{paneMenu();});
+            add("Player settings","Adjust playback controls","",[this]{playerPreferences();});
+        });
+        add("Live TV","Manage sources, schedules and recordings","",[this]{liveSources();});
+        add("Downloads","Manage saved copies, rules and active transfers",std::to_string(downloads.rules.size()),[this]{
+            show("Downloads","Offline files and subscriptions");
+            add("Saved downloads","Browse files stored on this console","",[this]{destinations.rows[tabIndex("downloads")].choose();});
+            add("Automatic downloads","Manage subscriptions and run a check","",[this]{downloadRules();});
+        });
+        add("Services","Accounts, private connections and streaming services","",[this]{
+            show("Services","Choose a service");
+            add("Pleazyng account","Account and lifetime access","",[this]{account();});
+            add("Private connection","Use a saved phone route on this console","",[this]{privateConnection();});
+            add("Seerr","Connect a request server","",[this]{seerr();});
+            add("Watch Together","Rooms and relay settings","",[this]{partyMenu();});
+            add("Games","Moonlight and Steam Remote Play","",[this]{streaming();});
+            add("Remote libraries","Connect a book or audiobook catalog","",[this]{remote();});
+        });
+        add("Parental controls","Rating limits, unrated content and channel locks",parentalEnabled?"On":"Off",[this]{parentalSettings();});
+        add("Language","Choose the display language",appLanguage,[this]{languageMenu();});
+        add("Notifications","Review automatic downloads, recordings and activity","",[this]{
+            show("Notifications","Activity on this console");
+            add("Automatic downloads",downloads.note.empty()?"Review download status":downloads.note,"",[this]{downloadRules();});
+            add("Recordings","Review recording status",recorder.active()?"Recording":"",[this]{recordingMenu();});
+            add("Activity log","Review recent activity","",[this]{activityLog();});
+        });
+        add("System","Player preferences, backup and reset","",[this]{
+            show("System","Manage preferences on this console");
+            add("Player settings","Display, audio, controls and subtitles","",[this]{playerPreferences();});
+            add("Settings backup","Export or restore portable preferences on USB","",[this]{settingsBackup();});
+            add("Restore default settings","Reset native and embedded player preferences","",[this]{restoreSettings();});
+        });
+        add("Help","Guides, activity log and problem reports","",[this]{help();});
+        add("About","Application version, diagnostics, privacy and licenses","PS5",[this]{about();});
+    }
+    void searchEditor(string text={},bool remember=true){
+        show("Search","Search connected servers and this console",remember,Route::Search);
+        page.queryText=std::move(text);
+        for(const auto& q:recentQueries)add(q,"Search again","",[this,q]{page.queryText=q;runSearch(q);},{},nullptr,"Query");
+        add("System keyboard","Enter text in your preferred language","",[this]{systemSearch();});
+        if(!recentQueries.empty())add("Recent searches","Manage or clear saved searches","",[this]{historyMenu();});
+        add("Connectors","Add a source to search","",[this]{connectors();});
+    }
+    void systemSearch(){
+        prompt("Search servers, local libraries and recent items",[this](string q){
+            page.queryText=q;runSearch(std::move(q));
+        });
+    }
+    bool sectionInput(uint32_t keys){
+        using namespace PadButtons;
+        if(page.route==Route::Search){
+            if(keys&Triangle){systemSearch();return true;}
+            if(!page.keyboard){
+                if(keys&(Left|Circle)){page.keyboard=true;return true;}
+                if((keys&Options) && page.pos<int(recentQueries.size())){
+                    removeRecentQuery(size_t(page.pos));searchEditor(page.queryText,false);
+                    page.keyboard=false;return true;
+                }
+                return false;
+            }
+            if(keys&Circle)return false;
+            auto& k=page.key;
+            if(keys&Right){if(k%6==5)page.keyboard=false;else ++k;}
+            if(keys&Left){if(k%6==0)openDrawer();else --k;}
+            if((keys&Up) && k>=6)k-=6;
+            if((keys&Down) && k<36)k+=6;
+            if(keys&Options){runSearch(page.queryText);return true;}
+            if(keys&Cross){
+                auto& q=page.queryText;
+                if(k<36 && q.size()<260)q+=plztv::keyboardKeys[k];
+                else if(k==36 && q.size()<260)q+=' ';
+                else if(k==37 && !q.empty()){
+                    size_t i=q.size()-1;
+                    while(i && (static_cast<unsigned char>(q[i])&0xc0)==0x80)--i;
+                    q.resize(i);
+                }else if(k==38)q.clear();
+                else if(k==39)systemSearch();
+                else if(k==40)page.keyboard=false;
+                else if(k==41)runSearch(q);
+            }
+            return true;
+        }
+        if(page.route==Route::SearchResults && page.browse && (keys&Left) &&
+           (!hasGallery() || page.pos%plztv::GridLayout(appearance.scale()).columns==0)){
+            if(!history.empty() && history.back().route==Route::Search){back();page.keyboard=true;}
+            else searchEditor(page.browse->query);
+            return true;
+        }
+        if(!history.empty() && history.back().route==Route::Settings && (keys&Left) &&
+           !page.gallery && !page.homeFeed && !page.details){back();return true;}
+        if(page.route==Route::Settings || page.route==Route::Profiles ||
+           page.route==Route::Setup || page.route==Route::Libraries){
+            if(keys&Left){openDrawer();return true;}
+            if((keys&Right) && size_t(page.pos)<page.rows.size()){
+                Action fn=page.rows[page.pos].choose;fn();return true;
+            }
+        }
+        return false;
+    }
+
+    bool panelView(plztv::Panel& out)const{
+        if(!visible || busy || game.live() || pairing.provider || sensitive || !privatePairCode.empty() ||
+           page.details || page.homeFeed || hasGallery() || rail() || page.route==Route::Report ||
+           (reading && !toolsOpen) || mosaic.active)return false;
+        out={};
+        out.title=page.title;out.hint=page.hint;
+        out.search=page.route==Route::Search;
+        out.keyboard=page.keyboard;out.key=page.key;out.query=page.queryText;
+        const Page* categories=page.route==Route::Settings?&page:
+            (!history.empty() && history.back().route==Route::Settings?&history.back():nullptr);
+        out.settings=categories==&page;
+        if(categories){
+            for(size_t i=0;i<categories->rows.size();i++){
+                const auto& r=categories->rows[i];
+                out.sections.push_back({r.label,r.detail,r.badge,int(i)==categories->pos});
+            }
+            if(out.settings && size_t(page.pos)<page.rows.size()){
+                const auto& row=page.rows[page.pos];
+                out.heading=row.label;out.hint=row.detail;
+            }
+        }else if(out.search){
+            out.heading=i18n::text("Recent searches",appLanguage);
+        }else if(size_t(page.pos)<page.rows.size()){
+            out.heading=page.rows[page.pos].label;
+        }
+        out.total=int(page.rows.size());
+        const int count=appearance.textSize?6:8;
+        out.first=std::clamp(page.pos-count/2,0,std::max(0,out.total-count));
+        for(int i=out.first;i<std::min(out.total,out.first+count);++i){
+            const auto& r=page.rows[i];
+            out.rows.push_back({r.label,r.detail,r.badge,i==page.pos && !(out.search && out.keyboard)});
+        }
+        return true;
+    }

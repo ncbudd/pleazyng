@@ -104,6 +104,7 @@
         });
     }
     void showWatchlist(bool remember=true){
+        if(needsCatalogPin()){catalogAction([this,remember]{showWatchlist(remember);});return;}
         if(remember)watchlistQuery.clear();
         show("Watchlist",watchlist.empty()?"Choose Add to Watchlist beside Play on a library title.":
             watchlistQuery.empty()?"Saved on this console":"Matching "+watchlistQuery,remember);
@@ -112,7 +113,7 @@
             if(watchlistQuery.empty() || matchAt(p.title,watchlistQuery)!=string::npos)matches.push_back(p);
         if(watchlistByTitle)std::stable_sort(matches.begin(),matches.end(),
             [](const Pick& a,const Pick& b){return a.title<b.title;});
-        for(const auto& p:matches)add(p.title,pickSource(p),"",[this,p]{openPick(p,true);},{},nullptr,{},0,knownFinished(p.ref));
+        for(const auto& p:matches)add(p.title,pickSource(p),"",[this,p]{openPick(p,true);},{},nullptr,"Watchlist",0,knownFinished(p.ref));
         if(!removedBookmark.ref.empty())add("Undo removal",removedBookmark.title,"",[this]{
             if(setBookmark(removedBookmark,true))showWatchlist(false);
         });
@@ -218,25 +219,26 @@
         }
         add("Remove from picks","Keep the original in your library","",[this,p]{
             if(!setPick(p.ref,p.title,false))return;
-            lastRemoval=p;back();
-            while(!history.empty() && page.title!="Saved picks" && !page.homeFeed && !inDeck())back();
-            if(page.title=="Saved picks")savedPicks(false);
+            lastRemoval=p;removalOwner=profileStore.activeId();back();
+            while(!history.empty() && page.route!=Route::SavedPicks && !page.homeFeed && !inDeck())back();
+            if(page.route==Route::SavedPicks)savedPicks(false);
         });
     }
     Pick lastRemoval;
+    string removalOwner;
     void savedPicks(bool remember=true,string filter={}){
         show("Saved picks",picks.empty()?"Choose Save for later on a library title.":
-            filter.empty()?"Saved on this console":"Matching "+filter,remember);
+            filter.empty()?"Saved on this console":"Matching "+filter,remember,Route::SavedPicks);
         vector<Pick> matches;
         for(auto p:picks){
             auto same=[](unsigned char a,unsigned char b){return std::tolower(a)==std::tolower(b);};
             if(!filter.empty() && std::search(p.title.begin(),p.title.end(),filter.begin(),filter.end(),same)==p.title.end())continue;
             matches.push_back(p);
-            add(p.title,pickSource(p),"",[this,p]{openPick(p);},{},nullptr,{},0,knownFinished(p.ref));
+            add(p.title,pickSource(p),"",[this,p]{openPick(p);},{},nullptr,"Saved pick",0,knownFinished(p.ref));
         }
-        if(!lastRemoval.ref.empty() && !picked(lastRemoval.ref)){
+        if(removalOwner==profileStore.activeId() && !lastRemoval.ref.empty() && !picked(lastRemoval.ref)){
             add("Undo removal",lastRemoval.title,"",[this]{
-                if(setPick(lastRemoval.ref,lastRemoval.title,true)){lastRemoval={};savedPicks(false);}
+                if(removalOwner==profileStore.activeId() && setPick(lastRemoval.ref,lastRemoval.title,true)){lastRemoval={};savedPicks(false);}
             });
         }
         if(!filter.empty())add("Clear search","Return to all saved picks","",[this]{savedPicks(false);});
@@ -310,7 +312,7 @@
                 info+="    "+extension(file);
                 if(positions.count(file) || recent_lookup(file.c_str())>0)status="In progress";
             }
-            add(p.title,info,status,[this,p]{openPick(p);},{},nullptr,{},0,knownFinished(p.ref));
+            add(p.title,info,status,[this,p]{openPick(p);},{},nullptr,"Saved pick",0,knownFinished(p.ref));
         }
         add("Choose together","Vote on these picks","",[this,items]{voteSetup(items);});
     }
@@ -363,7 +365,7 @@
             }else add(name,"Browse for a title","",[this,name,provider]{singleCatalog(name,provider,"","",0);});
         }
         add("Trending","Discover movies and shows on Seerr","",[this]{
-            if(apiKey.empty())seerr();else discover("",1);
+            catalogAction([this]{if(apiKey.empty())seerr();else discover("",1);});
         });
         add("Saved picks","Return to your shortlist","",[this]{savedPicks();});
         add("Search","Find something across libraries","",[this]{search();});

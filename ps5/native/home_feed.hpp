@@ -73,7 +73,7 @@
             libraryOrder.push_back(id);
     }
     void libraryLayout(bool remember=true,int cursor=0){
-        show("Library layout","Left or Right moves a library. Cross shows or hides it on Home and in the menu.",remember);
+        show("Library layout","Left or Right moves a library. Cross shows or hides it on Home and in the menu.",remember,Route::LibraryLayout);
         editingLibraries.clear();
         if(dashboard)for(auto& c:dashboard->libraries){
             if(!libraryKey(c.key))continue;
@@ -152,7 +152,7 @@
         }
     }
     void customizeHome(bool remember=true,int cursor=0){
-        show("Home layout","Left or Right changes order. Cross shows or hides a row. Browse stays accessible.",remember);
+        show("Home layout","Left or Right changes order. Cross shows or hides a row. Browse stays accessible.",remember,Route::HomeLayout);
         add("Rotate spotlight","Follow focus, then rotate while idle",rotateHome?"On":"Off",[this]{
             rotateHome=!rotateHome;save();customizeHome(false);
         });
@@ -295,11 +295,11 @@
         for(const string id:{"watchlist","libraries","find-next","saved-picks","search","explore","liveTv","music","games","multiview","requests","downloads","connectors","profile","settings"}){
             Row entry=destinations.rows[tabIndex(id)];
             entry.badge="Pleazyng";
-            entry.choose=[this,id]{section=tabIndex(id);auto fn=destinations.rows[section].choose;fn();};
+            entry.choose=[this,id]{selectDestination(tabIndex(id),false);};
             addHomeCard("browse",id,std::move(entry));
         }
-        addHomeCard("browse","sources",{"Files and sources","Open the player launcher","Local media",[this]{
-            history.clear();page={};visible=false;dashboard.reset();++generation;
+        addHomeCard("browse","sources",{"Files and sources","Browse files on the console and USB","Local media",[this]{
+            shelf("Files",false,true);
         }});
         syncHomePicks();
     }
@@ -440,13 +440,13 @@
     }
     bool homeInput(uint32_t keys){
         using namespace PadButtons;
-        if(page.title=="Library layout" && dashboard && page.pos<int(editingLibraries.size()) && (keys&(Left|Right))){
+        if(page.route==Route::LibraryLayout && dashboard && page.pos<int(editingLibraries.size()) && (keys&(Left|Right))){
             int a=page.pos,b=std::clamp(a+((keys&Left)?-1:1),0,int(editingLibraries.size())-1);
             std::swap(editingLibraries[a],editingLibraries[b]);
             commitLibraryOrder();
             save();sortLibraries();libraryLayout(false,b);return true;
         }
-        if(page.title=="Home layout" && page.pos>0 && (keys&(Left|Right))){
+        if(page.route==Route::HomeLayout && page.pos>0 && (keys&(Left|Right))){
             int a=page.pos-1,b=std::clamp(a+((keys&Left)?-1:1),0,int(homeOrder.size())-1);
             std::swap(homeOrder[a],homeOrder[b]);save();customizeHome(false,b+1);return true;
         }
@@ -472,8 +472,8 @@
                 });
                 break;
             }
-            add("Files and sources","Open the player launcher","",[this]{
-                history.clear();page={};visible=false;dashboard.reset();++generation;
+            add("Files and sources","Browse files on the console and USB","",[this]{
+                shelf("Files",false,true);
             });
             return true;
         }

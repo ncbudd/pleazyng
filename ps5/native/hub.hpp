@@ -128,6 +128,7 @@ struct Row {
     string kind{};
     int index=-1,year=0;
     bool completed=false;
+    const char* icon="../icons/icon_folder.png";
     bool watched()const{
         if(!item)return completed;
         return !item->live && item->played && !(item->resume>0 && item->resume<item->duration);
@@ -139,10 +140,17 @@ struct Browse {
     int sort=0;
     bool errors=false;
 };
+enum class Route { Other, Rail, HomeLayout, LibraryLayout, SavedPicks, RemoteLibraries,
+                   Report, Search, Settings, Setup, Requests, Profiles, Libraries, Rules, SearchResults };
 struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
     bool queryHistory=false,partyMenu=false,recordingPage=false;
     string downloadsDir{},albumSource{},albumBase{},audioDirectory{};
     std::shared_ptr<Browse> browse=nullptr;
+    Route route=Route::Other;
+    int section=-1;
+    string queryText{};
+    int key=0;
+    bool keyboard=true;
 };
 struct SonyDriverBootstrap {
     const uint32_t firmware=plzdv::SonyDevices::version();
@@ -156,6 +164,7 @@ struct Hub {
     SonyDriverBootstrap sonyDriverBootstrap;
     // Network callbacks run on the main thread. A replaced screen owns none of
     // the previous screen's callbacks, including a late sign-in response.
+    ~Hub(){pendingPairs.erase(pairTicket);}
     unsigned generation=0;
     bool visible=false, busy=false,loaded=false;
     ProfileStore profileStore{evo_data_path("pleazyng-profiles.json")};
@@ -1063,7 +1072,7 @@ struct Hub {
         add("Problem report","Review or save credential-redacted diagnostics for this run or the previous one.","Help",[this]{problemReport();});
     }
     void problemReport(){
-        show("Problem report","Open the phone link on the same network while Pleazyng stays running. Review a public issue draft before opening it.");
+        show("Problem report","Open the phone link on the same network while Pleazyng stays running. Review a public issue draft before opening it.",true,Route::Report);
         reportQr.clear();reportQrSize=0;
         int port=evo_log_server_port();
         char ip[32]{};
@@ -1235,13 +1244,16 @@ struct Hub {
         cJSON_AddNumberToObject(j.get(),"directFps",pcQuality.fps);
         cJSON_AddItemToObject(j.get(),"directHevc",cJSON_CreateBool(pcQuality.hevc));
         if(!sunshine.empty())cJSON_AddStringToObject(j.get(),"sunshine",sunshine.c_str());
-        writeRules(j.get());writeHomePrefs(j.get());
+        // Keep console-wide locks outside the active profile payload.
+        Json personal(cJSON_CreateObject(),cJSON_Delete);
+        if(!personal)return false;
+        writeRules(personal.get());writeHomePrefs(personal.get());
         if(!writeDecisions(j.get())){page.hint="Could not save this profile's Find Next history.";return false;}
-        gridWrite(j.get());writeMarks(j.get());
+        gridWrite(personal.get());writeMarks(personal.get());
         if(!writePicks(j.get())){page.hint="Could not save this profile's saved titles.";return false;}
         auto* urls=cJSON_CreateArray();auto* marks=cJSON_CreateArray();
-        cJSON_AddItemToObject(j.get(),"subscriptions",urls);
-        cJSON_AddItemToObject(j.get(),"progress",marks);
+        cJSON_AddItemToObject(personal.get(),"subscriptions",urls);
+        cJSON_AddItemToObject(personal.get(),"progress",marks);
         cJSON_AddItemToObject(j.get(),"keepPictures",cJSON_CreateBool(mosaic.keepPictures));
         cJSON_AddItemToObject(j.get(),"autoFel",cJSON_CreateBool(autoFel));
         cJSON_AddItemToObject(j.get(),"parentalEnabled",cJSON_CreateBool(parentalEnabled));
@@ -1261,8 +1273,18 @@ struct Hub {
             cJSON_AddNumberToObject(mark,"line",v.second.second);
             cJSON_AddItemToArray(marks,mark);
         }
+        auto current=asJson(personal.get());
+        if(current.empty() || current.size()>512*1024)return false;
+        auto* records=cJSON_CreateObject();
+        if(!records || !cJSON_AddItemToObject(j.get(),"profileLibraries",records)){cJSON_Delete(records);return false;}
+        const string owner=profileStore.activeId();
+        for(const auto& entry:personalLibraries){
+            if(entry.first==owner || !profileStore.find(entry.first))continue;
+            if(!cJSON_AddStringToObject(records,entry.first.c_str(),entry.second.c_str()))return false;
+        }
+        if(!cJSON_AddStringToObject(records,owner.c_str(),current.c_str()))return false;
         string path=evo_data_path("pleazyng-library.json"), tmp=path+".tmp", data=asJson(j.get());
-        if(data.empty())return false;
+        if(data.empty() || data.size()>libraryLimit)return false;
         auto* f=std::fopen(tmp.c_str(),"wb");
         if(!f){page.hint="Unable to save this library";return false;}
         bool ok=std::fwrite(data.data(),1,data.size(),f)==data.size();
@@ -1270,8 +1292,45 @@ struct Hub {
         if(!ok || std::rename(tmp.c_str(),path.c_str())){
             std::remove(tmp.c_str());page.hint="Changes available for this session only";return false;
         }
+        personalLibraries[owner]=std::move(current);
         return true;
     }
+
+    static constexpr size_t libraryLimit=16u<<20;
+    std::map<string,string> personalLibraries;
+    void restorePersonalLibrary(cJSON* root){
+        feeds.clear();positions.clear();bookmarks.clear();downloads={};savedGrid={};
+        readHomePrefs(root);
+        gridRead(prop(root,"multiview"));readMarks(root);
+        auto* urls=prop(root,"subscriptions");auto* marks=prop(root,"progress");
+        for(auto* u=urls?urls->child:nullptr;u && feeds.size()<64;u=u->next)
+            if(cJSON_IsString(u) && u->valuestring && web(u->valuestring) &&
+               !std::strncmp(u->valuestring,"https://",8) && !std::strpbrk(u->valuestring,"?#"))feeds.emplace_back(u->valuestring);
+        readRules(root);
+        for(auto* m=marks?marks->child:nullptr;m && positions.size()<256;m=m->next){
+            auto *p=prop(m,"part"),*l=prop(m,"line");string path=str(m,"path");
+            if(p && l && !path.empty())positions[path]={std::clamp(p->valueint,0,9999),std::clamp(l->valueint,0,60000)};
+        }
+    }
+    void readPersonalLibrary(cJSON* global){
+        auto* records=prop(global,"profileLibraries");
+        if(cJSON_IsObject(records)){
+            for(auto* row=records->child;row;row=row->next){
+                if(row->string && cJSON_IsString(row) && row->valuestring &&
+                   profileStore.find(row->string) && std::strlen(row->valuestring)<=512*1024)
+                    personalLibraries.emplace(row->string,row->valuestring);
+            }
+        }else if(global){
+            // The first active user owns the old, single-library file.
+            // The next successful save writes only keyed records.
+            restorePersonalLibrary(global);
+            return;
+        }
+        auto it=personalLibraries.find(profileStore.activeId());
+        Json state(it==personalLibraries.end()?nullptr:cJSON_ParseWithLength(it->second.data(),it->second.size()),cJSON_Delete);
+        restorePersonalLibrary(state.get());
+    }
+
     void load() {
         if(loaded)return;
         loaded=true;
@@ -1281,8 +1340,9 @@ struct Hub {
         pleazyng_profile_credentials_set_active_profile(
             profileStoreReady && profileStore.active()?profileStore.activeId().c_str():nullptr);
         evo_provider_mgr_rebind();
-        auto data=readSmall(evo_data_path("pleazyng-library.json"),512*1024);
+        auto data=readSmall(evo_data_path("pleazyng-library.json"),libraryLimit);
         if(data.empty()){
+            firstRun=profileStoreReady && profileStore.profiles().size()==1;
             readDecisions(nullptr,true);
             restoreActiveProfilePreferences(true);
             return;
@@ -1311,7 +1371,7 @@ struct Hub {
                 }
             }
         }
-        readHomePrefs(j.get());readDecisions(j.get(),true);
+        readDecisions(j.get(),true);
         catalogList=cJSON_IsTrue(prop(j.get(),"catalogList"));
         auto* density=prop(j.get(),"libraryDensity");
         if(cJSON_IsNumber(density) && density->valueint>=1 && density->valueint<=5)
@@ -1337,39 +1397,44 @@ struct Hub {
         if(!pcQuality.valid())pcQuality={};
         string host,address=str(j.get(),"sunshine");int port=0;
         if(pcAddress(address,host,port))sunshine=address;
-        gridRead(prop(j.get(),"multiview"));readMarks(j.get());readPicks(j.get());
+        readPicks(j.get());
         auto preferred=str(j.get(),"startup");
         for(string id:plztv::startup)if(preferred==id)startup=id;
         auto saved=str(j.get(),"server");
         if(web(saved) && saved.rfind("https://",0)==0 && saved.find_first_of("?#")==string::npos)server=saved;
-        auto* urls=prop(j.get(),"subscriptions");auto* marks=prop(j.get(),"progress");
-        for(auto* u=urls?urls->child:nullptr;u && feeds.size()<64;u=u->next)
-            if(cJSON_IsString(u) && u->valuestring && web(u->valuestring) &&
-               !std::strncmp(u->valuestring,"https://",8) && !std::strpbrk(u->valuestring,"?#"))feeds.emplace_back(u->valuestring);
-        readRules(j.get());
-        for(auto* m=marks?marks->child:nullptr;m && positions.size()<256;m=m->next){
-            auto *p=prop(m,"part"),*l=prop(m,"line");string path=str(m,"path");
-            if(p && l && !path.empty())positions[path]={std::clamp(p->valueint,0,9999),std::clamp(l->valueint,0,60000)};
-        }
+        readPersonalLibrary(j.get());
         restoreActiveProfilePreferences(true);
     }
-    void show(string title,string hint,bool remember=true){
+    void show(string title,string hint,bool remember=true,Route route=Route::Other){
+        crossPending=false;
         if(page.homeFeed && dashboard)dropHomeArt();
-        if(remember && (!page.rows.empty() || page.browse) && history.size()<40)history.push_back(std::move(page));
+        if(remember && (!page.rows.empty() || page.browse)){
+            if(history.size()>=40)history.erase(history.begin()+1);
+            history.push_back(std::move(page));
+        }
         title=i18n::text(title,appLanguage);hint=i18n::text(hint,appLanguage);
-        page={title,hint,{},0};++generation;busy=false;
+        page={title,hint,{},0};page.route=route;page.section=section;++generation;busy=false;
     }
     void add(string label,string detail,string badge,Action choose,string cover={},TitlePtr item=nullptr,string kind={},int year=0,bool completed=false) {
-        if(!item)label=i18n::text(label,appLanguage);
+        // Icons belong to actions, never to translated labels or provider titles.
+        const char* icon=label=="Games"?"../icons/icon_gamepad.png":
+            label=="Downloads"?"../icons/icon_download.png":
+            label=="Pleazyng account"?"../icons/icon_link.png":
+            label=="Player settings"?"../icons/icon_settings.png":
+            label=="Multiview"?"../icons/icon_rows_2.png":
+            label=="Remote libraries"?"../icons/icon_globe.png":
+            label=="Search"?"../icons/icon_keyboard.png":"../icons/icon_folder.png";
+        const bool literal=item || !kind.empty() || !cover.empty();
+        if(!literal)label=i18n::text(label,appLanguage);
         detail=i18n::text(detail,appLanguage);badge=i18n::text(badge,appLanguage);
-        if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year,completed});
+        if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year,completed,icon});
     }
     void back(){
         hdmiControl.cancel(hdmiClock());
         cancelPairing();
         if(game.live()){endGame("Game closed");abandonResolution();return;}
         if(pcMenu){computer.stop();pcMenu=false;}
-        if(page.title=="Remote libraries"){remoteAuth.clear();remoteBase.clear();}
+        if(page.route==Route::RemoteLibraries){remoteAuth.clear();remoteBase.clear();}
         sensitive=false;abandonResolution();loading="Connecting";
         ++generation;busy=false;submit=nullptr;submitted.clear();
         if(toolsOpen){closeTools();return;}
@@ -1384,13 +1449,20 @@ struct Hub {
             }
             reading=false;picture.clear();book={};parts.clear();text.clear();figures.clear();return;
         }
-        if(history.empty()){dashboard.reset();visible=false;page={};return;}
+        if(history.empty()){
+            if(page.route==Route::Rail){activateTab(tabIndex("discover"));return;}
+            if(!destinations.rows.empty()){page=destinations;page.pos=section=tabIndex("discover");catalogGrant.clear();return;}
+            dashboard.reset();visible=false;page={};return;
+        }
         page=std::move(history.back());history.pop_back();
+        if(page.section>=0)section=page.section;
+        if(page.route==Route::Rail)catalogGrant.clear();
         if(page.browse && !page.browse->state.empty())applyBrowse();
         if(inDeck()){deckDirty=true;updateDeck();}
         if(page.homeFeed && dashboard){dashboard->dirty=true;section=tabIndex("discover");updateHome();}
     }
     void leave(){
+        crossPending=false;cancelPairing();parentalLockNow();catalogGrant.clear();
         if(!privatePairCode.empty())cancelPrivatePairing();
         closeTools();
         if(mosaic.reading)mosaic.close();
@@ -1434,7 +1506,11 @@ struct Hub {
             if(page.homeFeed && visible)openHome(false);
         }
         if(startPending){
-            startPending=false;activateTab(tabIndex(startup));return;
+            startPending=false;
+            if(firstRun && startup=="discover" && connected(false).empty() && connected(true).empty()){
+                welcome();return;
+            }
+            activateTab(tabIndex(startup));return;
         }
         if(pdf.take()){
             busy=false;loading="Connecting";
@@ -1529,6 +1605,7 @@ struct Hub {
         });
     }
     void seerr(bool remember=true){
+        if(needsCatalogPin()){catalogAction([this,remember]{seerr(remember);});return;}
         show("Seerr",apiKey.empty()?"Connect over HTTPS. Your key stays in memory.":"Discover and request media",remember);
         if(apiKey.empty()){
             if(!server.empty())add("Connect",server,"",[this]{key();});
@@ -1816,15 +1893,23 @@ struct Hub {
             page.hint="Console returned from the streaming client ("+std::to_string(code)+")";
         });
     }
+#include "tv_sections.hpp"
     void home(){
-        cancelPairing();
+        cancelPairing();catalogGrant.clear();
         libraryLinks.clear();dashboard.reset();refreshHome=false;sensitive=overlay=startPending=false;load();visible=true;history.clear();section=tabIndex("discover");
-        show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false);
+        show("PLEAZYNG","Browse your library. Square reopens this menu from Home.",false,Route::Rail);
         // Use the TV rail order. Each generated route has exactly one row.
         for(string id:pleazyng_tv_tabs){
             if(id=="discover")add("Home","Continue watching, favorites and sources","icon_home",[this]{openHome();});
             if(id=="libraries")add("Libraries","Browse media and reading sources","icon_folder_tree",[this]{
-                show("Libraries","Choose a library");
+                show("Libraries","Choose a library",true,Route::Libraries);
+                if(dashboard)for(const auto& card:dashboard->libraries){
+                    if(!hiddenLibraries.count(card.key))page.rows.push_back(card.row);
+                }
+                for(auto* p:connected(false)){
+                    const string name=p->name?p->name:p->id,id=p->id;
+                    add(name,"Browse all libraries","Connected",[this,name,id]{singleCatalog(name,id,"","",0);});
+                }
                 add("Media servers","Plex, Jellyfin, Emby and other sources","",[this]{connectors();});
                 add("Watch Together","Create or join a room","",[this]{partyMenu();});
                 add("Remote libraries","Jellyfin, Komga, BookOrbit, OPDS and Audiobookshelf","",[this]{remote();});
@@ -1839,7 +1924,7 @@ struct Hub {
             if(id=="requests")add("Requests","Discover titles and send requests to Seerr","icon_list_video",[this]{seerr();});
             if(id=="liveTv")add("Live TV","Channels, guide and recordings","icon_tv",[this]{liveSources();});
             if(id=="explore")add("Explore","Browse libraries and discover new titles","icon_globe",[this]{explore();});
-            if(id=="search")add("Search","All libraries and local files. Options opens recent searches.","icon_keyboard",[this]{search();});
+            if(id=="search")add("Search","Search libraries and local files.","icon_keyboard",[this]{search();});
             if(id=="downloads")add("Downloads","Movies, episodes, books and audio saved on this console","icon_download",[this]{
                 string root=evo_data_path("Downloads");mkdir(root.c_str(),0700);folder(root,false,true);
             });
@@ -1852,29 +1937,49 @@ struct Hub {
             if(id=="saved-picks")add("Saved picks","Your list on this console","icon_favorites",[this]{savedPicks();});
             if(id=="connectors")add("Connectors","Connect or switch sources","icon_cable",[this]{connectors();});
             if(id=="multiview")add("Multiview","Watch up to four sources","icon_rows_2",[this]{paneMenu();});
-            if(id=="settings"){
-                add("Settings","Playback, display, audio and account","icon_settings",[this]{
-                    show("Settings","Choose an area");
-                    add("Language","Select the native Hub text language","",[this]{languageMenu();});
-                    add("Appearance","Poster size, navigation, clock and labels","",[this]{appearanceMenu();});
-                    add("Accessibility","Reduce motion and improve text contrast","",[this]{accessibilityMenu();});
-                    add("Home layout","Show, hide and reorder shelves. Control spotlight rotation.","",[this]{customizeHome();});
-                    add("Startup section","Choose where Pleazyng opens","",[this]{startupMenu();});
-                    add("Parental controls","Set a rating limit and PIN","",[this]{parentalSettings();});
-                    add("Playback","Dolby Vision, motion and picture settings","",[this]{playbackSettings();});
-                    add("Player settings","Upscaling, display, audio and subtitles","",[]{
-                        if(auto sm=Application::getInstance().getScreenManager())sm->navigateTo(ScreenId::Settings);
-                    });
-                    add("Help","Controller, search, Multiview and playback guidance","",[this]{help();});
-                    add("About","Application identity, embedded player and privacy","",[this]{about();});
-                    add("Pleazyng account","Account and lifetime access","",[this]{account();});
-                    add("Private connection","Use a saved phone route on this console","",[this]{privateConnection();});
-                    add("Settings backup","Export or restore portable preferences on USB","",[this]{settingsBackup();});
-                    add("Restore default settings","Reset native and embedded player preferences","",[this]{restoreSettings();});
-                });
-            }
+            if(id=="settings")add("Settings","Playback, display, audio and account","icon_settings",[this]{settingsRoot();});
         }
         page.pos=section;destinations=page;
+    }
+    bool crossPending=false;
+    unsigned crossVersion=0;
+    int crossPos=0;
+    int64_t crossSince=0;
+    // A tap and a hold are mutually exclusive. The keyboard, games, pairing,
+    // reader and Multiview continue to own their button edges directly.
+    bool controller(uint32_t pressed,uint32_t held,uint32_t released,int64_t now){
+        using namespace PadButtons;
+        if(crossPending && (generation!=crossVersion || page.pos!=crossPos ||
+           overlay || busy || (pressed&~Cross) || game.live() || evo_keyboard_is_open()))crossPending=false;
+        if(crossPending){
+            if(now-crossSince>=500 && ((held|released)&Cross)){
+                crossPending=false;
+                if(page.homeFeed || !page.downloadsDir.empty())return input(Options);
+                if(size_t(page.pos)<page.rows.size()){
+                    auto row=page.rows[page.pos];
+                    if(row.item){
+                        show(row.label,row.detail);
+                        add("Details",row.item->name,"",row.choose);
+                        watchlistAction(row.item);pickAction(row.item);
+                        if(canDownload(*row.item))add("Download","Save on this console","",[this,item=row.item]{downloadTitle(item);});
+                        return true;
+                    }
+                    if(row.kind=="Watchlist" || row.kind=="Saved pick"){
+                        auto fn=row.choose;fn();return true;
+                    }
+                }
+                return input(Cross);
+            }
+            if(released&Cross){crossPending=false;return input(Cross);}
+            return true;
+        }
+        if(pressed==Cross && (held&Cross) && !overlay && !busy && !sensitive && !reading &&
+           !mosaic.active && !game.live() && !pairing.provider && !rail() && !evo_keyboard_is_open() &&
+           (page.homeFeed || (!page.downloadsDir.empty() && size_t(page.pos)<page.rows.size() && page.rows[page.pos].kind=="Download") ||
+            (page.gallery && size_t(page.pos)<page.rows.size() && page.rows[page.pos].item))){
+            crossPending=true;crossSince=now;crossPos=page.pos;crossVersion=generation;return true;
+        }
+        return input(pressed);
     }
     bool input(uint32_t keys){
         finishDisplayCheck();
@@ -1900,6 +2005,7 @@ struct Hub {
         }
         if(toolsOpen && !busy && (keys&PadButtons::Options)){closeTools();return true;}
         if(letterInput(keys) || railInput(keys) || deckInput(keys))return true;
+        if(!reading && !mosaic.active && !busy && sectionInput(keys))return true;
         if(mosaic.active && !reading && editStack(keys))return true;
         if(mosaic.active && !reading && ((keys&PadButtons::TouchPad) ||
            (mosaic.fullscreen && (keys&PadButtons::Circle)))){
@@ -1950,8 +2056,8 @@ struct Hub {
             if(photoActive)photoInput(keys);else readerInput(keys);
         }else if(!page.rows.empty()){
             int count=(int)page.rows.size();
-            if(keys&PadButtons::Up)page.pos=(page.pos+count-1)%count;
-            if(keys&PadButtons::Down)page.pos=(page.pos+1)%count;
+            if(keys&PadButtons::Up)page.pos=std::max(0,page.pos-1);
+            if(keys&PadButtons::Down)page.pos=std::min(count-1,page.pos+1);
             if(keys&PadButtons::Left)page.pos=std::max(0,page.pos-(page.details?1:EVO_RMLUI_LIST_ROWS));
             if(keys&PadButtons::Right)page.pos=std::min(count-1,page.pos+(page.details?1:EVO_RMLUI_LIST_ROWS));
             if(keys&PadButtons::Cross){Action fn=page.rows[page.pos].choose;fn();}
@@ -2021,13 +2127,7 @@ struct Hub {
             auto& src=page.rows[first+i];auto& row=p.rows[i];
             row.title=src.label.c_str();row.detail=src.detail.c_str();row.badge=src.badge.c_str();
             row.icon_path=appearance.badges && src.watched()?"../icons/icon_pleazyng_watched.png":
-                       src.label=="Games"?"../icons/icon_gamepad.png":
-                       src.label=="Downloads"?"../icons/icon_download.png":
-                       src.label=="Pleazyng account"?"../icons/icon_link.png":
-                       src.label=="Player settings"?"../icons/icon_settings.png":
-                       src.label=="Multiview"?"../icons/icon_rows_2.png":
-                       src.label=="Remote libraries"?"../icons/icon_globe.png":
-                       src.label=="Search"?"../icons/icon_keyboard.png":"../icons/icon_folder.png";
+                       src.icon;
             row.progress=-1;row.has_chevron=1;row.is_focused=first+i==page.pos;
         }
         p.loading=busy;p.loading_text=loading.c_str();p.is_empty=!p.total_count;
@@ -2060,7 +2160,7 @@ struct Hub {
         inList=true;
         evo_rmlui_update_list(&p);evo_rmlui_render_list(fb,w,h);
         if(!privatePairCode.empty())drawPrivateQr(fb,w,h);
-        else if(page.title=="Problem report")drawQr(reportQr,reportQrSize,fb,w,h);
+        else if(page.route==Route::Report)drawQr(reportQr,reportQrSize,fb,w,h);
         inList=false;
     }
 

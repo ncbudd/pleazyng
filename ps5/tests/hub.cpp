@@ -764,7 +764,16 @@ static void profileSwitchChecks(){
     assert(h.profileStore.create("Child", "", &child));
     assert(!h.profileStore.find(child)->preferencesPresent);
 
+    h.lastRemoval={"evo://plex/video:0:999","Removed in Default"};
+    h.removalOwner="default";h.feeds={"https://example.org/default.rss"};
+    h.positions["Default book"]={2,10};
+    h.parentalUnlockedUntil=std::chrono::steady_clock::now()+std::chrono::hours(1);
     h.home();h.profileMenu();click("Child");
+    assert(h.lastRemoval.title.empty() && h.removalOwner.empty());
+    assert(h.feeds.empty() && h.positions.empty() && h.parentalUnlockedUntil.time_since_epoch().count()==0);
+    h.savedPicks();
+    assert(std::none_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& r){return r.label=="Undo removal";}));
+    h.back();h.feeds={"https://example.org/child.rss"};
     assert(h.profileStore.activeId()==child && h.picks.empty() && h.watchlist.empty());
     assert(h.recentQueries.empty());
     assert(h.family=="Anything" && h.familiar=="Any" && h.decisions.empty() && h.skips.empty());
@@ -793,6 +802,7 @@ static void profileSwitchChecks(){
     const auto pin=plz::parental::hashPin("2468");assert(h.profileStore.setPinHash(child,pin));
     h.profileMenu(false);click("Default");
     assert(h.profileStore.activeId()=="default" && h.picks.front().title=="Default film");
+    assert(h.feeds.size()==1 && h.feeds.front()=="https://example.org/default.rss" && h.positions.at("Default book").second==10);
     assert((h.recentQueries==std::vector<std::string>{"Default search","Series"}));
     assert(h.appLanguage=="fr-CA" && h.catalogList && h.appearance.density==5 && h.appearance.textSize==2 &&
            h.appearance.solid && h.appearance.still && h.appearance.strongFocus && !h.appearance.clock &&
@@ -808,6 +818,23 @@ static void profileSwitchChecks(){
     assert(h.profileStore.activeId()==child && h.picks.front().title=="Child film" &&
            h.watchlist.front().title=="Child queue");
     assert((h.recentQueries==std::vector<std::string>{"Kids search"}));
+    assert(h.positions.empty() && h.feeds.size()==1 && h.feeds.front()=="https://example.org/child.rss");
+    h.home();const int last=h.section;
+    h.activateTab(h.tabIndex("watchlist"));assert(kb && secret);enter("1234");
+    assert(h.rail() && last==h.section);
+    h.activateTab(h.tabIndex("watchlist"));assert(kb && secret);enter("2468");
+    assert(h.section==h.tabIndex("watchlist") && h.catalogGrant==child);
+    h.openDrawer();h.activateTab(h.drawerPosition(h.tabIndex("explore")));
+    assert(!kb && h.section==h.tabIndex("explore"));
+    h.openDrawer();h.activateTab(h.drawerPosition(h.tabIndex("libraries")));
+    assert(h.catalogGrant.empty());
+    h.openDrawer();h.activateTab(h.drawerPosition(h.tabIndex("settings")));
+    assert(kb && secret);enter("");
+    assert(h.overlay && h.section==h.tabIndex("libraries"));
+    h.input(evo::PadButtons::Circle);
+    h.removeDownload("Downloads","test.mp4");assert(kb && secret);enter("1234");
+    assert(h.page.route==plz::Route::Libraries);
+    h.profileMenu(false);
     assert(h.appLanguage=="es" && h.catalogList && h.appearance.density==2 && h.appearance.textSize==1 &&
            h.appearance.solid && !h.appearance.still && h.appearance.strongFocus && !h.appearance.clock &&
            h.appearance.clockFormat==plztv::ClockFormat::TwentyFourHour && !h.appearance.badges &&
@@ -1323,6 +1350,22 @@ int main(int argc,char** argv){
     auto enter=[&](const char* value){
         assert(kb);kb(value,context);kb=nullptr;h.update();
     };
+    h.home();click("Search");
+    assert(!kb && h.page.route==plz::Route::Search);
+    h.input(PadButtons::Cross);h.input(PadButtons::Right);h.input(PadButtons::Cross);
+    assert(h.page.queryText=="AB");h.page.key=37;h.input(PadButtons::Cross);assert(h.page.queryText=="A");
+    h.page.key=5;h.input(PadButtons::Right);assert(!h.page.keyboard);
+    h.input(PadButtons::Circle);assert(h.page.keyboard && h.page.route==plz::Route::Search);
+    h.input(PadButtons::Circle);assert(h.rail());
+    for(const auto& language:plz::i18n::languages){
+        h.appLanguage=language.code;
+        h.customizeHome();h.page.pos=1;
+        auto initial=h.homeOrder;
+        h.input(PadButtons::Right);assert(h.homeOrder[1]==initial[0]);
+        h.input(PadButtons::Left);assert(h.homeOrder==initial);h.back();
+        h.savedPicks();assert(h.page.route==plz::Route::SavedPicks);h.back();
+    }
+    h.appLanguage="en";h.save();
     h.home();click("Live TV");click("Record a live stream");
     assert(h.page.recordingPage && !h.recorder.active());
     h.recordAddress("http://host.invalid/unsafe.ts",15);
@@ -1390,6 +1433,16 @@ int main(int argc,char** argv){
     server.qc_poll=[](evo_provider_qc_cb done,void* arg){
         linked=++polls==2;done(linked,"",arg);return 0;
     };
+    // A callback from the previous code must not enter the replacement session.
+    const auto initialStart=server.qc_start;
+    static std::vector<std::pair<evo_provider_qc_code_cb,void*>> pendingLinks;
+    server.qc_start=[](evo_provider_qc_code_cb cb,void* user){pendingLinks.emplace_back(cb,user);return 0;};
+    h.home();click("Connectors");click("Plex");h.input(PadButtons::Circle);click("Plex");
+    pendingLinks.front().first(1,"OLD1",pendingLinks.front().second);
+    assert(h.pairing.waiting && h.pairing.code.empty());
+    pendingLinks.back().first(1,"NEW1",pendingLinks.back().second);
+    assert(!h.pairing.waiting && h.pairing.code=="NEW1");
+    h.input(PadButtons::Circle);server.qc_start=initialStart;
     h.home();click("Connectors");click("Plex");assert(h.page.hint=="Unable to request code");
     click("Request a new code");h.render(nullptr,3840,2160);
     plztv::LinkView link;
@@ -1470,6 +1523,11 @@ int main(int argc,char** argv){
     assert(!h.overlay && h.page.title=="Libraries" && h.page.pos==at);
     h.input(PadButtons::Square);h.input(PadButtons::R1);h.input(PadButtons::Cross);
     assert(!h.overlay && h.page.title=="Settings");
+    assert(h.page.rows.size()==16 && h.page.rows.front().label=="Profiles" && h.page.rows.back().label=="About");
+    plztv::Panel settingsView;
+    assert(h.panelView(settingsView) && settingsView.settings && settingsView.sections.size()==16);
+    h.input(PadButtons::Right);assert(h.page.route==plz::Route::Profiles);
+    h.input(PadButtons::Left);assert(h.page.route==plz::Route::Settings && h.page.pos==0);
     click("Appearance");click("Poster size");click("Comfortable");
     assert(h.page.title=="Appearance" && h.appearance.density==5);
     assert(h.appearance.clockFormat==plztv::ClockFormat::System);
@@ -1489,13 +1547,13 @@ int main(int argc,char** argv){
     click("Restore appearance");assert(h.appearance.density==3 && h.appearance.textSize==0 && !h.appearance.still &&
                                          h.appearance.clockFormat==plztv::ClockFormat::System);
     {plz::Hub restored;restored.load();assert(restored.appearance.clockFormat==plztv::ClockFormat::System);}
-    h.back();click("Startup section");click("Libraries");
+    h.back();click("Home and sidebar");click("Startup section");click("Libraries");
     plz::Hub boot;boot.start();boot.update();
     assert(boot.visible && boot.page.title=="Libraries");
     click("Startup section");click("Home");
     h.home();assert(h.rail());h.input(PadButtons::R1);assert(h.page.rows[h.page.pos].label=="Settings");
     assert(h.page.rows.size()==std::size(pleazyng_tv_tabs));
-    click("Settings");click("Accessibility");
+    click("Settings");click("Appearance");click("Accessibility");
     assert(h.page.title=="Accessibility" && h.page.rows.size()==4);
     assert(h.appearance.textSize==0 && h.appearance.textScale()==1.f);
     click("Text size");click("Large");
@@ -1508,7 +1566,7 @@ int main(int argc,char** argv){
     {plz::Hub restored;restored.load();assert(restored.appearance.still && restored.appearance.solid &&
                                               restored.appearance.strongFocus && restored.appearance.textSize==2 &&
                                               restored.appearance.textScale()==1.4f);}
-    h.back();assert(h.page.title=="Settings");
+    h.back();assert(h.page.title=="Appearance");h.back();assert(h.page.title=="Settings");
     click("Help");
     assert(h.page.title=="Help" && h.page.rows.size()==8);
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Multiview";}));
@@ -1643,7 +1701,7 @@ int main(int argc,char** argv){
     click("Remember me");click("Remove from Watchlist");
     h.back();click("Saved picks");click("Remember me");click("Remove from picks");
     assert(h.picks.empty() && h.page.title=="Saved picks");h.back();
-    click("Search");enter("series");assert(h.busy && !h.rail());
+    click("Search");assert(h.page.route==plz::Route::Search);h.input(PadButtons::Triangle);enter("series");assert(h.busy && !h.rail());
     evo_provider_item_t item={};std::strcpy(item.id,"v:42");std::strcpy(item.title,"An episode");
     std::strcpy(item.facts,"2026");std::strcpy(item.cert,"PG");std::strcpy(item.overview,"One episode");
     std::strcpy(item.backdrop_url,"https://library.example.org/background");
@@ -1659,6 +1717,11 @@ int main(int argc,char** argv){
     searchDone(1,&item,1,0,searchArg);
     h.update();assert(h.hasGallery() && h.gallery.cards.size()==1 && h.gallery.cards[0]->progress==.25f);
     assert(h.gallery.cards[0]->year==2026);
+    h.controller(PadButtons::Cross,PadButtons::Cross,0,1000);
+    h.controller(0,PadButtons::Cross,0,1550);
+    assert(!h.page.details && h.page.rows[0].label=="Details");
+    h.controller(0,0,PadButtons::Cross,1650);assert(!h.page.details);
+    h.back();
     assert(url=="https://library.example.org/background");
     reply(plz::readSmall("poster.jpg",512<<10));
     assert(h.gallery.cards[0]->width==3840 && h.gallery.cards[0]->height==2160);
@@ -1694,7 +1757,7 @@ int main(int argc,char** argv){
     click("An episode");reply("bad image");assert(h.page.details->pixels.empty());
     click("Add to Multiview");
     assert(h.panes.size()==1 && h.panes.front()=="evo://plex/v:42");h.panes.clear();
-    h.home();click("Search");enter("series");
+    h.home();click("Search");assert(h.page.route==plz::Route::Search);h.input(PadButtons::Triangle);enter("series");
     std::vector<evo_provider_item_t> results(19,item);
     searchDone(1,results.data(),int(results.size()),0,searchArg);
     h.update();assert(h.gallery.cards.size()==16 && callback);
@@ -1748,12 +1811,12 @@ int main(int argc,char** argv){
     server.caps=0;
     mkdir("Books",0700);
     std::ofstream("Books/Offline Tale.txt")<<"Chapter one";
-    h.input(PadButtons::TouchPad);enter("Offline Tale");
+    h.input(PadButtons::TouchPad);assert(h.page.route==plz::Route::Search);h.input(PadButtons::Triangle);enter("Offline Tale");
     assert(h.page.rows.size()==1 && h.page.rows.front().kind=="Reading");
     click("Offline Tale.txt");assert(h.reading);h.back();
     h.save();assert(plz::readSmall("pleazyng-library.json",512*1024).find("recentQueries")==std::string::npos);
     server.caps=EVO_PROVIDER_CAP_SEARCH;
-    h.home();click("Search");enter("series");h.back();searchDone(1,&item,1,0,searchArg);assert(h.rail());
+    h.home();click("Search");assert(h.page.route==plz::Route::Search);h.input(PadButtons::Triangle);enter("series");h.back();searchDone(1,&item,1,0,searchArg);assert(h.page.route==plz::Route::Search);h.back();assert(h.rail());
     h.home();click("Profiles");click("Pleazyng account");click("Google Play");enter("tester");assert(kb && secret);
     enter("sample-password-for-test");
     assert(h.busy && url=="https://billing.pleazyng.app/account/v1/login?store=play");
@@ -2270,7 +2333,7 @@ int main(int argc,char** argv){
     h.groupByServer=false;h.rotateHome=false;h.startup="games";
     h.pcQuality.height=720;h.mosaic.keepPictures=false;h.autoFel=false;
     const int previousPlayerResets=Application::getInstance().settings.resets;
-    h.home();click("Settings");click("Restore default settings");
+    h.home();click("Settings");click("System");click("Restore default settings");
     assert(h.page.title=="Restore default settings");click("Restore defaults");
     assert(h.page.title=="Settings reset" && Application::getInstance().settings.resets==previousPlayerResets+1);
     assert(h.appearance.density==3 && h.appearance.textSize==0 && !h.catalogList);

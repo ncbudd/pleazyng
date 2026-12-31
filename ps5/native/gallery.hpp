@@ -38,6 +38,7 @@
                 page.pos=static_cast<int>(appearance.clockFormat);
             });
         toggle("Poster badges","Show watched and favorite labels",appearance.badges);
+        add("Accessibility","Text size, motion and focus","",[this]{accessibilityMenu();});
         add("Restore appearance","Restore the default poster size and visual settings","",[this]{
             appearance={};catalogList=false;save();appearanceMenu(false);
         });

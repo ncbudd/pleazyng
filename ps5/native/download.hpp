@@ -97,6 +97,9 @@
         }
     }
     void removeDownload(string dir,string name){
+        activeProfileAction([this,dir,name]{confirmRemoveDownload(dir,name);});
+    }
+    void confirmRemoveDownload(string dir,string name){
         if(name.empty() || name[0]=='.' || name.find('/')!=string::npos)return;
         string path=dir+"/"+name;
         confirmed("Remove download","Delete only this console copy of "+name+"?",[this,path,dir,name]{

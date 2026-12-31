@@ -408,3 +408,112 @@ static bool pleazyngHome(DrawList &list,const Context &ctx){
     pleazyngRail(list,ctx);
     return true;
 }
+
+
+// Draw native navigation inside the same stage as Home, gallery and details.
+// Page owns the rows. Only the visible window is copied across the UI boundary.
+extern "C" bool pleazyng_panel_view(plztv::Panel*);
+static bool pleazyngPanel(DrawList &list,const Context &ctx){
+    plztv::Panel v;
+    if(!pleazyng_panel_view(&v))return false;
+    const auto &f=ctx.fonts;
+    const auto &p=ctx.palette;
+    const auto &a=*pleazyng_appearance();
+    const float x=plztv::contentLeft;
+    const float left=670,split=x+left+56;
+    const Color ink=Color::rgb(plztv::canvas),accent=Color::rgb(plztv::neutralAccent);
+    list.rounded_rect({0,0,1920,1080},0,ink);
+    if(!a.solid)list.glow({x,-320,left,480},160,580,accent.with_alpha(.14f));
+    auto tile=[&](Rect r,bool focus,bool selected=false){
+        const auto fill=focus?kWhite:(selected?accent.with_alpha(.22f):p.surface);
+        list.rounded_rect(r,16,fill);
+        if(focus && a.strongFocus)list.bordered_rect(r.inset(-5),20,ink.with_alpha(0),4,accent);
+    };
+    auto label=[&](const std::string& value,float px,float py,float size,float width,Color color){
+        ui::text(list,f.semibold,fit(f.semibold,value,size,width),px,py,size,color);
+    };
+    label(v.title,x,106,50,1700,kWhite);
+    label(v.hint,x,164,23,1690,p.text_muted);
+    if(v.search){
+        tile({x,221,left,86},false,true);
+        auto q=v.query;
+        if(q.size()>36){
+            size_t begin=q.size()-36;
+            while(begin<q.size() && (static_cast<unsigned char>(q[begin])&0xc0)==0x80)++begin;
+            q="…"+q.substr(begin);
+        }
+        label(q+"|",x+20,274,30,left-40,kWhite);
+        const std::string tail[]={"Space","Del","Clear","IME","List","Go"};
+        for(int k=0;k<42;++k){
+            float px=x+(left+10)/6*(k%6),py=337+82*(k/6);
+            bool on=v.keyboard && v.key==k;
+            Rect box{px,py,(left+10)/6-10,70};
+            tile(box,on);
+            const auto key=k<36?std::string(1,plztv::keyboardKeys[k]):tail[k-36];
+            ui::text(list,f.semibold,key,box.cx(),py+44,k<36?26:18,on?ink:kWhite,Align::center);
+        }
+        label("Triangle   System keyboard     Options   Search",x,974,20,left,p.text_muted);
+    }else if(!v.sections.empty()){
+        int selected=0;
+        for(size_t i=0;i<v.sections.size();i++)if(v.sections[i].selected)selected=int(i);
+        const int count=a.textSize?10:12;
+        const int first=std::clamp(selected-count/2,0,std::max(0,int(v.sections.size())-count));
+        const float pitch=a.textSize?76:64;
+        for(int i=first;i<std::min(int(v.sections.size()),first+count);++i){
+            const auto& row=v.sections[i];
+            const float py=215+(i-first)*pitch;
+            const bool on=v.settings && row.selected;
+            tile({x,py,left,pitch-6},on,row.selected);
+            label(row.title,x+22,py+pitch*.6f,23,row.badge.empty()?left-44:left-230,on?ink:kWhite);
+            label(row.badge,x+left-189,py+pitch*.6f,19,168,on?ink:p.text_muted);
+        }
+        label(std::to_string(selected+1)+" / "+std::to_string(v.sections.size()),x,1026,20,left,p.text_muted);
+    }else{
+        label(v.heading,x,320,38,left,kWhite);
+        if(!v.rows.empty())for(const auto& row:v.rows)if(row.selected){
+            label(row.badge,x,383,23,left,accent);
+            std::string rest=row.description;
+            if(rest.size()>1024){
+                size_t end=1024;
+                while(end && (static_cast<unsigned char>(rest[end])&0xc0)==0x80)--end;
+                rest.resize(end);
+            }
+            for(int n=0;n<8 && !rest.empty();++n){
+                auto end=std::min<size_t>(rest.size(),180);
+                while(end<rest.size() && end && (static_cast<unsigned char>(rest[end])&0xc0)==0x80)--end;
+                while(end>0 && f.regular.font->measure(rest.substr(0,end),24)>left){
+                    --end;
+                    while(end && (static_cast<unsigned char>(rest[end])&0xc0)==0x80)--end;
+                }
+                if(!end)break;
+                if(end<rest.size()){
+                    auto space=rest.rfind(' ',end);
+                    if(space!=std::string::npos && space>end/2)end=space;
+                }
+                ui::text(list,f.regular,rest.substr(0,end),x,452+45*n,24,p.text_muted);
+                rest.erase(0,end);if(!rest.empty() && rest[0]==' ')rest.erase(0,1);
+            }
+        }
+    }
+    const float width=1842-split;
+    if(v.settings){
+        label(v.heading,split,324,39,width,kWhite);
+        for(const auto& row:v.sections)if(row.selected)label(row.badge,split,406,29,width,accent);
+    }else{
+        const float pitch=a.textSize?124:96;
+        for(size_t i=0;i<v.rows.size();i++){
+            const auto& r=v.rows[i];
+            const float py=215+i*pitch;
+            tile({split,py,width,pitch-9},r.selected);
+            label(r.title,split+23,py+pitch*.39f,25,r.badge.empty()?width-46:width-269,r.selected?ink:kWhite);
+            label(r.badge,split+width-223,py+pitch*.39f,18,197,r.selected?ink:accent);
+            label(r.description,split+23,py+pitch*.74f,19,width-46,r.selected?ink:p.text_muted);
+        }
+        if(v.total)label(std::to_string(v.first+1)+"–"+std::to_string(v.first+v.rows.size())+" / "+std::to_string(v.total),
+                          split,1026,20,290,p.text_muted);
+        else label(v.hint,split,330,25,width,p.text_muted);
+    }
+    label("Cross   Select      Circle   Back      Square   Menu",split+308,1026,19,width-308,p.text_muted);
+    pleazyngRail(list,ctx);
+    return true;
+}

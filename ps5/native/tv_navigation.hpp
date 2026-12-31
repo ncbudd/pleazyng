@@ -63,7 +63,8 @@
         shelfLinks.clear();
         moreIndex=-1;
         moreShown=false;
-        const bool games=!sunshine.empty();
+        const auto gamesList=readGames();
+        const bool games=!sunshine.empty() || (gamesList && gamesList->count);
         const bool sources=games || !feeds.empty() || !server.empty() || !connected(false).empty();
         const int saved=tabIndex("saved-picks"),play=tabIndex("games"),links=tabIndex("connectors");
         const int downloads=tabIndex("downloads");
@@ -97,7 +98,7 @@
         }
     }
     int drawerPosition(int tab)const{
-        if(!overlay)return tab;
+        if(!overlay)return tab<int(destinations.rows.size())?tab:tabIndex("libraries");
         auto it=std::find(drawerTabs.begin(),drawerTabs.end(),tab);
         const int index=it==drawerTabs.end()?moreIndex:int(it-drawerTabs.begin());
         return index+(index>=firstLibrary()?int(libraryLinks.size()):0);
@@ -166,11 +167,31 @@
         arrangeDrawer();
         overlay=true;railCursor=drawerPosition(section);
     }
+    void selectDestination(int i,bool replaceStack){
+        const bool catalog=i==tabIndex("explore") || i==tabIndex("watchlist") || i==tabIndex("requests");
+        auto select=[this,i,catalog,replaceStack]{
+            if(!catalog)catalogGrant.clear();
+            if(replaceStack){
+                if(dashboard)dropHomeArt();
+                remoteAuth.clear();remoteBase.clear();remotePages.clear();
+                ++generation;history.clear();page=destinations;
+            }
+            overlay=false;
+            if(page.route==Route::Rail)page.pos=i;
+            section=i;
+            if(i==tabIndex("settings")){settingsMenu();return;}
+            Action fn=destinations.rows[i].choose;
+            fn();
+        };
+        if(catalog)catalogAction(select);
+        else if(i==tabIndex("settings"))activeProfileAction(select);
+        else select();
+    }
     void activateTab(int i){
         if(overlay && i>=firstLibrary()){
             if(i<firstLibrary()+int(libraryLinks.size())){
                 Action fn=drawerRow(i).choose;
-                overlay=false;section=tabIndex("libraries");fn();return;
+                catalogGrant.clear();overlay=false;section=tabIndex("libraries");fn();return;
             }
             i-=int(libraryLinks.size());
             if(i>=int(drawerTabs.size()))return;
@@ -185,19 +206,12 @@
             i=drawerTabs[i];
             if(i>=int(destinations.rows.size())){
                 Action fn=routeRow(i).choose;
-                overlay=false;section=tabIndex("libraries");fn();return;
+                catalogGrant.clear();overlay=false;section=i;fn();return;
             }
         }
         if(i<0 || i>=int(destinations.rows.size()))return;
         if(overlay && section==i && (i!=tabIndex("discover") || page.homeFeed)){overlay=false;return;}
-        if(overlay){
-            if(dashboard)dropHomeArt();
-            remoteAuth.clear();remoteBase.clear();remotePages.clear();
-            ++generation;history.clear();page=destinations;overlay=false;
-        }
-        page.pos=section=i;
-        Action fn=destinations.rows[i].choose;
-        fn();
+        selectDestination(i,overlay);
     }
     bool railInput(uint32_t keys){
         using namespace PadButtons;

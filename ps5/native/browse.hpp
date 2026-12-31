@@ -141,6 +141,12 @@
             autoAction("plex","plz:resume:"+b->parent,"Continue watching on "+folderTitle);
         else autoAction(b->provider,b->parent,folderTitle);
         auto done=[this,b]{back();if(page.browse==b)applyBrowse();};
+        if(!b->query.empty()){
+            add("Search again","Refresh results from all sources","",[this,q=b->query]{back();back();runSearch(q);});
+            add("Request via Seerr","Search the request catalog for "+b->query,"",[this,q=b->query]{
+                catalogAction([this,q]{if(apiKey.empty())seerr();else discover(q,1);});
+            });
+        }
         add("New search","Search connected servers, local files and recent items","",[this]{back();search();});
         if(!recentQueries.empty())add("Recent searches","Repeat or remove a search","",[this]{back();historyMenu();});
         add("Find in results","Match a title or subtitle",b->term,[this,b,done]{
@@ -175,7 +181,7 @@
         q=q.substr(at,q.find_last_not_of(" \t\n\r")-at+1);
         // Only bounded, valid UTF-8 queries are retained in profile storage.
         rememberRecentQuery(q);
-        show("Search","Results for "+q);page.gallery=true;page.browse=std::make_shared<Browse>();
+        show("Search","Results for "+q,true,Route::SearchResults);page.gallery=true;page.browse=std::make_shared<Browse>();
         page.browse->query=q;
         for(int i=0;i<recent_file_count;i++){
             string title=recent_files[i].title,path=recent_files[i].path;

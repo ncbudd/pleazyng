@@ -51,6 +51,14 @@ inline std::string formatClock(const std::tm& local,ClockFormat format){
     return std::strftime(value,sizeof(value),pattern,&local)?value:"";
 }
 // Created on demand for one render. Never added to a page, card or cache.
+inline constexpr char keyboardKeys[]="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+struct Panel {
+    struct Line {std::string title,description,badge;bool selected=false;};
+    std::string title,hint,heading,query;
+    std::vector<Line> sections,rows;
+    int first=0,total=0,key=0;
+    bool search=false,keyboard=false,settings=false;
+};
 struct LinkView {
     std::string service,instructions,code,notice;
     int seconds=0;

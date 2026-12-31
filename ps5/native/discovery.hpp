@@ -82,6 +82,7 @@
         return servers;
     }
     void explore(){
+        if(needsCatalogPin()){catalogAction([this]{explore();});return;}
         show("Explore","Browse connected catalogs or discover titles through Seerr");
         for(auto *p:connected(false)){
             string name=p->name?p->name:p->id,id=p->id;
@@ -91,8 +92,9 @@
         add("Media servers","Add or reconnect a server","",[this]{connectors();});
     }
     void search(){
-        prompt("Search servers, local libraries and recent items",[this](string q){runSearch(std::move(q));});
+        if(page.route==Route::Search){systemSearch();return;}
+        searchEditor(page.browse?page.browse->query:string{});
     }
     bool rail()const{
-        return visible && !busy && !reading && !mosaic.active && history.empty() && page.title=="PLEAZYNG" && !page.rows.empty();
+        return visible && !busy && !reading && !mosaic.active && history.empty() && page.route==Route::Rail && !page.rows.empty();
     }

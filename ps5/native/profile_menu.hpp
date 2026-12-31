@@ -1,11 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Included inside Hub. Local profile selection scopes the console's saved
 // picks and watchlist; provider account switching remains in Connectors.
+    // Catalog navigation shares a grant until a non-catalog destination
+    // is selected. Settings and deletion always require separate approval.
+    string catalogGrant;
+    bool needsCatalogPin()const{
+        const auto* p=profileStore.active();
+        return (loaded && !profileStoreReady) || (p && !p->pinHash.empty() && catalogGrant!=p->id);
+    }
+    void activeProfileAction(Action action){
+        if(loaded && !profileStoreReady){page.hint="Profile storage unavailable";return;}
+        const auto* p=profileStore.active();
+        if(!p || p->pinHash.empty()){action();return;}
+        const string id=p->id;
+        const auto version=generation;
+        requireProfileAction(id,[this,id,version,action=std::move(action)]{
+            if(generation==version && profileStore.activeId()==id)action();
+        });
+    }
+    void catalogAction(Action action){
+        if(!needsCatalogPin()){action();return;}
+        activeProfileAction([this,action=std::move(action)]{
+            catalogGrant=profileStore.activeId();action();
+        });
+    }
     void profileMenu(bool remember=true){
         const auto* active=profileStore.active();
         show("Profiles",active?"Active profile: "+active->name+
              ". Saved picks, Watchlist and server sign-ins stay with each local profile.":
-             "Local profile storage could not be opened.",remember);
+             "Local profile storage could not be opened.",remember,Route::Profiles);
         if(!profileStoreReady){
             add("Profile storage unavailable","Saved profile data was preserved. Check console storage before retrying.","Error",[]{});
             add("Pleazyng account","Manage sign-in and lifetime access","",[this]{account();});
@@ -173,10 +196,13 @@
             profileMenu(false);return;
         }
         evo_provider_mgr_rebind();
+        cancelDownloads();
+        readPersonalLibrary(nullptr);
         if(!restoreActiveProfilePreferences(false)){
             profileStore.setActive(previousId);
             pleazyng_profile_credentials_set_active_profile(previousId.c_str());
             evo_provider_mgr_rebind();
+            readPersonalLibrary(nullptr);
             restoreActiveProfilePreferences(false);
             page.hint="Could not restore that profile's saved settings. The previous profile remains active.";
             profileMenu(false);return;
@@ -185,9 +211,9 @@
         if(!profile){profileStore.setActive(previousId);
             pleazyng_profile_credentials_set_active_profile(previousId.c_str());
             evo_provider_mgr_rebind();
+            readPersonalLibrary(nullptr);
             restoreActiveProfilePreferences(false);
             page.hint="That profile is no longer available.";return;}
-        if(recorder.active())recorder.finish(false);
         picks.clear();watchlist.clear();
         for(const auto& item:profile->picks)
             if(validPick(item.ref,item.title))picks.push_back({item.ref,item.title});
@@ -207,11 +233,26 @@
             recentQueries=oldRecentQueries;
             recentQueriesDirty=oldRecentQueriesDirty;
             deckKey=oldDeckKey;deckPos=oldDeckPos;deckDirty=oldDeckDirty;
+            readPersonalLibrary(nullptr);
             restoreActiveProfilePreferences(false);
             page.hint="Could not save the new active profile. The previous profile remains active.";
             profileMenu(false);return;
         }
-        profileMenu(false);
+        endProfileSession();
+        // Rebuild the launcher, its active profile label and all translated actions.
+        home();section=page.pos=tabIndex("profile");
+        profileMenu();
+    }
+
+    void endProfileSession(){
+        ++generation;busy=false;submit=nullptr;submitted.clear();
+        parentalLockNow();catalogGrant.clear();cancelPairing();cancelDownloads();
+        if(recorder.active())recorder.finish(false);
+        party.leave();privateRelay={};music={};lastRemoval={};removalOwner.clear();removedBookmark={};
+        remoteAuth.clear();remoteBase.clear();remotePages.clear();
+        apiKey.clear();login.clear();session.clear();
+        abandonResolution();panes.clear();restorePending=false;
+        history.clear();libraryLinks.clear();shelfLinks.clear();gallery={};dashboard.reset();
     }
 
     void addLocalProfile(){
@@ -256,7 +297,7 @@
     void requireProfileAction(const string& id,Action action){
         const auto* profile=profileStore.find(id);
         if(!profile){page.hint="That profile is no longer available.";return;}
-        if(profile->id==profileStore.activeId() || profile->pinHash.empty()){
+        if(profile->pinHash.empty()){
             if(action)action();
             return;
         }
@@ -297,7 +338,7 @@
                     if(!pin.empty())OPENSSL_cleanse(pin.data(),pin.size());
                     if(!repeat.empty())OPENSSL_cleanse(repeat.data(),repeat.size());
                     if(hash.empty() || !profileStore.setPinHash(id,hash)){page.hint="Could not save the profile PIN.";return;}
-                    profileActions(id);
+                    catalogGrant.clear();profileActions(id);
                 },true);
             },true);
         });
