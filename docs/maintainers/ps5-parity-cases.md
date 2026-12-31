@@ -87,7 +87,7 @@ For a visual check, capture both clients at the same pixel dimensions, language 
 | V06 | Audio and subtitle selection | Change language with one horizontal move, attach a track, preview style, reopen and start the next episode. Check remembered scope and cancel. |
 | V07 | Subtitle timing and export | Test a constant delay and drifting subtitle, then replay, export and reopen. Refused server write must keep the local correction. |
 | V08 | Speech, translation and transcript review | Use a local clip. Generate, cancel, retry, translate, revise and revert, then seek a cue. Check privacy, memory and progress during playback. |
-| V09 | Player tools and audio/video effects | Test every choice for effective value, preview, reset and restart. Disable incompatible effects with an explanation. Compare decoded and passthrough states. |
+| V09 | Player tools and audio/video effects | Test every choice for effective value, preview, reset and restart. Disable incompatible effects with an explanation. Compare decoded and passthrough states. Sweep 0.5× to 7× on stereo, 5.1 and 7.1, seek with a partial grain, return to normal, change title, and join a room. Check 50% and 200% zoom on both letterboxed and cropped material. At end-of-video sleep, confirm a queued track and next episode stay stopped. |
 | V10 | HDR, Dolby Vision and motion | On PS5 and Pro capture actual TV/HDMI mode and app diagnostics for SDR, HDR10, HDR10+ where available, P5/P7/P8 and incompatible displays. Test transitions and sustained 4K. |
 
 ## Live TV and shared playback

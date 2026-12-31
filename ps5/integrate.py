@@ -59,6 +59,36 @@ def install_pause_audio(app):
 """ + running)
 
 
+
+def install_tempo(app):
+    output = app / "media/src/evo_audio_out.c"
+    replace(output, "static void audio_queue_push(int16_t *buf) {",
+            '#include "pleazyng/tempo_output.h"\nstatic void audio_queue_push(int16_t *buf) {')
+    replace(output, "    memcpy(audio_queue[audio_queue_write], buf,", """    pthread_mutex_lock(&plz_pcm_lock);
+    memcpy(audio_queue[audio_queue_write], buf,""")
+    replace(output, "    audio_queue_count++;", """    __atomic_fetch_add(&audio_queue_count,1,__ATOMIC_RELEASE);
+    pthread_mutex_unlock(&plz_pcm_lock);""")
+    replace(output, "                int16_t *cur_buf = audio_queue[audio_queue_read];", """                unsigned epoch;
+                int used=plz_audio_pull(&epoch);
+                if(!used){sceAudioOutOutput(audio_handle,silence);continue;}
+                int16_t *cur_buf=plz_pcm.output;""")
+    replace(output, """                audio_samples_played += AUDIO_BLOCK_SAMPLES;
+                audio_clock_seconds = (double)audio_samples_played / 48000.0;
+                audio_queue_read = (audio_queue_read + 1) % AUDIO_QUEUE_BLOCKS;
+                audio_queue_count--;""", "                plz_audio_complete(epoch,used);")
+    controller = app / "core/src/services/PlaybackController.cpp"
+    demux = app / "media/src/evo_demux.c"
+    for source in (demux,controller):
+        replace(source, '#include "evo_audio_out.h"', '#include "evo_audio_out.h"\n#include "pleazyng/tempo.h"')
+        replace(source, """    audio_queue_count = 0;
+    audio_queue_read = 0;
+    audio_queue_write = 0;""", "    pleazyng_audio_reset();")
+    replace(controller, """                    audio_queue_read = 0;
+                    audio_queue_write = 0;
+                    audio_queue_count = 0;""", """                    pleazyng_set_speed(100);
+                    pleazyng_audio_reset();""")
+
+
 def tabs(target):
     root=Path(__file__).resolve().parents[1]
     file=root / "lib/navigation/navigation_tabs.dart"
@@ -230,6 +260,7 @@ def plex_home(app):
 
 def integrate(app):
     install_pause_audio(app)
+    install_tempo(app)
     # Patch only the extracted build tree, keeping the pinned archive intact.
     script = app.parents[1] / "scripts/build-ffmpeg.sh"
     anchor = 'need_file "${SRC_DIR}/configure" "FFmpeg source tree looks wrong."'
@@ -713,6 +744,25 @@ def motion(app, decoder):
     # Keep scanout format separate from VideoOut status. The system can
     # convert SDR to HDR, and a mode request is applied on a later flip.
     runtime=app / 'media/src/evo_agc_runtime.c'
+    scale="    agc_video_scale(disp_w, disp_h, view_mode, &sx, &sy);"
+    replace(runtime,scale,scale+"""
+    float zoom=pleazyng_zoom(0)/100.f;
+    sx*=zoom;sy*=zoom;""")
+    anchor="static void agc_video_scale("
+    replace(runtime,anchor,"""int pleazyng_zoom(int value){
+    static int percent=100;
+    if(value>=50 && value<=200)__atomic_store_n(&percent,value,__ATOMIC_RELAXED);
+    return __atomic_load_n(&percent,__ATOMIC_RELAXED);
+}
+
+"""+anchor)
+    marker="int prospero_subtitle_get_cue_count(int is_secondary) {"
+    replace(app / 'media/src/evo_subtitle.c',marker,"""const ProsperoSubtitleCue *pleazyng_external_cue(int i){
+    if(!prospero_subtitle_use_external || i<0 || i>=prospero_subtitle_count)return NULL;
+    return &prospero_subtitle_cues[i];
+}
+
+"""+marker)
     replace(runtime, '#include "evo_dovi.h"', '#include "evo_dovi.h"\n#include "pleazyng/dv_output.h"')
     replace(runtime,'int evo_agc_runtime_hdr_output_active(void)\n{','''// UI thread only. Retain the last reading after the player closes.
 static int plz_scanout,plz_range,plz_width,plz_height;
@@ -760,6 +810,17 @@ extern "C" bool pleazyng_room_bound(){return plz::hub().party.bound;}
 extern "C" double pleazyng_bookmark(const char *key,double value){
     return plz::hub().playbackBookmark(key,value);
 }
+extern "C" int pleazyng_export_srt(const char *key,const char *data,size_t bytes){
+    auto &h=plz::hub();
+    if(!key || !data || !bytes || bytes>(8u<<20))return -1;
+    for(int i=0;i<8;i++){
+        if(!h.settingsBackupUsb(i,true))continue;
+        std::string path="/mnt/usb"+std::to_string(i)+"/pleazyng-"+h.keyFor(key)+"-"+
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".srt";
+        if(h.writeSettingsBackupFile(path,std::string(data,bytes),8u<<20))return i;
+    }
+    return -1;
+}
 extern "C" bool pleazyng_queue_finished(){
     auto &h=plz::hub();
     return h.party.bound || h.musicFinished();
@@ -776,12 +837,16 @@ extern "C" bool pleazyng_room_input(evo::IPlaybackController*,double);''')
     screen=app / 'core/src/screens/PlayerScreen.cpp'
     replace(screen,'#include "evo/screens/PlayerScreen.hpp"','''#include "evo/screens/PlayerScreen.hpp"
 #include "pleazyng/playback_tools.hpp"
+#include "evo_subtitle.h"
+extern "C" const ProsperoSubtitleCue *pleazyng_external_cue(int);
+extern "C" int pleazyng_export_srt(const char*,const char*,size_t);
+extern "C" int pleazyng_zoom(int);
 #include "evo_audio_gain.h"
 extern "C" double pleazyng_bookmark(const char*,double);
 extern "C" bool pleazyng_set_auto_next(bool);\nextern "C" bool pleazyng_room_bound();
 extern "C" bool pleazyng_queue_finished();''')
     replace(screen,'void PlayerScreen::onEnter() {','#include "pleazyng/player_input.hpp"\nvoid PlayerScreen::onEnter() {')
-    replace(screen,'void PlayerScreen::onExit() {','void PlayerScreen::onExit() {\n    plztv::playbackTools.opened=false;')
+    replace(screen,'void PlayerScreen::onExit() {','void PlayerScreen::onExit() {\n    plztv::playbackTools={};pleazyng_set_speed(100);pleazyng_zoom(100);')
     replace(screen,'    /* #238: a Rewind/Forward double tap on the PS5 Media Remote. */',
             '    if(plz_player_input(playback,pressed))return true;')
     replace(screen,'    playback->tickScrubAutoCommit();','''    playback->tickScrubAutoCommit();
@@ -800,7 +865,9 @@ extern "C" bool pleazyng_queue_finished();''')
     replace(osd,'    hints[n++] = {ui::Button::square, "Info"};',
             '    hints[n++] = {ui::Button::square, "Info"};\n    hints[n++] = {ui::Button::left_stick, "Tools"};')
     replace(screen,'        const bool finished = playback_finished(playback->getPositionSeconds(), now);',
-            '        const bool finished = playback_finished(playback->getPositionSeconds(), now) && !pleazyng_queue_finished();')
+            """        const bool atEnd=playback_finished(playback->getPositionSeconds(), now);
+        if(atEnd && plztv::playbackTools.atEnd(engine))return;
+        const bool finished = atEnd && !pleazyng_queue_finished();""")
     replace(controller,'    setPaused(!isPaused());','    if(!pleazyng_room_input(this,-1))setPaused(!isPaused());')
     replace(controller,'    pb_scrub_hold = 0;\n    seekTo(target);',
             '    pb_scrub_hold = 0;\n    if(!pleazyng_room_input(this,target))seekTo(target);\n    else pp_playback_resume(&g_pp_pb);')

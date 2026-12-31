@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "tempo.h"
+#include "dialogue.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -9,18 +11,63 @@
 
 namespace plztv {
 struct PlaybackTools {
-    enum Row { Jump, Sleep, AutoNext, Aspect, Subtitle, Sound, Gain, Save, Recall, LoopStart, LoopEnd, Count };
+    enum Row { Speed, Sleep, AutoNext, Zoom, Subtitle, Sound, Advanced, Jump, Aspect, Gain, Save, Recall, LoopStart, LoopEnd, Count };
     enum Key { Toggle, Back, Previous, Next, Decrease, Increase, Select, Reset };
     const char* label(int i)const{
-        static const char* titles[]={"Go to","Sleep timer","Play next episode automatically","Aspect ratio",
-                                     "Subtitle timing","Audio timing","Volume boost","Set bookmark",
+        static const char* titles[]={"Playback speed","Sleep timer","Play next episode automatically","Zoom",
+                                     "Subtitle timing","Audio timing","Advanced","Go to","Aspect ratio","Volume boost","Set bookmark",
                                      "Go to bookmark","Loop start","Loop end"};
         return titles[i];
     }
     std::array<std::string,Count> value;
     std::string key,hint,title;
     bool opened=false,canSeek=false,inRoom=false;
-    int selection=0;
+    int selection=Speed,choice=-1,chosen=-1,minutes=0,items=0;
+    bool endSleep=false;
+    std::string choices[PLZ_SPEED_COUNT],preview;
+    Dialogue dialogue;
+    static constexpr int sleeps[]={0,-1,5,10,15,30,45,60,90,120};
+    static constexpr int zooms[]={50,75,90,100,110,120,130,140,150,175,200};
+    static std::string speedText(int v){
+        if(v==100)return "Normal";
+        char speed[24];std::snprintf(speed,sizeof speed,"%.2fx",v/100.);
+        return speed;
+    }
+    void timer(int v,uint64_t now){
+        minutes=v;endSleep=v<0;sleepAt=v>0?now+uint64_t(v)*60000:0;
+    }
+    template<class Engine> bool atEnd(Engine& e){
+        if(!endSleep || e.inRoom())return false;
+        timer(0,0);e.pause();return true;
+    }
+    template<class Engine> void picker(Engine& e){
+        chosen=-1;choice=0;preview.clear();
+        if(selection==Subtitle){
+            dialogue.nearest(e);items=Dialogue::Actions;
+            for(int i=0;i<items;i++)choices[i]=Dialogue::label(i);
+            return;
+        }
+        if(selection==Speed){
+            items=PLZ_SPEED_COUNT;
+            for(int i=0;i<items;i++){
+                choices[i]=speedText(plz_speeds[i]);
+                if(e.speed()==plz_speeds[i])chosen=i;
+            }
+        }else if(selection==Sleep){
+            items=int(std::size(sleeps));
+            for(int i=0;i<items;i++){
+                choices[i]=i==0?"Off":i==1?"End of video":std::to_string(sleeps[i])+" minutes";
+                if(sleeps[i]==minutes)chosen=i;
+            }
+        }else{
+            items=int(std::size(zooms))+1;choices[0]="Reset";
+            for(int i=1;i<items;i++){
+                choices[i]=std::to_string(zooms[i-1])+"%";
+                if(e.zoom()==zooms[i-1])chosen=i;
+            }
+        }
+        choice=std::max(0,chosen);
+    }
     double duration=0,target=0,mark=-1,a=-1,b=-1;
     uint64_t sleepAt=0,repeatAfter=0;
     static std::string stamp(double seconds){
@@ -30,16 +77,18 @@ struct PlaybackTools {
         return text;
     }
     template<class Engine> void update(Engine& e,uint64_t now){
-        if(!e.active()){*this={};return;}
+        if(!e.active()){if(e.speed()!=100)e.setSpeed(100);if(e.zoom()!=100)e.setZoom(100);*this={};return;}
         if(key!=e.key()){
-            *this={};key=e.key();title=e.title();mark=e.bookmark();
+            e.setSpeed(100);e.setZoom(100);*this={};key=e.key();title=e.title();mark=e.bookmark();
         }
         duration=e.duration();
         inRoom=e.inRoom();
         canSeek=!inRoom && !e.live() && duration>0 && duration<=31536000;
         if(!canSeek){a=b=-1;repeatAfter=0;}
-        if(inRoom)sleepAt=0;
-        if(sleepAt && now>=sleepAt){sleepAt=0;e.pause();}
+        if(inRoom || (endSleep && !canSeek))timer(0,now);
+        bool rateAllowed=canSeek && e.pcm();
+        if(!rateAllowed && e.speed()!=100)e.setSpeed(100);
+        if(sleepAt && now>=sleepAt){timer(0,now);e.pause();}
         if(b>a && a>=0 && !e.busy() && now>=repeatAfter && e.position()>=b){
             e.seek(a);repeatAfter=now+1000;
         }
@@ -51,8 +100,19 @@ struct PlaybackTools {
         };
         value[Jump]=time(target);value[Save]=time(e.position());value[Recall]=time(mark);
         value[LoopStart]=time(a);value[LoopEnd]=time(b);
-        value[Sleep]=inRoom?"Watch Together":sleepAt?std::to_string((sleepAt-now+59999)/60000)+" min":"Off";
+        value[Sleep]=inRoom?"Watch Together":endSleep?"End of video":sleepAt?std::to_string((sleepAt-now+59999)/60000)+" min":"Off";
         value[AutoNext]=e.autoNext()?"On":"Off";
+        value[Speed]=inRoom?"Watch Together":!canSeek?"Unavailable":e.pcm()?speedText(e.speed()):"PCM required";
+        value[Zoom]=std::to_string(e.zoom())+"%";
+        if(choice>=0 && selection==Subtitle){
+            int n=e.cues();
+            dialogue.index=std::clamp(dialogue.index,0,std::max(0,n-1));
+            auto line=e.cue(dialogue.index);
+            preview=line.valid()?line.text:"No text subtitles loaded";
+            for(char& c:preview)if(c=='\n' || c=='\r')c=' ';
+            choices[0]=line.valid()?"Line "+std::to_string(dialogue.index+1)+" of "+std::to_string(n)+
+                "    "+stamp(Dialogue::time(line.start,e.scale(),e.subtitle())):"Dialogue";
+        }
         value[Aspect]=e.aspect();
         value[Sound]=std::to_string(e.sound())+" ms";
         value[Subtitle]=std::to_string(e.subtitle())+" ms";
@@ -61,13 +121,25 @@ struct PlaybackTools {
     template<class Engine> bool input(Engine& e,Key action,uint64_t now){
         if(action==Toggle){
             if(!e.active() || e.busy())return false;
-            opened=!opened;target=e.position();hint.clear();return true;
+            opened=!opened;choice=-1;target=e.position();hint.clear();return true;
         }
         if(!opened)return false;
         hint.clear();
-        if(action==Back){opened=false;return true;}
+        if(action==Back){
+            if(choice>=0)choice=-1;
+            else if(selection>Advanced)selection=Advanced;
+            else opened=false;
+            return true;
+        }
         if(action==Next || action==Previous){
-            selection=(selection+(action==Next?1:Count-1))%Count;return true;
+            int delta=action==Next?1:-1;
+            if(choice>=0)choice=(choice+items+delta)%items;
+            else{
+                int first=selection>Advanced?Jump:Speed;
+                int count=(first==Jump?Count:Advanced+1)-first;
+                selection=first+(selection-first+count+delta)%count;
+            }
+            return true;
         }
         bool reset=action==Reset,select=action==Select;
         int sign=action==Decrease?-1:1;
@@ -75,7 +147,36 @@ struct PlaybackTools {
             hint=inRoom?"Controlled by Watch Together":"This stream has no timeline";return true;
         }
         if(e.busy()){hint="Wait for the current seek";return true;}
+        if(choice>=0){
+            if(selection==Subtitle){
+                if(select || reset){
+                    hint=dialogue.apply(e,reset?int(Dialogue::Reset):choice,canSeek);
+                    if(hint.empty()){opened=false;choice=-1;}
+                }else{
+                    dialogue.index=std::clamp(dialogue.index+sign,0,std::max(0,e.cues()-1));
+                }
+                return true;
+            }
+            if(!select && !reset){choice=std::clamp(choice+sign,0,items-1);return true;}
+            if(selection==Speed){
+                if(canSeek && e.pcm())e.setSpeed(reset?100:plz_speeds[choice]);
+                else hint="Choose a seekable title with decoded audio";
+            }else if(selection==Zoom)e.setZoom(!choice || reset?100:zooms[choice-1]);
+            else if(selection==Sleep){
+                if(choice==1 && !canSeek && !reset){hint="This stream has no end time";return true;}
+                timer(reset?0:sleeps[choice],now);
+            }
+            choice=-1;return true;
+        }
+        if(select && (selection==Sleep || selection==Zoom || selection==Subtitle ||
+                       (selection==Speed && canSeek && e.pcm()))){picker(e);return true;}
         switch(selection){
+        case Advanced:if(select)selection=Jump;break;
+        case Zoom:{
+            int i=0;
+            while(i<int(std::size(zooms))-1 && zooms[i]!=e.zoom())++i;
+            e.setZoom(reset?100:zooms[std::clamp(i+sign,0,int(std::size(zooms))-1)]);break;
+        }
         case Jump:
             if(select){e.seek(std::clamp(target,0.,duration));opened=false;}
             else target=reset?0:std::clamp(target+sign*10.,0.,duration);
@@ -102,13 +203,22 @@ struct PlaybackTools {
             }
             break;
         case Sleep:{
-            int minutes=sleepAt>now?int((sleepAt-now+59999)/60000):0;
-            minutes=reset?0:std::clamp(minutes+sign*15,0,180);
-            sleepAt=minutes?now+uint64_t(minutes)*60000:0;break;
+            int i=0;
+            while(i<int(std::size(sleeps))-1 && sleeps[i]!=minutes)++i;
+            i=std::clamp(i+sign,0,int(std::size(sleeps))-1);
+            if(i==1 && !canSeek)i+=sign;
+            timer(reset?0:sleeps[i],now);break;
         }
         case AutoNext:
             if(!e.setAutoNext(reset || !e.autoNext()))hint="Cannot save this preference";
             break;
+        case Speed:{
+            if(!canSeek || !e.pcm()){hint="Choose a seekable title with decoded audio";break;}
+            int i=0;
+            while(i<PLZ_SPEED_COUNT-1 && plz_speeds[i]!=e.speed())++i;
+            e.setSpeed(reset?100:plz_speeds[std::clamp(i+sign,0,PLZ_SPEED_COUNT-1)]);
+            break;
+        }
         case Aspect:e.view(reset);break;
         case Sound:e.setSound(reset?0:std::clamp(e.sound()+sign*50,-500,500));break;
         case Subtitle:e.nudge(reset?-e.subtitle():sign*100);break;

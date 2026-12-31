@@ -22,6 +22,8 @@ if [[ -n "$hdmi_source" ]]; then
         cp "$hdmi_source" "$RUNNER_TEMP/ps5-display-reference.patch"
     fi
 fi
+cc -std=c11 -Wall -Wextra -Werror -pedantic -O2 -pthread ps5/tests/tempo.c -lm -o "$tmp/tempo"
+"$tmp/tempo"
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/playback_tools.cpp -o "$tmp/playback-tools"
 "$tmp/playback-tools"
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic ps5/tests/sony_hdmi.cpp -o "$tmp/sony-hdmi"

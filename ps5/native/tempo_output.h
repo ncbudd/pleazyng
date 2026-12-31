@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Included by evo_audio_out.c after the audio ring declarations.
+#pragma once
+#include <pthread.h>
+#define PLZ_TEMPO_IMPLEMENTATION
+#include "tempo.h"
+_Static_assert(PLZ_GRAIN==AUDIO_BLOCK_SAMPLES && PLZ_CHANNELS==EVO_AUDIO_MAX_CH,"audio format changed");
+
+static PlzTempo plz_pcm;
+static int plz_rate=100;
+static unsigned plz_audio_epoch;
+static pthread_mutex_t plz_pcm_lock=PTHREAD_MUTEX_INITIALIZER;
+
+int pleazyng_speed(void){
+    return __atomic_load_n(&plz_rate,__ATOMIC_RELAXED);
+}
+void pleazyng_set_speed(int percent){
+    for(int i=0;i<PLZ_SPEED_COUNT;i++){
+        if(percent==plz_speeds[i]){
+            __atomic_store_n(&plz_rate,percent,__ATOMIC_RELAXED);
+            return;
+        }
+    }
+}
+
+void pleazyng_audio_reset(void){
+    pthread_mutex_lock(&plz_pcm_lock);
+    ++plz_audio_epoch;
+    plz_pcm.channels=0;
+    plz_pcm.history=plz_pcm.cursor=plz_pcm.waiting=0;
+    audio_queue_read=audio_queue_write=0;
+    __atomic_store_n(&audio_queue_count,0,__ATOMIC_RELEASE);
+    pthread_mutex_unlock(&plz_pcm_lock);
+}
+
+static int plz_audio_pull(unsigned *epoch){
+    pthread_mutex_lock(&plz_pcm_lock);
+    *epoch=plz_audio_epoch;
+    int speed=pleazyng_speed(),count=__atomic_load_n(&audio_queue_count,__ATOMIC_ACQUIRE);
+    int used=0,released=0;
+    if(speed==100 && !plz_pcm.cursor && !plz_pcm.history && count>0){
+        memcpy(plz_pcm.output,audio_queue[audio_queue_read],sizeof(plz_pcm.output));
+        used=PLZ_GRAIN;
+        released=1;
+    }else{
+        used=plz_render_audio(&plz_pcm,audio_queue,AUDIO_QUEUE_BLOCKS,audio_queue_read,
+                              count,evo_audio_channels,speed,&released);
+    }
+    audio_queue_read=(audio_queue_read+released)%AUDIO_QUEUE_BLOCKS;
+    if(released)__atomic_fetch_sub(&audio_queue_count,released,__ATOMIC_RELEASE);
+    pthread_mutex_unlock(&plz_pcm_lock);
+    return used;
+}
+
+// A seek can complete while AudioOut is blocked. Never apply a stale grain
+// to the new clock or hold the queue lock across a device call.
+static void plz_audio_complete(unsigned epoch,int used){
+    pthread_mutex_lock(&plz_pcm_lock);
+    if(epoch==plz_audio_epoch){
+        audio_samples_played+=used;
+        audio_clock_seconds=(double)audio_samples_played/48000.0;
+    }
+    pthread_mutex_unlock(&plz_pcm_lock);
+}

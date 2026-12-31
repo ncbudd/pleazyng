@@ -36,6 +36,36 @@ struct PlzEngine {
     int subtitle()const{return prospero_subtitle_delay_ms;}
     void nudge(int v)const{prospero_subtitle_nudge_delay(v);}
     bool passthrough()const{return evo_pt_is_active();}
+    int zoom()const{return pleazyng_zoom(0);}
+    void setZoom(int v)const{pleazyng_zoom(v);}
+    bool external()const{return prospero_subtitle_use_external!=0;}
+    double scale()const{return external()?prospero_subtitle_time_scale:1.;}
+    int cues()const{
+        return external() || prospero_embedded_subtitle_stream_index>=0?prospero_subtitle_get_cue_count(0):0;
+    }
+    plztv::DialogueCue cue(int i)const{
+        plztv::DialogueCue c;
+        if(i<0)return {};
+        if(external()){
+            const auto *raw=pleazyng_external_cue(i);
+            if(raw)return {raw->start_seconds,raw->end_seconds,raw->text};
+        }else if(prospero_embedded_subtitle_stream_index>=0){
+            char text[768]={};
+            if(prospero_subtitle_get_cue_info(0,i,&c.start,&c.end,text,sizeof text))c.text=text;
+        }
+        return c;
+    }
+    void sync(double scale,int delay)const{
+        if(external())prospero_subtitle_time_scale=scale;
+        nudge(delay-subtitle());
+    }
+    std::string saveSrt(const std::string& data)const{
+        int drive=pleazyng_export_srt(key().c_str(),data.c_str(),data.size());
+        return drive<0?"Connect a writable USB drive":"Saved corrected SRT to USB "+std::to_string(drive);
+    }
+    bool pcm()const{return audio_stream_index>=0 && audio_handle>=1 && !passthrough();}
+    int speed()const{return pleazyng_speed();}
+    void setSpeed(int v)const{pleazyng_set_speed(v);}
     int gain()const{return evo_audio_gain_get_boost();}
     void setGain(int v)const{evo_audio_gain_set_boost(v);}
 };

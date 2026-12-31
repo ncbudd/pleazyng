@@ -25,6 +25,26 @@ struct Engine {
     bool store(double v){mark=v;return true;}
     void seek(double v){++seeks;pos=v;}
     void pause(){paused=true;}
+    int magnification=100;
+    int zoom()const{return magnification;}
+    void setZoom(int v){magnification=v;}
+    double factor=1.;
+    double scale()const{return factor;}
+    int cues()const{return 2;}
+    bool external()const{return externalTrack;}
+    bool externalTrack=true;
+    plztv::DialogueCue cue(int i)const{
+        if(i==0)return {10,11,"First"};
+        if(i==1)return {32,34,"Second"};
+        return {};
+    }
+    std::string saved;
+    std::string saveSrt(const std::string& data){saved=data;return "Saved";}
+    void sync(double v,int ms){factor=v;delay=ms;}
+    int rate=100;
+    int speed()const{return rate;}
+    bool pcm()const{return !bitstream;}
+    void setSpeed(int v){rate=v;}
     int gain()const{return boost;}
     void setGain(int v){boost=v;}
     int sound()const{return offset;}
@@ -39,6 +59,18 @@ int main(){
     uint64_t now=1000;
     auto press=[&](T::Key k){menu.update(e,now);assert(menu.input(e,k,now));};
     press(T::Toggle);press(T::Next);press(T::Next);press(T::Select);assert(e.next);
+    menu.selection=T::Speed;press(T::Select);assert(menu.choice==2);
+    press(T::Next);press(T::Select);assert(e.rate==125 && menu.choice<0);
+    for(int i=0;i<20;++i)press(T::Increase);
+    assert(e.rate==700);
+    press(T::Reset);press(T::Decrease);assert(e.rate==75);
+    e.bitstream=true;press(T::Increase);assert(e.rate==100);
+    e.bitstream=false;e.room=true;press(T::Increase);assert(e.rate==100);
+    e.room=false;e.stream=true;press(T::Increase);assert(e.rate==100);
+    e.stream=false;
+    menu.selection=T::Zoom;press(T::Select);press(T::Next);press(T::Select);
+    assert(e.zoom()==110);press(T::Reset);assert(e.zoom()==100);
+    menu.selection=T::Advanced;press(T::Select);assert(menu.selection==T::Jump);
     press(T::Next);press(T::Select);assert(e.filled);
     press(T::Reset);assert(!e.filled);
     menu.selection=T::Save;press(T::Select);
@@ -50,11 +82,24 @@ int main(){
     e.pos=16;press(T::Select);assert(e.pos==12.5 && menu.b==16);
     e.pos=16;menu.update(e,now);assert(e.pos==16);
     now+=1200;menu.update(e,now);assert(e.pos==12.5);
-    menu.selection=T::Sleep;press(T::Increase);assert(menu.sleepAt==now+900000);
+    menu.selection=T::Sleep;press(T::Select);press(T::Next);press(T::Select);
+    assert(menu.endSleep && menu.atEnd(e) && e.paused);e.paused=false;
+    press(T::Select);for(int i=0;i<4;i++)press(T::Next);
+    press(T::Select);assert(menu.sleepAt==now+900000);
     now+=900000;menu.update(e,now);assert(e.paused && !menu.sleepAt);
     menu.selection=T::Subtitle;press(T::Increase);assert(e.delay==100);
     press(T::Next);press(T::Decrease);assert(e.offset==-50);
-    press(T::Next);press(T::Increase);assert(e.boost==10);
+    menu.selection=T::LoopStart;press(T::Reset);menu.selection=T::Subtitle;e.pos=10;press(T::Select);
+    assert(menu.dialogue.index==0);
+    menu.choice=plztv::Dialogue::First;press(T::Select);
+    press(T::Increase);e.pos=30;press(T::Next);press(T::Select);
+    assert(e.factor==1.1 && e.delay==1000);
+    menu.choice=plztv::Dialogue::Export;press(T::Select);
+    assert(e.saved=="1\n00:00:10,000 --> 00:00:10,909\nFirst\n\n2\n00:00:30,000 --> 00:00:31,818\nSecond\n\n");
+    e.externalTrack=false;e.saved.clear();press(T::Select);assert(e.saved.empty());
+    e.externalTrack=true;press(T::Reset);assert(e.factor==1. && !e.delay);
+    press(T::Back);assert(menu.opened && menu.selection==T::Subtitle);
+    menu.selection=T::Gain;press(T::Increase);assert(e.boost==10);
     e.bitstream=true;press(T::Increase);assert(e.boost==10);
     e.room=true;e.pos=80;menu.selection=T::Jump;press(T::Select);
     assert(e.pos==80 && menu.a<0 && menu.b<0);
@@ -62,7 +107,7 @@ int main(){
     e.stream=false;press(T::Reset);press(T::Increase);press(T::Select);
     assert(e.pos==10 && !menu.opened);
     e.name="different";e.mark=-1;menu.update(e,now);
-    assert(menu.mark==-1 && !menu.opened && menu.selection==T::Jump);
+    assert(menu.mark==-1 && !menu.opened && menu.selection==T::Speed);
     e.scrub=true;assert(!menu.input(e,T::Toggle,now));
     e.name.clear();menu.update(e,now);assert(menu.key.empty());
 }
