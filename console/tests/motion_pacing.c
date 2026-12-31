@@ -7,7 +7,21 @@ int main(void) {
     const int64_t fps = 41666667;
     // Centres of a 24 fps interval are split only with enough room before next.
     assert(plz_motion_window(0, fps, fps/2) == fps - fps/2);
-    assert(plz_motion_window(0, fps, fps/2 - 1) == 0);
+    assert(plz_motion_window(0, fps, fps/2 - 1) == fps - fps/2 + 1);
+    assert(plz_motion_window(0, fps, fps/2 - 8333334) == 0);
+    assert(plz_motion_window(0, fps, fps/2 - 8333333) == fps - fps/2 + 8333333);
+    assert(plz_motion_window(INT64_MIN, INT64_MAX, 0) == 0);
+    assert(plz_motion_window(INT64_MAX, INT64_MIN, 0) == 0);
+    assert(plz_motion_window(INT64_MAX-fps, INT64_MAX, INT64_MAX-16000000) == 16000000);
+    // A presenter sampling slightly before the ideal time must still have
+    // one opportunity at 30 fps, even with a fractional source rate.
+    for (int rate = 24; rate <= 30; ++rate) {
+        int64_t period = 1001000000LL / rate;
+        for (int jitter = -1000000; jitter <= 1000000; jitter += 100000) {
+            int64_t tick = 1000000000LL / 60 + jitter;
+            assert(plz_motion_window(0, period, tick) == period - tick);
+        }
+    }
     assert(plz_motion_window(0, fps, fps - 4999999) == 0);
     assert(plz_motion_window(0, 29999999, 20000000) == 0);
     assert(plz_motion_window(0, 52000001, 30000000) == 0);
@@ -29,6 +43,8 @@ int main(void) {
     plz_motion_complete(&p, 20000000, 19000000);
     plz_motion_reset(&p);
     assert(p.backoff == 0 && p.misses == 0);
+    assert(!plz_motion_complete(&p, 20000000, INT64_MAX));
+    assert(!plz_motion_complete(&p, 20000000, -1));
     puts("Motion frame pacing windows, exponential backoff and recovery passed");
     return 0;
 }

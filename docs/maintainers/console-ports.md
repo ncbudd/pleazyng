@@ -208,7 +208,10 @@ video of 1920 × 1080 pixels or larger, up to three persistent workers share
 the work with the presenter in groups of four tile rows. All rows vote on
 the same scene cut before the player can display a midpoint. On Switch 2,
 1080p and larger secondary panes get one helper worker each and smaller
-video stays single-caller. Switch 2 backs off when time is short: a miss
+video stays single-caller. On Switch 2 the presenter accepts a refresh up to
+half a 60 Hz interval before the ideal midpoint. This accommodates a slightly
+early refresh at 30 fps. A seek discards any pending correction and resets
+the deadline history. When time is short, a miss
 starts with four frames, doubles up to the 120-frame pause and resets after
 a timely midpoint or a seek. Xbox requires limited-range BT.709 and
 returns to system playback after four consecutive late frames. There is

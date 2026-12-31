@@ -386,6 +386,7 @@ edit("video.c","    int hdr = v->hdr_convert ?",'''    if(taken||previewed) {
         v->fresh=taken;v->between=v->tried=false;
         plz_motion_frame(&v->motion_pacer);
     }
+    bool between=v->between;
     int64_t gap=0,start=0; size_t pixels=(size_t)v->width*v->height;
     if (!taken && !previewed && v->fresh && !v->tried && !v->max_threads &&
         !v->motion_pacer.backoff && v->count && !v->hdr && !v->dv_profile && v->width<=3840 &&
@@ -413,13 +414,20 @@ edit("video.c","    return v->frame_id ? &v->frame : NULL;",'''    if(gap) {
         uint8_t *out=v->motion+pixels*3/2;
         bool ready=plzMotionFrame(v->motion_workers,v->shown.y,v->shown.uv,v->motion,v->motion+pixels,out,v->width,v->height);
         int64_t elapsed=(av_gettime_relative()-start)*1000;
-        if(!plz_motion_complete(&v->motion_pacer,gap,elapsed)) ++v->stats.budget_misses;
-        else if(ready) {
-            v->mid=v->frame;v->mid.y=out;v->mid.uv=out+pixels;
-            v->mid.id=++v->frame_id;v->between=true;
+        // A seek can invalidate both pictures while the workers are outside
+        // the queue lock. Never publish that pair or penalize the new segment.
+        pthread_mutex_lock(&v->lock);
+        if(v->fresh && __atomic_load_n(&motionEnabled,__ATOMIC_RELAXED)) {
+            if(!plz_motion_complete(&v->motion_pacer,gap,elapsed)) ++v->stats.budget_misses;
+            else if(ready) {
+                v->mid=v->frame;v->mid.y=out;v->mid.uv=out+pixels;
+                v->mid.id=++v->frame_id;v->between=true;
+            }
         }
+        between=v->between;
+        pthread_mutex_unlock(&v->lock);
     }
-    if(v->between)return &v->mid;
+    if(between)return &v->mid;
     return v->frame_id ? &v->frame : NULL;''')
 
 edit("main.c","                followLoop(&app, now);",'                plzWatchTick(app.player,now,pressed!=0);\n                followLoop(&app, now);')
