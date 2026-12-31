@@ -76,7 +76,35 @@ inline ProbeResult probeSwitch2(bool onConsole){
         if(created)videoDecoderClose(&decoder);
         r.pixelRateFits4k60=false;
         r.detail+=created?"4k60=accepted":"4k60=rejected";
-        r.detail+=" rc=0x"+std::to_string(rc60);
+        r.detail+=" rc=0x"+std::to_string(rc60)+"; ";
+        // HEVC is codec slot 2, absent from ViddecCodec and the work-size
+        // table. Probe it directly so a console run captures the GSV1 gate's
+        // exact result without replacing the CPU decoder.
+        static const uint8_t hevcConfig[64]={
+            0,0,0,1,0x40,1,0x0c,1,0,0,0,1,0x42,1,1,1,0,0,0,1,0x44,1,0xc0
+        };
+        ViddecDecoder hevc{};
+        Result hopen=viddecOpenDecoder(&hevc);
+        Result hinit=hopen;
+        void *hevcWork=nullptr;
+        if(R_SUCCEEDED(hopen)){
+            constexpr u64 hevcWorkSize=320ull*1024*1024;
+            hevcWork=std::aligned_alloc(0x1000,hevcWorkSize);
+            if(hevcWork){
+                armDCacheFlush(hevcWork,hevcWorkSize);
+                ViddecDecoderConfig hc{};
+                hc.codec=static_cast<ViddecCodec>(2);
+                hc.input_format=3;
+                hc.output_format=ViddecOutputFormat_Nv12;
+                hc.output_mode=1;
+                hc.width=3840;hc.height=2160;hc.frame_rate=30;
+                hc.max_input_size=3840ull*2160*3/2;
+                hinit=viddecDecoderInitialize(&hevc,&hc,hevcWork,hevcWorkSize,hevcConfig,sizeof(hevcConfig));
+            }else hinit=MAKERESULT(Module_Libnx,LibnxError_OutOfMemory);
+        }
+        if(R_SUCCEEDED(hopen))viddecDecoderClose(&hevc);
+        if(R_FAILED(hinit))std::free(hevcWork);
+        r.detail+="hevcRaw codec=2 init=0x"+std::to_string(hinit)+" open=0x"+std::to_string(hopen)+"; ";
     }else r.detail+="gsv/viddec initialize failed";
 #endif
     return r;

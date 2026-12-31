@@ -14,7 +14,10 @@ GSV1's bitmask needs a separate GSV1-root/process privilege primitive. Do not
 replace the CPU fallback with an unverified GPU/MMIO path.
 
 `switch2_probe.h` reports `hevc=gated(in GSV1, no public codec case)` and the
-live HDR status. A future hardware probe can use the GSV1 root creator and
+live HDR status. It also probes codec slot 2 directly (`hevcRaw codec=2`) with
+a 4K/30 `ViddecDecoderConfig` and a 320 MiB work buffer, so a console run
+records the exact result from GSV1 command 201 before the CPU fallback is
+used. A future hardware probe can use the GSV1 root creator and
 `viddec` configure path with codec id 2 to capture the exact rejection Result
 and then locate the bitmask in the matching GSV1 build. That work must keep
 the CPU HEVC decoder as the shipping fallback until a privileged, versioned

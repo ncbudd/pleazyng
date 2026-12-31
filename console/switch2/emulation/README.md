@@ -21,7 +21,10 @@ docker run --rm -v "$PWD:/work" \
 
 The build produces `console/switch2/emulation/probe/s2probe.nro` (about 377
 KiB). The probe exercises the same `switch2_probe.h` capability snapshot as
-the app and writes its result to `sdmc:/s2probe.log`.
+the app, including a direct raw codec-slot-2 probe through
+`viddecOpenDecoder`/`viddecDecoderInitialize` (320 MiB work buffer) to capture
+the GSV1 HEVC gate result on console, and writes its result to
+`sdmc:/s2probe.log`.
 
 ## Run under Eglantine
 
@@ -37,7 +40,7 @@ cat ~/.local/share/eglantine/sdmc/s2probe.log
 The observed 2026-12-30 run reached the app and logged:
 
 ```text
-detail=hdrDisplay=none; h264 hw4k30=fail rc=0x58369; hevc=gated(in GSV1, no public codec case); vp9 hw4k30=fail rc=0x58369; av1 hw4k30=fail rc=0x58369; vp8 hw4k30=fail rc=0x58369; 4k60=rejected rc=0x58369
+detail=hdrDisplay=none; h264 hw4k30=fail rc=0x58369; hevc=gated(in GSV1, no public codec case); vp9 hw4k30=fail rc=0x58369; av1 hw4k30=fail rc=0x58369; vp8 hw4k30=fail rc=0x58369; 4k60=rejected rc=0x58369; hevcRaw codec=2 init=0x58369 open=0x58369;
 ```
 
 Eglantine is an HLE emulator: it logs `OpenVideoSession`, `OpenViSession`, and

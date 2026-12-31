@@ -467,8 +467,9 @@ type|`0x4000` and transaction ID. The kernel interrupt handler performs the
 completion acknowledgement.
 
 Each submission first quiesces the normal kernel ICC entry points. The helper
-requires the driver's availability byte to be 1 and state flag `0x1082` to be
-0, clears only the availability byte to 0, and waits for the kernel ICC mutex
+requires the driver's availability byte to be 1 and power flags `0x1081`,
+`0x1082` and `0x1084` to be 0, clears only the availability byte to 0, and
+waits for the kernel ICC mutex
 (`state+0x70`), busy byte, SOW and SOR to stay idle for fifteen 100-us
 samples. The 13.60 dispatch path at `0xffffffff8b3ff490` uses the same flags
 and locks `state+0x70`; the 14.22 dispatcher routes callers that
