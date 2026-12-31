@@ -119,6 +119,20 @@ This compares pixel values only. Preserve capture provenance and run the
 controller path separately. The default reference set also contains component
 fixtures that need a matching test harness.
 
+Album and playlist rows mark the playing item using the provider account
+and item reference. The queue also checks the index for duplicate tracks.
+OpenSubsonic album pages include the year, guest artists and a format line
+when the playable tracks report a common format.
+
+In Downloads → Download queue, Pause queue lets the current request finish
+and stops before dispatching the next one. Resume queue keeps the pending
+items and counts. Retry failed reruns the failed sources, applying their
+normal limits and checking the provider identity again. It keeps saved copies.
+Select a failed source to edit its rule. Changing the rules or leaving the
+profile clears the run, including the paused state and retry selection.
+A paused queue is held in memory. Unfinished downloads handles interrupted
+files independently.
+
 ## Host frame differences
 
 The Mesa render of `ps5/tests/music_frames.py --panels` on December 31,
@@ -134,8 +148,8 @@ Even a small mean can hide missing controls or a different focus path.
 | mus-07-speakers | 212,526 / 3,240,000 | 0.00172 | Output sheet and text rendering |
 | mus-09-history | 107,115 / 3,240,000 | 0.00421 | History tab, list and text rendering |
 | set-01-root-profiles | 91,437 / 2,073,600 | 0.01225 | Platform settings badges, glyphs, household wording and row spacing |
-| mus-05-album | 2,316,865 / 3,240,000 | 0.01260 | Action choices, track indicator, album details and backdrop |
-| dl-01-queue | 221,828 / 3,240,000 | 0.01465 | File filters and transfer actions, retry presentation and sleep guidance |
+| mus-05-album | 2,313,279 / 3,240,000 | 0.01048 | Action choices, metadata wrapping, indicator styling and backdrop |
+| dl-01-queue | 223,818 / 3,240,000 | 0.01046 | Filter tabs, per-file actions, retry and warning presentation |
 
 This sample covers individual renderer states. Other screens and transitions
 still need equivalent data and comparison runs.

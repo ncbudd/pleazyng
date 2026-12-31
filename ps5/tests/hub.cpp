@@ -1080,7 +1080,19 @@ static void musicChecks(){
     click("Artist");assert(url.find("/getArtist.view")!=string::npos);
     reply(R"({"subsonic-response":{"status":"ok","artist":{"album":[{"id":"7","name":"Live album"}]}}})");
     click("Live album");
-    reply(R"({"subsonic-response":{"status":"ok","album":{"song":[{"id":"99","title":"Opening"},{"id":"../broken","title":"Bad"}]}}})");
+    reply(R"({"subsonic-response":{"status":"ok","album":{"artist":"Artist","year":2012,"song":[{"id":"99","title":"Opening","artist":"Guest","suffix":"flac","samplingRate":44100,"bitDepth":16},{"id":"../broken","title":"Bad"}]}}})");
+    {
+        auto savedMusic=h.music;
+        h.music.queue={{"evo://subsonic/99","Opening","other-account"}};
+        h.music.bound=true;h.music.index=0;
+        plztv::Panel other;
+        assert(h.panelView(other) && other.albumYear==2012 && other.albumFormat=="FLAC 44.1 kHz · 16 bit");
+        assert(other.rows.size()==1 && other.rows[0].description=="Guest" && other.playingTrack==-1);
+        h.music.queue[0].scope=scoped;
+        plztv::Panel current;
+        assert(h.panelView(current) && current.playingTrack==0);
+        h.music=std::move(savedMusic);
+    }
     click("Opening");click("Add to server playlist");
     reply(R"({"subsonic-response":{"status":"ok","playlists":{"playlist":[{"id":"88","name":"Drive"}]}}})");
     click("Drive");assert(url.find("/updatePlaylist.view")!=string::npos && post.find("playlistId=88&songIdToAdd=99")!=string::npos);
@@ -3324,6 +3336,11 @@ int main(int argc,char** argv){
     h.syncTick();assert(!h.busy && url=="https://example.org/feed");
     reply(R"(<rss><channel><item><title>Test</title><enclosure url="https://example.org/e.mp3"/></item>
       <item><title>New</title><enclosure url="https://example.org/new.mp3"/></item></channel></rss>)");
+    h.downloadQueue();click("Pause queue");
+    h.syncTick();h.syncTick();
+    assert(!callback && h.downloads.paused && h.downloads.active && !h.downloads.waiting && h.downloads.pending.size()==2);
+    auto pausedSerial=h.downloads.serial;h.syncTick();assert(h.downloads.serial==pausedSerial);
+    click("Resume queue");h.back();
     h.syncTick();h.syncTick();assert(callback && url=="https://example.org/new.mp3" && header.empty());
     reply("new");h.syncTick();
     assert(!h.downloads.active && h.downloads.existing==1 && h.downloads.saved==1 && !h.downloads.errors);
@@ -3365,6 +3382,17 @@ int main(int argc,char** argv){
         assert(!h.downloads.active && h.downloads.saved==1 && h.downloads.errors==0);
         switchedAccount=true;h.startDownloads();h.syncTick();h.syncTick();
         assert(!h.downloads.active && h.downloads.errors==1 && !callback);switchedAccount=false;
+        assert(h.downloads.failedRules==std::set<size_t>{0});
+        // An unrelated enabled source must never run as part of Retry failed.
+        h.downloads.rules.push_back({"jellyfin","ser:unrelated","Other","invalid"});
+        h.downloadQueue();
+        plztv::Panel failed;
+        assert(h.panelView(failed) && failed.rows.size()==1 && failed.rows[0].failed);
+        click("Retry failed");
+        assert(h.downloads.includes(0) && !h.downloads.includes(1));
+        switchedAccount=true;h.syncTick();h.syncTick();
+        assert(!h.downloads.active && h.downloads.errors==1 && !callback);switchedAccount=false;
+        h.back();h.downloads.rules.pop_back();
         h.removeRule("jellyfin/ser:one");server=old;
         assert(!std::remove(("Downloads/"+h.filename("Weekly",url,"mkv")).c_str()));
     }

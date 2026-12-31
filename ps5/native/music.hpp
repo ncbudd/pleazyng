@@ -411,6 +411,11 @@
         if(seconds>0 && std::all_of(tracks.begin(),tracks.end(),[](const auto& song){return song.seconds>0;}))
             page.listDuration=std::to_string(std::max<int64_t>(1,(seconds+30)/60))+" min";
         page.listSubtitle=std::move(subtitle);
+        // The page can outlive the original queue or playlist. Keep its
+        // visible ordering and compare the current account as well as ID.
+        page.collectionIds=std::make_shared<vector<std::pair<string,string>>>();
+        page.collectionIds->reserve(tracks.size());
+        for(const auto& track:tracks)page.collectionIds->emplace_back(track.scope,track.ref);
         page.historyImages=[this,first=tracks.front()](plztv::Panel& out){collectionCover(first,out);};
     }
     void groupActions(std::shared_ptr<vector<Song>> songs,bool station=false){

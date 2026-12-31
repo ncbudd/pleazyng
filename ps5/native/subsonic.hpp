@@ -86,8 +86,13 @@
         return Party::validText(title,180) && title.find("://")==string::npos?title:"";
     }
 #include "sonic_lists.hpp"
-    void sonicTracks(cJSON *songs,string title,string albumArtist="",SonicListPtr list=nullptr,bool remember=true){
+    void sonicTracks(cJSON *songs,string title,string albumArtist="",SonicListPtr list=nullptr,bool remember=true,
+                     cJSON *albumInfo=nullptr){
         auto tracks=std::make_shared<vector<Song>>();
+        vector<string> captions;
+        string format;
+        if(albumInfo && albumArtist.empty())albumArtist=str(albumInfo,"artist");
+        if(!Party::validText(albumArtist,180) || albumArtist.find("://")!=string::npos)albumArtist.clear();
         for(auto o=cJSON_IsArray(songs)?songs->child:nullptr;o && tracks->size()<500;o=o->next){
             auto id=safeId(str(o,"id")),name=sonicTitle(o);
             Song song{"evo://subsonic/"+id,name,sonic.owner};
@@ -96,16 +101,38 @@
             auto artist=str(o,"artist"),album=str(o,"album");
             song.describe(artist+(artist.empty() || album.empty()?"":"  ·  ")+album,Party::number(o,"duration",86400));
             if(id.empty() || !safeSong(song))continue;
+            captions.push_back(artist!=albumArtist && Party::validText(artist,180) &&
+                artist.find("://")==string::npos?artist:"");
+            if(albumInfo){
+                auto suffix=str(o,"suffix");
+                if(suffix.size()>10 || suffix.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")!=string::npos)
+                    suffix.clear();
+                for(auto& c:suffix)if(c>='a' && c<='z')c=char(c-'a'+'A');
+                auto rate=Party::number(o,"samplingRate",768000),bits=Party::number(o,"bitDepth",64);
+                if(!suffix.empty() && rate>=1000){
+                    char hz[32];
+                    std::snprintf(hz,sizeof hz," %.5g kHz",rate/1000.);
+                    suffix+=hz;
+                }
+                if(!suffix.empty() && bits>0)suffix+=" · "+std::to_string(bits)+" bit";
+                if(tracks->empty())format=suffix;
+                else if(suffix!=format)format.clear();
+            }
             tracks->push_back(song);
         }
         if(!list && tracks->empty()){page.hint="No playable tracks returned.";return;}
         if(list && list->ids.size()!=tracks->size()){page.hint="Incomplete playlist. Reopen it.";return;}
         show(title,albumArtist.empty()?std::to_string(tracks->size())+" tracks":albumArtist,remember);
+        if(albumInfo){
+            page.albumFormat=format;
+            int year=Party::number(albumInfo,"year",9999);
+            if(year>=1000)page.albumYear=year;
+        }
         if(list)sonicListActions(list);
         if(!tracks->empty()){groupActions(tracks);collectionRows(*tracks,albumArtist);}
         for(size_t i=0;i<tracks->size();++i){
             auto song=(*tracks)[i];
-            add(song.title,albumArtist.empty()?song.detail:"",trackTime(song.seconds),[this,song,tracks,i,list]{
+            add(song.title,albumArtist.empty()?song.detail:captions[i],trackTime(song.seconds),[this,song,tracks,i,list]{
                 show(song.title,"OpenSubsonic");
                 add("Play","Continue through this list","",[this,tracks,i]{playSongs(*tracks,i,false);});
                 songActions(song);
@@ -135,7 +162,7 @@
             add(name,artist,playlists?"Playlist":"Album",[this,id,name,artist,playlists]{
                 if(playlists){openSonicList(id);return;}
                 sonicRequest("getAlbum","&id="+encode(id),[this,name,artist](cJSON *o){
-                    sonicTracks(prop(prop(o,"album"),"song"),name,artist);
+                    sonicTracks(prop(prop(o,"album"),"song"),name,artist,nullptr,true,prop(o,"album"));
                 });
             });
         }

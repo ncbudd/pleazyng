@@ -416,8 +416,20 @@
                 if(localtime_r(&now,&local))out.clock=plztv::formatClock(local,appearance.clockFormat);
             }
             int count=appearance.textSize?6:page.historyTab>=0?9:out.downloads?(out.queue?8:11):12;
+            // A guest-artist caption uses a taller row than a title alone.
+            if(out.actionGrid && !appearance.textSize && out.total>11)
+                count=11;
             out.first=std::clamp(page.pos-page.listStart-count/2,0,std::max(0,out.total-count));
             if(page.historyImages)page.historyImages(out);
+            out.albumYear=page.albumYear;out.albumFormat=page.albumFormat;
+            if(page.collectionIds && music.bound && music.index<music.queue.size()){
+                const auto& current=music.queue[music.index];
+                for(int i=out.first;i<std::min(out.total,out.first+count) && size_t(i)<page.collectionIds->size();i++){
+                    if(page.trackQueue && size_t(i)!=music.index)continue;
+                    const auto& id=page.collectionIds->at(i);
+                    if(id.first==current.scope && id.second==current.ref){out.playingTrack=i;break;}
+                }
+            }
             if(out.queue)out.title=i18n::text("Downloads",appLanguage);
             for(int i=0;i<page.listStart;i++){
                 const auto& r=page.rows[i];
@@ -427,13 +439,23 @@
             for(int i=out.first;i<std::min(out.first+count,out.total);++i){
                 const auto& r=page.rows[i+page.listStart];
                 out.rows.push_back({r.label,r.detail,r.badge,i+page.listStart==page.pos});
-                if(out.queue && !i && downloads.active && downloader){
+                if(out.queue){
+                    out.rows.back().failed=r.kind=="Failed";
+                    out.rows.back().queued=r.kind=="Pending" || r.kind=="Rule";
+                }
+                if(out.queue && !i && downloads.active && downloads.waiting && downloader){
                     out.percent=downloader->transferPercent;
                     out.rows.back().description=out.percent<0?downloader->loading:"Saving to Downloads";
                     if(out.percent>=0)out.rows.back().badge=std::to_string(out.percent)+"%";
                 }
             }
-            if(out.queue)queueArtwork(out);
+            if(out.queue){
+                queueArtwork(out);
+                out.actions.front().title=i18n::text("Queue",appLanguage);
+                out.actions.front().badge=std::to_string(out.total);
+                if(downloads.active)
+                    out.queueNotice=i18n::text(downloads.paused?"Queue paused. Resume to continue.":"This console pauses downloads when it sleeps. Keep it awake while downloading.",appLanguage);
+            }
             return true;
         }
         out.search=page.route==Route::Search || page.splitSearch;

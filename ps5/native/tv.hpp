@@ -92,14 +92,15 @@ struct Guide {
 };
 struct Poster;
 struct Panel {
-    struct Line {std::string title,description,badge;bool selected=false;int toggle=-1;};
+    struct Line {std::string title,description,badge;bool selected=false;int toggle=-1;bool failed=false,queued=false;};
     std::string title,hint,heading,query;
     std::vector<Line> sections,rows,actions;
     std::vector<std::string> steps;
     std::string clock;
     bool setup=false,policy=false;
     bool downloads=false,queue=false,outputSheet=false;
-    std::string subtitle,duration;
+    std::string subtitle,duration,albumFormat,queueNotice;
+    int albumYear=0,playingTrack=-1;
     uint64_t coverVersion=0;
     bool actionGrid=false;
     float sheetProgress=1;

@@ -14,7 +14,17 @@
         std::set<string> visited;
         size_t next=0;
         int remaining=0,saved=0,existing=0,errors=0,pages=0;
-        bool active=false,waiting=false;
+        bool active=false,waiting=false,paused=false;
+        // Rules are immutable during a run. Editing the rules cancels the
+        // run and retires both sets before changing the vector.
+        std::set<size_t> failedRules,retryRules;
+        bool includes(size_t i)const{
+            return i<rules.size() && rules[i].enabled && (retryRules.empty() || retryRules.count(i));
+        }
+        void failure(){
+            ++errors;
+            if(next && next<=rules.size())failedRules.insert(next-1);
+        }
         HomeClock::time_point due{};
         string note,activeName;
         TitlePtr activeItem{};
@@ -92,11 +102,13 @@
     void cancelDownloads(){
         if(downloader){++downloader->generation;downloader->busy=false;}
         auto &d=downloads;
-        d.pending.clear();d.visited.clear();d.waiting=d.active=false;
+        d.pending.clear();d.visited.clear();d.waiting=d.active=d.paused=false;
+        d.failedRules.clear();d.retryRules.clear();d.activeItem.reset();++d.serial;
         d.due=HomeClock::now()+std::chrono::hours(1);
         d.note="Stopped. Saved files are unchanged.";
     }
-    void startDownloads(){
+    void startDownloads(bool retry=false){
+        if(retry && downloads.failedRules.empty())return;
         if(downloads.active || downloads.rules.empty())return;
         if(!downloader)downloader=std::make_unique<Hub>();
         downloader->downloadOwner=profileStore.activeId();
@@ -107,6 +119,9 @@
                 ruleIdentity(d.rules[d.next-1])==d.rules[d.next-1].identity;
         };
         auto &d=downloads;
+        d.retryRules.clear();
+        if(retry)d.retryRules.swap(d.failedRules);
+        d.failedRules.clear();d.paused=false;++d.serial;
         d.active=true;d.next=0;d.remaining=d.saved=d.existing=d.errors=0;
         d.note.clear();
     }
@@ -120,7 +135,7 @@
                     if(canSaveEpisode(e) && d.visited.insert(e.url).second)d.pending.push_back({"",0,nullptr,e});
                     if(int(d.pending.size())>=d.remaining)break;
                 }
-                if(d.pending.empty())++d.errors;
+                if(d.pending.empty())d.failure();
             },false);
             return;
         }
@@ -145,7 +160,7 @@
                 const auto &v=items[i];string id=v.id;
                 if(id.empty() || !*v.title || v.is_live || d.visited.count(id))continue;
                 if(rule.provider=="plex" && plexScope(id)!=plexScope(rule.id))continue;
-                if(d.visited.size()>=16384){++d.errors;break;}
+                if(d.visited.size()>=16384){d.failure();break;}
                 TitlePtr title;
                 if(v.is_folder){if(!ruleFolder(rule.provider,id))continue;}
                 else{
@@ -169,20 +184,23 @@
             startDownloads();
         }
         auto &worker=*downloader;
-        if(worker.busy)return;
+        if(worker.busy || (d.paused && !d.waiting))return;
         ++d.serial;d.activeName.clear();d.activeItem.reset();worker.transferPercent=-1;
         if(d.waiting){
             d.waiting=false;
             switch(worker.delivered){
-                case Delivery::Failed:++d.errors;break;
+                case Delivery::Failed:d.failure();break;
                 case Delivery::Saved:++d.saved;break;
                 case Delivery::Present:++d.existing;break;
                 case Delivery::Catalog:break;
             }
         }
+        // Account for the in-flight result exactly once, then stop before
+        // dequeuing another source or changing its saved position.
+        if(d.paused)return;
         if(!d.remaining || d.pending.empty()){
             d.pending.clear();d.visited.clear();d.pages=0;
-            while(d.next<d.rules.size() && !d.rules[d.next].enabled)++d.next;
+            while(d.next<d.rules.size() && !d.includes(d.next))++d.next;
             if(d.next==d.rules.size()){
                 d.active=false;d.due=HomeClock::now()+std::chrono::hours(1);
                 d.note=std::to_string(d.saved)+" saved, "+std::to_string(d.existing)+" already on disk, "+
@@ -197,7 +215,7 @@
         // Resolving a stable Plex folder also refreshes the resource list on
         // cold start. Validate the owner before any media transfer.
         bool cold=r.provider=="plex" && !d.pages && ruleIdentity(r).empty();
-        if(!cold && r.identity!=ruleIdentity(r)){++d.errors;d.remaining=0;return;}
+        if(!cold && r.identity!=ruleIdentity(r)){d.failure();d.remaining=0;return;}
         auto task=std::move(d.pending.front());d.pending.pop_front();
         worker.delivered=Delivery::Failed;d.waiting=true;
         d.activeItem=task.item;d.activeName=task.item?task.item->title:task.episode.title;
@@ -254,21 +272,38 @@
         const string summary=std::to_string(d.saved)+" saved   ·   "+std::to_string(d.existing)+
             " already present   ·   "+std::to_string(d.errors)+" failed";
         show("Download queue",d.active?summary:d.note.empty()?"No automatic transfers running.":d.note,remember);
-        add("Refresh queue",summary,d.active?"Active":"Idle",[this]{downloadQueue(false);});
+        add("Refresh queue",summary,d.paused?"Paused":d.active?"Active":"Idle",[this]{downloadQueue(false);});
         if(d.active){
             add("Stop remaining transfers","Keep saved copies and automatic rules","",[this]{
                 cancelDownloads();downloadQueue(false);
             });
+            add(d.paused?"Resume queue":"Pause queue",d.paused?"Continue with the next item":"Finish the current request, then pause","",[this]{
+                auto pos=page.pos;
+                if(downloads.active){downloads.paused=!downloads.paused;++downloads.serial;}
+                downloadQueue(false);page.pos=std::min(pos,int(page.rows.size())-1);
+            });
         }else if(!d.rules.empty()){
+            if(!d.failedRules.empty())add("Retry failed","Recheck failed sources and keep existing copies",
+                std::to_string(d.failedRules.size()),[this]{startDownloads(true);downloadQueue(false);});
             add("Run now","Check all enabled rules","",[this]{startDownloads();downloadQueue(false);});
         }
         add("Automatic downloads","Review rules for this profile","",[this]{downloadRules();});
         add("Unfinished downloads","Resume interrupted originals when the server validates the same file","",[this]{unfinishedDownloads();});
         page.transferList=true;page.listStart=int(page.rows.size());page.queueStamp=d.serial;
-        if(!d.active)return;
-        if(d.next && d.next<=d.rules.size()){
+        auto safeName=[](const Rule& rule){
+            return rule.title.find("://")!=string::npos?string("Podcast feed"):rule.title;
+        };
+        if(!d.active){
+            for(auto i:d.failedRules)if(i<d.rules.size()){
+                auto rule=d.rules[i];
+                add(safeName(rule),"Review the source or choose Retry failed","Failed",
+                    [this,rule]{editRule(rule);},{},nullptr,"Failed");
+            }
+            return;
+        }
+        if(d.waiting && d.next && d.next<=d.rules.size()){
             const auto& rule=d.rules[d.next-1];
-            add(d.activeName.empty()?rule.title:d.activeName,"Checking this source",rule.provider,
+            add(d.activeName.empty()?safeName(rule):d.activeName,"Checking this source",rule.provider,
                 [this]{downloadQueue(false);});
             if(d.activeItem){
                 page.rows.back().cover=d.activeItem->art;
@@ -288,9 +323,9 @@
                 transfer.item?transfer.item->art:"",nullptr,"Pending");
             page.rows.back().plexArt=transfer.item && transfer.item->provider=="plex";
         }
-        for(size_t i=d.next;i<d.rules.size();++i)if(d.rules[i].enabled){
+        for(size_t i=d.next;i<d.rules.size();++i)if(d.includes(i)){
             const auto& rule=d.rules[i];
-            add(rule.title,rule.provider,"Waiting",[this,rule]{editRule(rule);},{},nullptr,"Rule");
+            add(safeName(rule),rule.provider,"Waiting",[this,rule]{editRule(rule);},{},nullptr,"Rule");
         }
     }
     void downloadRules(bool remember=true){

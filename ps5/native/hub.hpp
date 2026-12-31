@@ -183,7 +183,9 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     std::shared_ptr<plztv::Guide> guide=nullptr;
     int downloadFilter=0,listStart=-1,listFocus=0;
     bool transferList=false,trackQueue=false;
-    string listSubtitle{},listDuration{};
+    string listSubtitle{},listDuration{},albumFormat{};
+    int albumYear=0;
+    std::shared_ptr<vector<std::pair<string,string>>> collectionIds{};
     int historyTab=-1,historyTabs=0;
     string historyCount{};
     std::function<void(plztv::Panel&)> historyImages{};

@@ -61,7 +61,7 @@ def main():
             assert len(icons) == 17
             cases += [
                 ("set-01-root-profiles-1200.png", ["profiles"], icons),
-                ("mus-05-album-1200.png", ["album"], []),
+                ("mus-05-album-1200.png", ["album"], ["speaker"]),
                 ("dl-01-queue-1200.png", ["downloads"], [
                     "kit-coco-2017-poster.jpg", "ted-s2e4.jpg", "ted-s2e4.jpg", "kit-coraline-2009-poster.jpg",
                 ]),

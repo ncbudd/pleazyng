@@ -22,12 +22,12 @@ static void pleazyngDownloads(DrawList& list,const ui::Fonts& f,const plztv::Pan
     float edge=x;
     for(size_t i=0;i<v.actions.size();i++){
         const auto& r=v.actions[i];
-        bool tool=i>=2;
+        bool tool=i>=(v.queue?3u:2u);
         std::string title=r.title;
-        if(!r.badge.empty())title+="  ·  "+r.badge;
-        if(i==2){
+        if(!r.badge.empty())title+=(v.queue && !i?"  ":"  ·  ")+r.badge;
+        if(i==(v.queue?3u:2u)){
             float tools=0;
-            for(size_t j=2;j<v.actions.size();j++)
+            for(size_t j=i;j<v.actions.size();j++)
                 tools+=std::min(370.f,f.semibold.measure(v.actions[j].title,20.8f)+45)+16;
             edge=std::max(edge,right-tools+16);
         }
@@ -44,7 +44,7 @@ static void pleazyngDownloads(DrawList& list,const ui::Fonts& f,const plztv::Pan
     float pitch=a.textSize?126.f:v.queue?99.2f:67.2f;
     for(size_t i=0;i<v.rows.size();i++){
         const auto& r=v.rows[i];
-        Rect box{x,188.8f+i*pitch,right-x,pitch-6.4f};
+        Rect box{x,188.8f+i*pitch,right-x,pitch-(v.queue?0.f:6.4f)};
         const float cy=box.cy();
         if(r.selected)focus(box);
         auto fg=r.selected?ink:white,sub=r.selected?ink:muted;
@@ -63,17 +63,27 @@ static void pleazyngDownloads(DrawList& list,const ui::Fonts& f,const plztv::Pan
             if(folder)list.image(folder,{left,cy-10,20,20},::hui::gfx::kFullUv,sub);
             left+=40;
         }else left+=74;
-        auto end=right-(progress?540.f:325.f);
+        auto end=right-(progress || r.queued?540.f:325.f);
         label(r.title,left,cy+(v.queue?-3:7)*factor,20.8f,end-left,fg,true);
         if(v.queue)label(r.description,left,cy+21*factor,19.2f,end-left,sub);
         else label(r.description,right-305,cy+7*factor,19.2f,144,sub);
-        if(progress){
+        if(progress || r.queued){
             Rect bar{right-477,cy-3.2f,224,6.4f};
             list.rounded_rect(bar,3.2f,sub.with_alpha(.29f));
-            bar.w*=std::clamp(v.percent,0,100)/100.f;
+            bar.w*=progress?std::clamp(v.percent,0,100)/100.f:0.f;
             if(bar.w>0)list.rounded_rect(bar,3.2f,fg);
         }
+        if(r.failed && !r.selected)fg=Color::rgb(0xff8888);
         label(r.badge,right-19,cy+8*factor,20.8f,v.queue?218:134,fg,true,Align::right);
+    }
+    if(!v.queueNotice.empty()){
+        float y=188.8f+std::max(1,int(v.rows.size()))*pitch+22.4f;
+        if(y+70<995){
+            Rect notice{x,y,std::min(right-x,1024.f*factor),70};
+            list.bordered_rect(notice,22.4f,white.with_alpha(.055f),1.6f,white.with_alpha(.12f));
+            label("!",x+32,notice.cy()+8*factor,24,20,Color::rgb(0xf7be62),true,Align::center);
+            label(v.queueNotice,x+57.6f,notice.cy()+8*factor,20.8f,notice.w-82,muted);
+        }else if(v.heading.empty())label(v.queueNotice,x,1020,20,1240,muted);
     }
     label(v.heading,x,1020,20,1240,muted);
     if(v.total>int(v.rows.size()))label(std::to_string(v.first+1)+" – "+std::to_string(v.first+int(v.rows.size()))+

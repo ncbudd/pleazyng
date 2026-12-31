@@ -32,22 +32,25 @@ static void panelFrame(const std::string& name,hui::gfx::DrawList& list,const hu
         overlay::pleazyngSettings(list,fonts,v,{},image);
     }else if(name=="album"){
         v.actionGrid=true;v.title="Life Is People";v.subtitle="Example Artist";v.duration="40 min";v.clock="8:41 PM";
+        v.albumYear=2012;v.albumFormat="FLAC 44.1 kHz · 16 bit";v.playingTrack=6;
         v.actions={{"Play all",{},{},true},{"Shuffle",{},{}},{"Queue all",{},{}},{"Save as playlist",{},{}}};
         v.rows={{"There Is a Valley",{},"3:00"},{"Big Painter",{},"4:17"},{"The Never Ending Happening",{},"5:34"},
             {"This World",{},"3:51"},{"The Healing Day",{},"4:08"},{"City of Dreams",{},"5:25"},
             {"Be at Peace with Yourself",{},"3:42"},{"Empires","Guest Singer","4:59"},{"Cosmic Concerto",{},"5:16"}};
         v.total=int(v.rows.size());
         v.albumArt[0]=std::make_shared<plztv::Poster>();v.albumArt[0]->width=200;v.albumArt[0]->height=300;
-        overlay::pleazyngCollection(list,fonts,v,{},cover,backdrop,0);
+        overlay::pleazyngCollection(list,fonts,v,{},cover,backdrop,image("../icons/icon_speaker.png"));
     }else{
         assert(name=="downloads");
         v.title="Downloads";v.downloads=v.queue=true;
         v.hint="18.4 GB on this TV · 212 GB free";v.percent=41;
-        v.actions={{"Refresh queue",{},"Active"},{"Stop remaining transfers",{},{}},
+        v.queueNotice="This console pauses downloads when it sleeps. Keep it awake while downloading.";
+        v.actions={{"Queue",{},"4"},{"Stop remaining transfers",{},{}},{"Pause queue",{},{}},
                    {"Automatic downloads",{},{}},{"Unfinished downloads",{},{}}};
         v.rows={{"Avatar","4K · 58.1 GB","41%"},{"Ted Lasso · S2 E5 Rainbow","4K · 3.9 GB","Next"},
             {"Ted Lasso · S2 E6 The Signal","4K · 3.6 GB","Waiting"},{"Coraline","1080p · 9.2 GB","Failed"}};
         v.total=int(v.rows.size());
+        v.rows[1].queued=v.rows[2].queued=true;v.rows[3].failed=true;
         const char* covers[]={"kit-coco-2017-poster.jpg","ted-s2e4.jpg","ted-s2e4.jpg","kit-coraline-2009-poster.jpg"};
         for(size_t i=0;i<v.rows.size();i++){
             v.albumArt[i]=std::make_shared<plztv::Poster>();

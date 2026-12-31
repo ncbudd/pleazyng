@@ -38,11 +38,13 @@ int main(int argc,char** argv){
             Panel panel;panel.title=std::string(140,'W');panel.hint=panel.title;
             panel.downloads=view<2;panel.queue=view==0;panel.actionGrid=view==2;
             panel.percent=41;panel.total=100;panel.clock="11:59 PM";panel.duration="10 min";
-            panel.subtitle=panel.title;
+            panel.subtitle=panel.title;panel.playingTrack=2;
+            panel.albumYear=2026;panel.albumFormat="FLAC 44.1 kHz · 16 bit";
             for(int i=0;i<(panel.downloads?4:7);++i)
                 panel.actions.push_back({panel.title,{},panel.title,i==3});
-            int count=mode?6:panel.queue?8:panel.downloads?11:12;
+            int count=mode?6:panel.queue?8:panel.downloads || panel.actionGrid?11:12;
             for(int i=0;i<count;i++)panel.rows.push_back({panel.title,panel.title,"3:49",false});
+            if(panel.queue){panel.queueNotice=panel.title;panel.rows[1].queued=true;panel.rows[2].failed=true;}
             panel.albumArt[0]=std::make_shared<Poster>();
             panel.albumArt[0]->width=200;panel.albumArt[0]->height=300;panel.albumTexture[0]=78;
             hui::gfx::DrawList frame;

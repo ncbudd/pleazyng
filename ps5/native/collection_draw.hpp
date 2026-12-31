@@ -24,7 +24,7 @@ static void pleazyngCollection(DrawList& list,const ui::Fonts& f,const plztv::Pa
     int selected=0;
     for(size_t i=0;i<v.actions.size();++i)if(v.actions[i].selected)selected=int(i);
     const int count=(a.textSize?6:8)*(v.actionGrid?2:1);
-    int start=std::clamp(selected-count/2,0,std::max(0,int(v.actions.size())-count));
+    int start=0;
     float edge=a.textSize?254.f:320.f;
     Rect art{x,x,edge,edge};
     auto image=v.albumArt.front();
@@ -40,10 +40,24 @@ static void pleazyngCollection(DrawList& list,const ui::Fonts& f,const plztv::Pa
     label(v.title,x,top+44,41.6f,405,white);
     auto countText=std::to_string(v.total)+" "+ui::pleazyngLocalizedText(v.total==1?"track":"tracks");
     if(!v.duration.empty())countText+="  ·  "+v.duration;
-    label(v.subtitle.empty()?countText:v.subtitle,x,top+86,22.4f,405,secondary,false);
-    if(!v.subtitle.empty())label(countText,x,top+116,20,405,muted,false);
-    float first=top+(v.actionGrid?172.f:150.f);
-    for(int i=start;i<std::min(start+count,int(v.actions.size()));i++){
+    auto facts=v.subtitle;
+    if(v.albumYear)facts+=(facts.empty()?"":"  ·  ")+std::to_string(v.albumYear);
+    auto joined=facts.empty()?countText:facts+"  ·  "+countText;
+    bool split=!facts.empty() && f.regular.measure(joined,20.8f)>403;
+    label(split?facts:joined,x,top+86,20.8f,403,secondary,false);
+    float line=top+86;
+    if(split){line+=29*factor;label(countText,x,line,20.8f,403,secondary,false);}
+    if(!v.albumFormat.empty()){line+=29*factor;label(v.albumFormat,x,line,19.2f,403,muted,false);}
+    float first=line+30*factor;
+    // Keep the last action above the stage edge even with a wrapped
+    // artist, codec line and accessibility text sizing.
+    int capacity=std::max(1,int((1034-first+12.8f)/step))*(v.actionGrid?2:1);
+    int visible=std::min(capacity,count);
+    if(v.actionGrid){
+        int rows=(int(v.actions.size())+1)/2;
+        start=2*std::clamp(selected/2-visible/4,0,std::max(0,rows-visible/2));
+    }else start=std::clamp(selected-visible/2,0,std::max(0,int(v.actions.size())-visible));
+    for(int i=start;i<std::min(start+visible,int(v.actions.size()));i++){
         const auto& r=v.actions[i];
         int columns=v.actionGrid?2:1;
         float width=v.actionGrid?188.f:388.f;
@@ -58,17 +72,25 @@ static void pleazyngCollection(DrawList& list,const ui::Fonts& f,const plztv::Pa
         }
     }
     const float left=505.6f,pitch=a.textSize?116:67.2f;
+    float rowTop=109.f;
     if(!v.total)label(v.hint,left+24,148,23,1240,muted,false);
     for(size_t i=0;i<v.rows.size();++i){
         const auto& r=v.rows[i];
-        Rect box{left,107.2f+i*pitch,right-left,pitch-4.8f};
+        float extra=a.textSize || !v.actionGrid || r.description.empty()?0.f:12.8f;
+        Rect box{left,rowTop,right-left,pitch-3.2f+extra};
+        rowTop+=pitch+extra;
         if(r.selected)tile(box,true);
         auto text=r.selected?ink:white,sub=r.selected?ink:muted;
         auto cy=box.cy();
-        label(std::to_string(v.first+int(i)+1),left+41,cy+8*factor,22.4f,69,sub,false,Align::center);
-        label(r.title,left+68,cy+(r.description.empty()?7:-5)*factor,20,box.w-315,text);
-        label(r.description,left+68,cy+18*factor,18.4f,box.w-315,sub,false);
-        label(r.badge,right-19,cy+7*factor,20,205,text,true,Align::right);
+        bool playing=v.playingTrack==v.first+int(i);
+        if(playing){
+            auto accent=r.selected?ink:Color::rgb(plztv::neutralAccent);
+            if(speaker)list.image(speaker,{left+18.2f,cy-12.8f,25.6f,25.6f},::hui::gfx::kFullUv,accent);
+            label(ui::pleazyngLocalizedText("Playing"),right-98,cy+7*factor,20.8f,153,accent,true,Align::right);
+        }else label(std::to_string(v.first+int(i)+1),left+31,cy+8*factor,22.4f,69,sub,true,Align::center);
+        label(r.title,left+68,cy+(r.description.empty()?8:-5)*factor,20.8f,box.w-315,text);
+        label(r.description,left+68,cy+21*factor,19.2f,box.w-315,sub,false);
+        label(r.badge,right-19,cy+7*factor,20.8f,playing?74:205,r.selected?ink:secondary,true,Align::right);
     }
     if(v.total>int(v.rows.size()))label(std::to_string(v.first+1)+" – "+std::to_string(v.first+int(v.rows.size()))+
         " / "+std::to_string(v.total),right,1019,20,410,muted,false,Align::right);
