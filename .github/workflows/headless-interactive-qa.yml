@@ -25,6 +25,46 @@ on:
       - ".github/workflows/headless-interactive-qa.yml"
       - ".github/workflows/ios-interactive-qa.yml"
       - ".github/workflows/ios-podfile-lock-qualification.yml"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Run all Android form factors or resume one device class.
+        required: true
+        type: choice
+        default: all
+        options:
+          - all
+          - fold
+          - phone
+          - firetv
+          - tablet
+          - tablet-universal
+          - automotive-universal
+          - automotive-amazon
+          - android-legacy
+      include_ios:
+        description: Also run iOS simulator interactions and CocoaPods lock qualification.
+        required: true
+        type: boolean
+        default: false
+      mode:
+        description: Qualify a release APK or build the dispatch source on disposable emulators.
+        required: true
+        type: choice
+        default: source-only
+        options:
+          - source-only
+          - release-apk
+      release_run:
+        description: Canonical Pleazyng build run containing the Android and optional iOS artifacts.
+        required: false
+        type: string
+        default: ''
+      build_source:
+        description: For release APK mode, also build the interaction app from the producer run's exact source.
+        required: true
+        type: boolean
+        default: true
 permissions:
   actions: read
   contents: read
@@ -41,19 +81,13 @@ jobs:
       # Reused source jobs share the run label. Keep one Android target eligible at a time.
       max-parallel: 1
       matrix:
-        target:
-          - fold
-          - phone
-          - firetv
-          - tablet
-          - tablet-universal
-          - automotive-universal
-          - automotive-amazon
-          - android-legacy
+        target: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.target != 'all' && format('["{0}"]', inputs.target) || '["fold","phone","firetv","tablet","tablet-universal","automotive-universal","automotive-amazon","android-legacy"]') }}
     uses: ./.github/workflows/foldable-android.yml
     with:
+      release_run: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'release-apk' && inputs.release_run || '' }}
       target: ${{ matrix.target }}
-      source_only: true
+      build_source: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'release-apk' && inputs.build_source || false }}
+      source_only: ${{ github.event_name != 'workflow_dispatch' || inputs.mode == 'source-only' }}
       minified_qa: ${{ matrix.target == 'phone' }}
     permissions:
       actions: read
@@ -61,16 +95,18 @@ jobs:
 
   ios:
     name: iOS simulator interaction
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.include_ios }}
     uses: ./.github/workflows/ios-interactive-qa.yml
     with:
-      release_run: ""
-      build_source: true
+      release_run: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'release-apk' && inputs.release_run || '' }}
+      build_source: ${{ github.event_name != 'workflow_dispatch' || inputs.mode == 'source-only' }}
     permissions:
       actions: read
       contents: read
 
   ios-podfile-lock:
     name: iOS CocoaPods lock
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.include_ios }}
     uses: ./.github/workflows/ios-podfile-lock-qualification.yml
     with:
       source_sha: ${{ github.sha }}
