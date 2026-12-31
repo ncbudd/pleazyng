@@ -52,6 +52,24 @@
         return watched?(item.played?"Mark unwatched":"Mark watched"):
                         (item.favorite?"Remove favorite":"Add favorite");
     }
+    void syncTitleFlag(const TitlePtr& item,bool watched,bool value){
+        // Never propagate a write to a different copy of the same title.
+        auto apply=[&](const TitlePtr& other){
+            if(!other || other->provider!=item->provider || other->id!=item->id)return;
+            if(watched){other->played=value;other->resume=0;}
+            else other->favorite=value;
+        };
+        apply(item);
+        for(auto &past:history){
+            for(auto &row:past.rows)apply(row.item);
+            if(past.browse)for(auto& row:past.browse->original)apply(row.item);
+        }
+        if(dashboard)for(auto& band:dashboard->bands)for(auto& card:band.second.cards){
+            apply(card.row.item);
+            if(watched && card.key==pickRef(item))card.progress=-1;
+        }
+        if(watched && page.details){page.details->watched=value;page.details->progress=-1;}
+    }
     void toggleTitle(const TitlePtr& item,bool watched){
         auto *p=evo_provider_find(item->provider.c_str());
         if(!p || !p->item_action)return;
@@ -64,27 +82,7 @@
             if(!h.visible || t->version!=h.generation)return;
             h.busy=false;h.loading="Connecting";
             if(!ok){h.page.hint="The server declined the change";return;}
-            auto &value=t->watched?t->item->played:t->item->favorite;
-            value=!value;
-            // The same server item may also be retained in a shelf, a
-            // filtered result page or the unfiltered backing collection.
-            auto sync=[&](Row& row){
-                if(!row.item || row.item->provider!=t->item->provider || row.item->id!=t->item->id)return;
-                if(t->watched){row.item->played=value;row.item->resume=0;}
-                else row.item->favorite=value;
-            };
-            for(auto &past:h.history){
-                for(auto &row:past.rows)sync(row);
-                if(past.browse)for(auto& row:past.browse->original)sync(row);
-            }
-            if(h.dashboard)for(auto& band:h.dashboard->bands)for(auto& card:band.second.cards){
-                sync(card.row);
-                if(t->watched && card.key==pickRef(t->item))card.progress=-1;
-            }
-            if(t->watched){
-                t->item->resume=0;
-                if(auto view=h.page.details){view->watched=value;view->progress=-1;}
-            }
+            h.syncTitleFlag(t->item,t->watched,t->watched?!t->item->played:!t->item->favorite);
             h.page.rows[t->row].label=flagTitle(*t->item,t->watched);
             h.page.hint="Updated on "+t->item->name;
         },req);

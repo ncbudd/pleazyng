@@ -56,6 +56,7 @@
         for(size_t i=0;i<page.rows.size();++i)if(page.rows[i].index==wanted)page.pos=int(i);
         page.hint=b.notice;
         b.summary=b.query;
+        if(b.number>0)b.summary+=(b.summary.empty()?string{}:"  ·  ")+string("Page ")+std::to_string(b.number+1);
         for(auto &v:{b.kind,b.source,b.state,b.term,b.sort?sortNames[b.sort]:string{}})
             if(!v.empty())b.summary+=(b.summary.empty()?"":"  ·  ")+v;
         if(page.rows.empty() && !b.errors)page.hint="No matches. Options changes filters or starts a new search.";
@@ -138,6 +139,9 @@
         string folderTitle=page.title;
         show("Sort and filter","Applies to the loaded results. L2 and R2 switch media types.");
         if(b->errors)add("Retry","Refresh unavailable sources","",[this]{back();retryBrowse();});
+        auto selection=selectVisible(history.back().rows);
+        if(!selection->titles.empty())add("Select titles","Update watch history on this page",
+            std::to_string(selection->titles.size()),[this,selection]{back();selectionMenu(selection,true);});
         browseSongs(history.back().rows);
         if(b->provider=="plex" && b->parent.rfind("srv:",0)==0)
             autoAction("plex","plz:resume:"+b->parent,"Continue watching on "+folderTitle);

@@ -1431,6 +1431,7 @@ struct Hub {
         if(page.rows.size()<1520)page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year,completed,icon});
     }
     void back(){
+        runningSelection.reset();
         hdmiControl.cancel(hdmiClock());
         cancelPairing();
         if(game.live()){endGame("Game closed");abandonResolution();return;}
@@ -1482,6 +1483,7 @@ struct Hub {
         else evo_keyboard_open(promptTitle.c_str(),"",510,capture,this);
     }
     void update(){
+        pumpSelection();
         finishDisplayCheck();
         if(hdmiControl.running()){
             auto now=hdmiClock();
@@ -1586,6 +1588,7 @@ struct Hub {
 #include "catalogs.hpp"
 #include "detail.hpp"
 #include "discovery.hpp"
+#include "selection.hpp"
 #include "browse.hpp"
 #include "gallery.hpp"
 #include "game.hpp"

@@ -58,7 +58,9 @@
             if(ok && more && c->page<1000){
                 auto prev=*c;
                 h.add("More from "+name,"Next page",name,[&h,prev,name]{
+                    auto filters=h.page.browse;
                     h.singleCatalog(name,prev.provider,prev.query,prev.parent,prev.page+1);
+                    h.inheritFilters(filters);
                 },{},nullptr,"Next page");
             }
             h.catalogDone(ok);
@@ -68,6 +70,12 @@
         if(query.empty() && p->list_catalog)rc=p->list_catalog(request->parent.c_str(),number,cb,request);
         if(rc<0){delete request;catalogDone(false);}
     }
+    void inheritFilters(const std::shared_ptr<Browse>& old){
+        if(!old || !page.browse || old==page.browse)return;
+        auto& b=*page.browse;
+        b.kind=old->kind;b.source=old->source;b.state=old->state;b.term=old->term;b.sort=old->sort;
+        if(!busy)applyBrowse();
+    }
     void retryBrowse(){
         auto old=page.browse;
         if(!old)return;
@@ -76,6 +84,7 @@
         if(!history.empty())back();
         if(!old->provider.empty())singleCatalog(name,old->provider,old->query,old->parent,old->number);
         else if(!old->query.empty())submitSearch(old->query,split);
+        inheritFilters(old);
     }
     void singleCatalog(const string& title,const string& id,string query,string parent,int number){
         auto *p=evo_provider_find(id.c_str());

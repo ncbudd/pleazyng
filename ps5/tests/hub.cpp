@@ -1836,6 +1836,51 @@ int main(int argc,char** argv){
     click("Offline Tale.txt");assert(h.reading);h.back();
     h.save();assert(plz::readSmall("pleazyng-library.json",512*1024).find("recentQueries")==std::string::npos);
     server.caps=EVO_PROVIDER_CAP_SEARCH;
+    {
+        // Do not update duplicates or non-video rows. Retry only rejected
+        // writes. Canceling a pending write must stop the next dispatch.
+        auto originalAction=server.item_action;
+        auto originalSearch=server.search;
+        static std::vector<std::string> writes;
+        server.item_action=[](const char* id,const char* op,evo_provider_done_cb done,void* arg){
+            writes.emplace_back(std::string(op)+":"+id);
+            flagResponse=done;flagArg=arg;return 0;
+        };
+        server.search=[](const char* q,int n,evo_provider_items_cb done,void* arg){
+            assert(std::string(q)=="series" && (n==0 || n==1));searchDone=done;searchArg=arg;return 0;
+        };
+        h.home();h.runSearch("series");
+        evo_provider_item_t batch[6]{};
+        for(int i=0;i<6;++i){
+            std::snprintf(batch[i].id,sizeof batch[i].id,"v:%d",i);
+            std::snprintf(batch[i].title,sizeof batch[i].title,"Series %d",i);
+            batch[i].kind=EVO_MEDIA_VIDEO;batch[i].resume_pos_sec=60;
+        }
+        batch[3]=batch[0];batch[4].kind=EVO_MEDIA_AUDIO;batch[5].is_live=1;
+        searchDone(1,batch,6,1,searchArg);
+        h.input(PadButtons::Options);click("Select titles");assert(h.page.rows.size()==6);
+        click("Select all");click("Mark watched");click("Cancel");assert(writes.empty());
+        click("Mark watched");click("Apply to selected");assert(h.busy && writes.size()==1);
+        for(int i=0;i<3;++i){
+            assert(writes.back()=="played:v:"+std::to_string(i));
+            flagResponse(i!=1,nullptr,flagArg);h.update();
+        }
+        assert(!h.busy && h.page.title=="Select titles" && h.page.rows[1].badge=="1");
+        click("Mark watched");click("Apply to selected");
+        assert(writes.size()==4 && writes.back()=="played:v:1");flagResponse(1,nullptr,flagArg);h.update();
+        assert(!h.busy && h.page.browse && h.page.rows[3].watched() && h.page.rows[0].item->resume==0);
+        h.input(PadButtons::Options);click("Select titles");click("Select all");click("Mark unwatched");
+        click("Apply to selected");assert(writes.size()==5);
+        h.input(PadButtons::Circle);flagResponse(1,nullptr,flagArg);h.update();h.update();
+        assert(!h.busy && writes.size()==5);h.back();
+        h.input(PadButtons::Options);click("Title Z–A");
+        click("More from Plex");assert(h.busy);searchDone(0,nullptr,0,0,searchArg);
+        assert(h.page.browse->number==1 && h.page.browse->sort==2 && h.page.rows.size()==1);
+        click("Retry");searchDone(1,batch,2,0,searchArg);
+        assert(h.page.browse->number==1 && h.page.rows[0].label=="Series 1");
+        h.input(PadButtons::Circle);assert(h.page.browse && h.page.browse->number==0);
+        server.item_action=originalAction;server.search=originalSearch;
+    }
     h.home();click("Search");h.page.queryText="series";h.input(PadButtons::Options);
     searchDone(0,nullptr,0,0,searchArg);assert(h.page.splitSearch && h.page.browse->errors);
     h.input(PadButtons::Options);click("Retry");assert(h.busy);
