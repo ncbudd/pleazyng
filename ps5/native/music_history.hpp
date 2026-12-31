@@ -178,12 +178,16 @@
                 view->localLimit=50;showListens(view,tab);
             });
         });
-        if(view->sources.size()>1)add("More","","",[this,view]{
-            show("Show a server's history","Select a Plex music library.");
-            for(size_t i=0;i<view->sources.size();++i)add(view->sources[i].name,"","",[this,view,i]{
-                back();auto selected=std::make_shared<ListenView>();selected->sources=view->sources;
-                selected->server=i;selected->localLimit=view->localLimit;historyAccess(selected);
-            });
+        if(view->sources.size()>1 || companion.historyReady())add("More","","",[this,view,tab]{
+            if(companion.historyReady()){
+                show("More","Listening history");
+                string name=companion.historyDevice();
+                if(!Party::validText(name,64) || name.find("://")!=string::npos)name="Companion";
+                add(historyText("Sync with ${device}","${device}",name),"Import listens from the paired account","",[this,view,tab]{
+                    back();beginListenSync(view,tab);
+                });
+                if(view->sources.size()>1)add("Show a server's history","","",[this,view]{back();chooseListenServer(view);});
+            }else chooseListenServer(view);
         });
         if(!rows->empty())page.hint.clear();
         page.listStart=int(page.rows.size());
@@ -207,4 +211,11 @@
             auto song=(*rows)[i];
             show(song.title,"Listening history");songActions(song);
         };
+    }
+    void chooseListenServer(Listens view){
+        show("Show a server's history","Select a Plex music library.");
+        for(size_t i=0;i<view->sources.size();++i)add(view->sources[i].name,"","",[this,view,i]{
+            back();auto selected=std::make_shared<ListenView>();selected->sources=view->sources;
+            selected->server=i;selected->localLimit=view->localLimit;historyAccess(selected);
+        });
     }

@@ -5,7 +5,9 @@
         string ref,title,scope;
         string detail{};
         int seconds=0;
-        int64_t playedAt=0;
+        int64_t playedAt=0,started=0,listened=0;
+        string occurrence{};
+        bool finished=false;
         void describe(const string& description,int64_t duration){
             if(Party::validText(description,256) && description.find("://")==string::npos)detail=description;
             if(duration>0 && duration<=86400)seconds=int(duration);
@@ -17,7 +19,8 @@
         size_t index=0;
         vector<size_t> original;
         bool one=false;
-        string expected,moveRequested;
+        string expected,moveRequested,occurrence;
+        size_t activeListen=0;
         unsigned serial=0;
         long long ticks=0;
         bool pauseOnAck=false;
@@ -91,7 +94,16 @@
             for(auto p=a->child;p && out.size()<limit;p=p->next){
                 Song s{str(p,"ref"),str(p,"title"),str(p,"scope")};
                 s.describe(str(p,"detail"),Party::number(p,"seconds",86400));
-                if(&out==&music.history)s.playedAt=std::max<int64_t>(0,Party::number(p,"playedAt",253402300799LL));
+                if(&out==&music.history){
+                    s.playedAt=std::max<int64_t>(0,Party::number(p,"playedAt",253402300799LL));
+                    auto id=str(p,"occurrence");
+                    auto started=Party::number(p,"started",253402300799999LL);
+                    if(listenId(id) && started>0 && started/1000==s.playedAt){
+                        s.started=started;s.occurrence=id;
+                        s.listened=std::max<int64_t>(0,Party::number(p,"listened",2592000000LL));
+                        s.finished=cJSON_IsTrue(prop(p,"finished"));
+                    }
+                }
                 if(safeSong(s))out.push_back(s);
             }
         };
@@ -128,7 +140,15 @@
                 cJSON_AddStringToObject(o,"ref",song.ref.c_str());cJSON_AddStringToObject(o,"title",song.title.c_str());
                 if(!song.detail.empty())cJSON_AddStringToObject(o,"detail",song.detail.c_str());
                 if(song.seconds>0)cJSON_AddNumberToObject(o,"seconds",song.seconds);
-                if(&songs==&music.history && song.playedAt>0)cJSON_AddNumberToObject(o,"playedAt",double(song.playedAt));
+                if(&songs==&music.history && song.playedAt>0){
+                    cJSON_AddNumberToObject(o,"playedAt",double(song.playedAt));
+                    if(!song.occurrence.empty()){
+                        cJSON_AddStringToObject(o,"occurrence",song.occurrence.c_str());
+                        cJSON_AddNumberToObject(o,"started",double(song.started));
+                        cJSON_AddNumberToObject(o,"listened",double(song.listened));
+                        cJSON_AddItemToObject(o,"finished",cJSON_CreateBool(song.finished));
+                    }
+                }
                 if(!song.scope.empty())cJSON_AddStringToObject(o,"scope",song.scope.c_str());
                 cJSON_AddItemToArray(list,o);
             }
@@ -158,6 +178,8 @@
         return true;
     }
     void detachQueue(){
+        if(auto song=activeListen();song && song->listened && !song->finished)saveMusic();
+        music.occurrence.clear();
         ++music.serial;music.pauseOnAck=false;music.moveRequested.clear();music.ticks=0;
         music.expected.clear();music.bound=false;
     }
@@ -192,8 +214,16 @@
             if(music.bound || HomeClock::now()>music.deadline)detachQueue();
             return;
         }
+        auto previous=music.ticks;
         double seconds=player->getPositionSeconds();
         music.ticks=seconds>=0 && seconds<=31536000?static_cast<long long>(seconds*10000000.):0;
+        if(auto song=activeListen()){
+            // Position changes over two seconds are discontinuities such as
+            // seeks. Do not count those intervals as time spent listening.
+            auto delta=music.ticks-previous;
+            if(delta>0 && delta<=20000000 && !song->finished)
+                song->listened=std::min<int64_t>(2592000000LL,song->listened+music.ticks/10000-previous/10000);
+        }
         if(music.pauseOnAck){
             music.pauseOnAck=false;music.moveRequested.clear();
             if(music.index<music.queue.size() && songIdentity(music.expected)==music.queue[music.index].scope)
@@ -204,7 +234,10 @@
         auto &recent=music.history;
         // Keep occurrences for History and Most played, including repeat-one.
         recent.insert(recent.begin(),music.queue[music.index]);
-        recent.front().playedAt=std::time(nullptr);
+        auto& entry=recent.front();
+        entry.started=int64_t(musicNow());entry.playedAt=entry.started/1000;
+        entry.listened=0;entry.finished=false;
+        music.occurrence=entry.occurrence=newListenId();music.activeListen=0;
         if(recent.size()>1500)recent.pop_back();
         saveMusic();
     }
@@ -213,6 +246,7 @@
     bool musicFinished(){
         if(music.expected.empty())return false;
         if(!music.bound || music.exhausted)return true;
+        if(auto song=activeListen();song && !song->finished){song->finished=true;saveMusic();}
         size_t next=music.index+(music.one?0:1);
         if(next==music.queue.size() && music.repeat)next=0;
         // playback_finished stays true at EOF. Do not keep opening a

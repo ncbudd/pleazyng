@@ -84,7 +84,7 @@
     // to the player. A profile or pairing change revokes everything.
     std::deque<std::pair<string,int>> musicReceipts;
     void resetMusicPeer(bool revoke){
-        channel={};checking.reset();
+        channel={};checking.reset();listenSync={};
         startingMusic.id.clear();
         if(revoke){
             readyMusic={};startingMusic={};frozen={};musicReceipts.clear();
@@ -510,6 +510,7 @@
         if(!channel.request.empty() && now>=channel.expires)channel.discard();
         confirmMusic(p,opening,onPlayer);
         if(!companion.connected())return false;
+        if(event.action==Companion::MusicHistory || !listenSync.request.empty())listenPeerTick(event);
         bool stopped=false;
         if(checking || event.action==Companion::MusicConnect){
             bool allowed=!opening && (onPlayer || onHome) && !companionBlocked() && !needsCatalogPin() &&

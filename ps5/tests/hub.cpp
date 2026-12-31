@@ -760,6 +760,9 @@ static void musicChecks(){
     assert(h.musicFinished() && h.music.index==1 && player.getCurrentFilePath()=="./Music/10.flac");
     h.musicTick(&player,false);assert(h.music.bound && h.music.history.size()==3);
     assert(h.music.history[1].title=="2.flac" && h.music.history[2].title=="2.flac");
+    assert(h.music.history[1].finished && h.music.history[2].finished);
+    assert(Hub::listenId(h.music.history[1].occurrence));
+    assert(h.music.history[1].occurrence!=h.music.history[2].occurrence);
     // A running clock and a second tick must not generate new occurrences.
     h.musicTick(&player,false);assert(h.music.history.size()==3 && h.music.history.front().playedAt>0);
     assert(h.musicFinished() && h.music.index==1);h.back();
@@ -1465,8 +1468,26 @@ static void musicPeerFixture(){
     auto until=Hub::HomeClock::now()+std::chrono::seconds(20);
     while(Hub::HomeClock::now()<until){
         auto event=h.companionTick();
-        if(stopped && !h.companion.connected())return;
-        if(h.musicPeerTick(&p,event,false,p.active,!p.active,true))stopped=true;
+        if(stopped && !h.companion.connected()){
+            assert(h.music.history.size()==2 && h.page.hint=="Listening history synced.");
+            Hub persisted;persisted.home();persisted.loadMusic();
+            assert(persisted.music.history.size()==2 && persisted.music.history.back().listened==4300);
+            auto duplicate=persisted.music.history.back();
+            duplicate.listened=3000;duplicate.finished=true;
+            assert(persisted.mergeListens({duplicate}) && persisted.music.history.size()==2);
+            assert(persisted.music.history.back().listened==4300 && persisted.music.history.back().finished);
+            ++duplicate.started;assert(!persisted.mergeListens({duplicate}));
+            assert(persisted.music.history.back().started!=duplicate.started);return;
+        }
+        if(h.musicPeerTick(&p,event,false,p.active,!p.active,true)){
+            stopped=true;h.listeningHistory();
+            auto click=[&](const string& name){
+                auto& rows=h.page.rows;
+                auto it=std::find_if(rows.begin(),rows.end(),[&](const Row& r){return r.label==name;});
+                assert(it!=rows.end());h.page.pos=int(it-rows.begin());h.input(evo::PadButtons::Cross);
+            };
+            click("More");click("Sync with Phone");assert(!h.listenSync.request.empty());
+        }
         if(callback){
             assert(url.find("IncludeItemTypes=Audio&Ids=11,22")!=string::npos);
             reply(R"({"Items":[{"Id":"11","Type":"Audio"},{"Id":"22","Type":"Audio"}]})");

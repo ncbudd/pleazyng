@@ -162,7 +162,7 @@
             if(companion.connected())hideCompanion();
             if(page.companionMenu)page.hint=companionStatus();
         }
-        if(event.action==Companion::MusicConnect)return event;
+        if(event.action==Companion::MusicConnect || event.action==Companion::MusicHistory)return event;
         if(companionBlocked() || (page.companionMenu && event.action!=Companion::Back))return {};
         return event;
     }

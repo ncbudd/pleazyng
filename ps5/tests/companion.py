@@ -43,7 +43,8 @@ def receive(file):
 
 
 def music_exchange(sock, send, read):
-    sent, received = 1, 3
+    sock.sendall(send(1, 36, dict(name='Phone', musicHistoryVersion=1)))
+    sent, received = 2, 3
 
     def request(op, **fields):
         nonlocal sent, received
@@ -84,7 +85,50 @@ def music_exchange(sock, send, read):
     paused = request('control', revision=rev, action='play', args={})
     assert paused['ok'] and paused['state']['playing']
     assert not request('control', revision=rev, action='stop', args={})['ok']
+    scope = hashlib.sha256(b'["jellyfin","ServerA","user1"]').hexdigest()
+
+    def history(accounts):
+        nonlocal sent, received
+        query = dict(op='request', version=1, request=os.urandom(16).hex(),
+                     sequence=0, accounts=accounts, before=None)
+        sock.sendall(send(sent, 46, query))
+        sent += 1
+        assert read(received)['t'] == 38
+        reply = read(received + 1)
+        received += 2
+        assert reply['t'] == 46 and reply['d']['request'] == query['request']
+        assert reply['d']['op'] == 'page' and reply['d']['cursor'] is None
+        return reply['d']['entries']
+
+    assert history(['a' * 64]) == []
+    source, = history([scope])
+    assert source['account'] == scope and source['item']['id'] == '22'
+    assert source['item']['backend'] == 'jellyfin' and source['item']['serverId'] == 'ServerA'
+    assert 'evo://' not in json.dumps(source) and 'Authorization' not in json.dumps(source)
     assert request('control', revision=paused['state']['revision'], action='stop', args={})['state']['empty']
+    # The host fixture opens History → More → Sync with Phone. Echo its
+    # original occurrence then offer a second one on the next page.
+    before = None
+    for seq in range(2):
+        message = read(received)
+        received += 1
+        query = message['d']
+        assert message['t'] == 46 and query['accounts'] == [scope]
+        assert query['sequence'] == seq and query['before'] == before
+        if seq == 0:
+            entry = source
+            before = [source['started'], source['id']]
+        else:
+            entry = dict(source, started=source['started']-5000, listened=4300,
+                         id='12345678-1234-1234-1234-123456789abc',
+                         item=dict(source['item'], id='11', title='Earlier'))
+            before = None
+        sock.sendall(send(sent, 46, dict(version=1, op='page', sequence=seq,
+                                         request=query['request'], entries=[entry], cursor=before)))
+        sent += 1
+        assert read(received)['t'] == 38
+        received += 1
+    assert len(history([scope])) == 2
 
 
 def test(host, backend):
@@ -146,6 +190,7 @@ def test(host, backend):
             assert read(0)['type'] == 'authSuccess'
             info = read(1)
             assert info['t'] == 36 and info['d']['musicConnectVersion'] == 1
+            assert (info['d'].get('musicHistoryVersion') == 1) == (backend in ('media', 'music-peer'))
             sock.sendall(frame(9, b'ok') + send(0, 34))
             assert receive(file) == b'ok' and read(2)['t'] == 35
             if attempt == 'music':
@@ -172,7 +217,7 @@ if __name__ == '__main__':
             finally:
                 if process.poll() is None:
                     process.terminate()
-        print('Encrypted Music Connect queue handoff and control passed')
+        print('Encrypted Music Connect queue handoff, control and two-way listening history passed')
         sys.exit(0)
     for backend in ('home', 'direct', 'media'):
         with subprocess.Popen([sys.argv[1], backend], stdout=subprocess.PIPE, text=True) as process:

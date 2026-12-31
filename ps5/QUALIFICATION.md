@@ -79,6 +79,8 @@ The normal controller suite simulates account responses. It exercises the app HT
 6. On the phone, move an occurrence across the current track, remove it, add tracks next and at the end, clear upcoming, change repeat and toggle shuffle. Confirm the PS5 queue and displayed position update. Test pause, resume, seek, sleep, volume and stop. Try an edit on the console while the phone has a stale revision. Verify the phone refreshes.
 7. Pull playback from the PS5. Check source pause, destination position and resumption on failed delivery. Drop the LAN after commit and reconnect without restarting the receiver. Check that the same transaction cannot start a second track. Test account switching, expired tickets and delayed metadata replies. Confirm that local files, mixed backends and video IDs cannot be transferred.
 
+8. Pair with the same Jellyfin or Emby user. Play at least nine songs across the two devices, including a repeat. Use History → More → Sync with the phone, then pull history on the phone. Repeat both operations. Check the occurrence counts, listened times and completed tracks after relaunch. Change accounts and interrupt a second page. No partial import, foreign listens, local files or credentials should appear. Confirm that a device without history support and a Plex pairing do not offer this action.
+
 ## Playback measurements
 
 Open Settings → Playback → Playback diagnostics after each session, before closing the app. Record the player scanout, the VideoOut reading and the actual TV input information separately. If the console converts SDR to HDR, these readings can differ.

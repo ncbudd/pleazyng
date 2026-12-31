@@ -983,7 +983,8 @@ extern "C" void pleazyng_background(){
         if(current==evo::ScreenId::Player)sm->returnFromPlayback();
         return;
     }
-    if(event.action==Remote::None || event.action==Remote::MusicConnect || app.isPlaybackStarting())return;
+    if(event.action==Remote::None || event.action==Remote::MusicConnect ||
+       event.action==Remote::MusicHistory || app.isPlaybackStarting())return;
     if(current==evo::ScreenId::MainMenu && !h.visible)return;
     if(auto key=h.companionButton(event.action)){
         sm->handleInput(key,key,0);

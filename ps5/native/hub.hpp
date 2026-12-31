@@ -1726,6 +1726,7 @@ struct Hub {
 #include "server_playlists.hpp"
 #include "plex_sharing.hpp"
 #include "music_history.hpp"
+#include "history_peer.hpp"
     void seerr(bool remember=true){
         if(needsCatalogPin()){catalogAction([this,remember]{seerr(remember);});return;}
         show("Seerr",apiKey.empty()?"Connect over HTTPS. Your key stays in memory.":"Discover and request media",remember);
