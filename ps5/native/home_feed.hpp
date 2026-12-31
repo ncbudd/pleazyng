@@ -44,6 +44,7 @@
         return false;
     }
     void sortLibraries(){
+        if(!dashboard)return;
         auto &d=*dashboard;
         auto &band=d.bands["libraries"];
         string selected=band.cursor>=0 && band.cursor<int(band.cards.size())?band.cards[band.cursor].key:"";
@@ -72,9 +73,11 @@
         for(auto& id:prior)if(libraryOrder.size()<256 && std::find(libraryOrder.begin(),libraryOrder.end(),id)==libraryOrder.end())
             libraryOrder.push_back(id);
     }
+    size_t layoutSourceCount=0;
     void libraryLayout(bool remember=true,int cursor=0){
         show("Library layout","Left or Right moves a library. Cross shows or hides it on Home and in the menu.",remember,Route::LibraryLayout);
         editingLibraries.clear();
+        layoutSourceCount=dashboard?dashboard->libraries.size():0;
         if(dashboard)for(auto& c:dashboard->libraries){
             if(!libraryKey(c.key))continue;
             editingLibraries.push_back(c.key);
@@ -88,7 +91,8 @@
             groupByServer=!groupByServer;save();libraryLayout(false,page.pos);
         });
         add("Reset library layout","Restore server order and show all libraries","",[this]{
-            groupByServer=true;collapsedServers.clear();libraryOrder.clear();hiddenLibraries.clear();save();back();back();openHome(false);
+            groupByServer=true;collapsedServers.clear();libraryOrder.clear();hiddenLibraries.clear();
+            save();sortLibraries();libraryLayout(false);
         });
         page.pos=std::clamp(cursor,0,int(page.rows.size())-1);
     }
@@ -358,6 +362,11 @@
         d.dirty=false;
     }
     void updateHome(HomeClock::time_point now=HomeClock::now()){
+        if(dashboard && page.route==Route::LibraryLayout && !busy && !reading && !overlay){
+            pumpHome();
+            if(dashboard->libraries.size()!=layoutSourceCount && dashboard->todo.empty() && !dashboard->pending)
+                libraryLayout(false,page.pos);
+        }
         if(!page.homeFeed || !dashboard || reading || busy || game.live() || mosaic.active)return;
         auto &d=*dashboard;
         if(!overlay && !evo_keyboard_is_open())pumpHome();

@@ -139,6 +139,7 @@ struct Browse {
     string kind,source,state,term,query,notice,summary,provider,parent;
     int sort=0;
     bool errors=false;
+    int number=0;
 };
 enum class Route { Other, Rail, HomeLayout, LibraryLayout, SavedPicks, RemoteLibraries,
                    Report, Search, Settings, Setup, Requests, Profiles, Libraries, Rules, SearchResults };
@@ -150,7 +151,7 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     int section=-1;
     string queryText{};
     int key=0;
-    bool keyboard=true;
+    bool keyboard=true,splitSearch=false;
 };
 struct SonyDriverBootstrap {
     const uint32_t firmware=plzdv::SonyDevices::version();
@@ -1456,7 +1457,7 @@ struct Hub {
         }
         page=std::move(history.back());history.pop_back();
         if(page.section>=0)section=page.section;
-        if(page.route==Route::Rail)catalogGrant.clear();
+        if(page.route==Route::Rail || page.homeFeed || page.route==Route::Search)catalogGrant.clear();
         if(page.browse && !page.browse->state.empty())applyBrowse();
         if(inDeck()){deckDirty=true;updateDeck();}
         if(page.homeFeed && dashboard){dashboard->dirty=true;section=tabIndex("discover");updateHome();}
@@ -1961,9 +1962,6 @@ struct Hub {
                         if(canDownload(*row.item))add("Download","Save on this console","",[this,item=row.item]{downloadTitle(item);});
                         return true;
                     }
-                    if(row.kind=="Watchlist" || row.kind=="Saved pick"){
-                        auto fn=row.choose;fn();return true;
-                    }
                 }
                 return input(Cross);
             }
@@ -1973,7 +1971,7 @@ struct Hub {
         if(pressed==Cross && (held&Cross) && !overlay && !busy && !sensitive && !reading &&
            !mosaic.active && !game.live() && !pairing.provider && !rail() && !evo_keyboard_is_open() &&
            (page.homeFeed || (!page.downloadsDir.empty() && size_t(page.pos)<page.rows.size() && page.rows[page.pos].kind=="Download") ||
-            (page.gallery && size_t(page.pos)<page.rows.size() && page.rows[page.pos].item))){
+            (!page.splitSearch && page.gallery && size_t(page.pos)<page.rows.size() && page.rows[page.pos].item))){
             crossPending=true;crossSince=now;crossPos=page.pos;crossVersion=generation;return true;
         }
         return input(pressed);

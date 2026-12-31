@@ -46,7 +46,7 @@
             const string detail=connections.empty()?"No saved media server connections":
                 "Saved connections: "+connections;
             add(profile.name,selected?"Active on this console · "+detail:detail,
-                selected?"Active":"Switch",[this,id]{activateProfile(id);});
+                selected?"Active":"Switch",[this,id]{activateProfile(id);},{},nullptr,"Profile");
         }
         add("Add profile","Create a local profile with its own saved picks and Watchlist","",
             [this]{addLocalProfile();});
@@ -252,6 +252,8 @@
         remoteAuth.clear();remoteBase.clear();remotePages.clear();
         apiKey.clear();requestPermissions=0;login.clear();session.clear();
         abandonResolution();panes.clear();restorePending=false;
+        collapsedServers.clear();editingLibraries.clear();savedGameQuery.clear();savedGameFilter=0;
+        pcTarget.clear();pcShortcut={};localChoices.clear();
         history.clear();libraryLinks.clear();shelfLinks.clear();gallery={};dashboard.reset();
     }
 

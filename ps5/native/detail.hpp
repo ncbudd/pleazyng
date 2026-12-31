@@ -66,6 +66,21 @@
             if(!ok){h.page.hint="The server declined the change";return;}
             auto &value=t->watched?t->item->played:t->item->favorite;
             value=!value;
+            // The same server item may also be retained in a shelf, a
+            // filtered result page or the unfiltered backing collection.
+            auto sync=[&](Row& row){
+                if(!row.item || row.item->provider!=t->item->provider || row.item->id!=t->item->id)return;
+                if(t->watched){row.item->played=value;row.item->resume=0;}
+                else row.item->favorite=value;
+            };
+            for(auto &past:h.history){
+                for(auto &row:past.rows)sync(row);
+                if(past.browse)for(auto& row:past.browse->original)sync(row);
+            }
+            if(h.dashboard)for(auto& band:h.dashboard->bands)for(auto& card:band.second.cards){
+                sync(card.row);
+                if(t->watched && card.key==pickRef(t->item))card.progress=-1;
+            }
             if(t->watched){
                 t->item->resume=0;
                 if(auto view=h.page.details){view->watched=value;view->progress=-1;}
@@ -108,9 +123,55 @@
         return (minutes>=60?std::to_string(minutes/60)+":"+two(minutes%60):std::to_string(minutes))
             +":"+two(seconds%60);
     }
+    // Providers do not always expose a common GUID. Never merge watch
+    // progress or mediate a write by title. Only offer a manual comparison
+    // for compatible metadata, with distinct opaque references.
+    static bool comparable(const TitleItem& a,const TitleItem& b){
+        if(a.live || b.live || a.folder!=b.folder || a.movie!=b.movie || a.title.empty() ||
+           a.title!=b.title || (a.provider==b.provider && a.id==b.id))return false;
+        if(a.movie || a.folder)return a.year>0 && a.year==b.year;
+        return !a.series.empty() && a.series==b.series && a.season>=0 && a.season==b.season &&
+            a.episode>=0 && a.episode==b.episode && (!a.year || !b.year || a.year==b.year);
+    }
+    void sourceChoices(const TitlePtr& item){
+        if(item->live || (!item->movie && !item->folder && item->series.empty()))return;
+        vector<TitlePtr> choices{item};
+        std::set<string> seen{pickRef(item)};
+        auto consider=[&](const Row& row){
+            const auto& other=row.item;
+            if(choices.size()<32 && other && comparable(*item,*other) && seen.insert(pickRef(other)).second)
+                choices.push_back(other);
+        };
+        for(auto it=history.rbegin();it!=history.rend();++it){
+            if(it->browse)for(const auto& r:it->browse->original)consider(r);
+            else for(const auto& r:it->rows)consider(r);
+        }
+        if(dashboard)for(const auto& band:dashboard->bands)
+            for(const auto& card:band.second.cards)consider(card.row);
+        if(choices.size()<2)return;
+        add("Compare sources","Matching titles in loaded libraries",std::to_string(choices.size()),[this,choices]{
+            show("Compare sources","Check the edition before choosing. Each source keeps its own progress.");
+            for(size_t i=0;i<choices.size();++i){
+                const auto& media=choices[i];
+                string caption=media->title+"   "+media->facts;
+                if(media->duration>0)caption+="   "+playbackClock(media->duration);
+                string state=i==0?"Current":media->played?"Watched":"";
+                if(media->resume>0 && (media->duration<=0 || media->resume<media->duration))
+                    state="Resume "+playbackClock(media->resume);
+                string label=media->name;
+                if(std::count_if(choices.begin(),choices.end(),[&](const TitlePtr& v){return v->name==media->name;})>1)
+                    label+="   #"+std::to_string(i+1);
+                add(label,caption,state,[this,i,media]{
+                    back();
+                    if(i>0){back();titleScreen(media);}
+                },{},media);
+            }
+        });
+    }
     void titleScreen(const TitlePtr& item){
         auto *src=evo_provider_find(item->provider.c_str());
         show(item->title,item->name);
+        page.title=item->title;
         // Keep only the two nearest backdrops in a chain of related titles.
         int retained=0;
         for(auto it=history.rbegin();it!=history.rend();++it)if(it->details && ++retained>1){
@@ -154,6 +215,7 @@
         }
         if(!item->folder && !item->live && canDownload(*item))
             add("Download","Save the original file on this console","",[this,item]{downloadTitle(item);});
+        sourceChoices(item);
         musicActions(item);
         partyAction(item);
         pickAction(item);

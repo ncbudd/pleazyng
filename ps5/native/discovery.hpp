@@ -27,7 +27,12 @@
         if(--looking==0){
             loading="Connecting";busy=false;
             page.hint=errors?"Some servers were unavailable. Check Media servers.":"Select a result to browse, play or add to Multiview.";
-            if(page.browse){page.browse->errors=errors!=0;finishBrowse();}
+            if(page.browse){
+                auto current=page.browse;
+                current->errors=errors!=0;
+                if(current->errors && page.rows.empty())add("Retry","Try unavailable sources again","",[this]{retryBrowse();},{},nullptr,"Retry");
+                finishBrowse();
+            }
         }
     }
     void catalog(const evo_provider_t *p,string query,string parent,int number){
@@ -63,11 +68,20 @@
         if(query.empty() && p->list_catalog)rc=p->list_catalog(request->parent.c_str(),number,cb,request);
         if(rc<0){delete request;catalogDone(false);}
     }
+    void retryBrowse(){
+        auto old=page.browse;
+        if(!old)return;
+        const string name=page.title;
+        const bool split=page.splitSearch;
+        if(!history.empty())back();
+        if(!old->provider.empty())singleCatalog(name,old->provider,old->query,old->parent,old->number);
+        else if(!old->query.empty())submitSearch(old->query,split);
+    }
     void singleCatalog(const string& title,const string& id,string query,string parent,int number){
         auto *p=evo_provider_find(id.c_str());
         if(!p){page.hint="Server is unavailable";return;}
         show(title,"Browsing "+id);page.gallery=true;page.browse=std::make_shared<Browse>();page.browse->query=query;looking=1;errors=0;busy=true;
-        if(query.empty()){page.browse->provider=id;page.browse->parent=parent;}
+        page.browse->provider=id;page.browse->parent=parent;page.browse->number=number;
         catalog(p,query,parent,number);
     }
     vector<const evo_provider_t*> connected(bool search){

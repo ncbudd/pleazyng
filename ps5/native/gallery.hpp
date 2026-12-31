@@ -102,7 +102,7 @@
     std::shared_ptr<int> pendingPosters=std::make_shared<int>(0);
 
     bool hasGallery()const{
-        return visible && page.gallery && !catalogList && !busy && !page.rows.empty() &&
+        return visible && page.gallery && !page.splitSearch && !catalogList && !busy && !page.rows.empty() &&
                !reading && !mosaic.active && !game.live();
     }
     void syncGallery(){
@@ -132,6 +132,10 @@
             if(page.browse){
                 if(!page.browse->summary.empty())gallery.title+="   ·   "+page.browse->summary;
                 gallery.kinds=browseKinds(*page.browse);
+                for(const auto& r:page.browse->original)if(r.kind!="Next page"){
+                    ++gallery.typeTotals[""];
+                    if(!r.kind.empty())++gallery.typeTotals[r.kind];
+                }
                 gallery.currentKind=page.browse->kind;
             }
             for(int i=start;i<std::min(start+window,n);i++){

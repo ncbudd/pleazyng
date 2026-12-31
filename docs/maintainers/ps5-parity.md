@@ -10,15 +10,20 @@ Flutter TV at `f8bbe8ca40744b671e19ba60c2775db592fc6f71` as its reference.
 The native UI kit now draws settings categories, list and action panels and
 the Search keyboard in the same stage as Home, posters and detail screens.
 The settings root uses the sixteen Flutter TV categories. Some categories
-still open the embedded player or a native activity list. The Search editor
-and results are separate focusable screens. Neither change establishes a
-pixel match. Onboarding and connection approval can lead directly to the
+still open the embedded player or a native activity list. Submitting on the TV keyboard keeps the editor and results together.
+Left returns to typing. Right from the results opens the preferred poster
+or list view. Triangle opens the system keyboard. Options from results
+exposes filters and retry after a source error. A title can compare copies
+from loaded catalogs and Home shelves using matching movie or show title
+and year, or series and episode coordinates. This is a manual choice.
+Watched and favorite updates only propagate to matching provider IDs and
+opaque item IDs. No cross-server identity or pixel match is assumed. Onboarding and connection approval can lead directly to the
 provider catalog. Check provider discovery, account selection, playback and
 Back with real accounts.
 
 The controller fixture in `ps5/tests/hub.cpp` exercises translated Home
 reordering, per-profile state, canceled and stale sign-in responses, the
-settings focus path, typed searches, held Cross, and standard and 4K Seerr
+settings focus path, typed searches, retry after an unavailable server, independent resume positions for different copies, held Cross, and standard and 4K Seerr
 season payloads. Confirm the full engine with `ps5/tests/controller.sh` on
 a prepared build host. A simulated controller run cannot measure input lag,
 verify live pairing, prove HDR output or qualify frame pacing.
@@ -60,7 +65,7 @@ set has not been audited end to end against Flutter behavior.
 | Flutter workflow | Native PS5 evidence | Parity state |
 | --- | --- | --- |
 | Interface language | The native Hub and the embedded player's shared TV UI, settings rows and static RML page text use the same 37 locale catalogs for exact, unambiguous strings. The persisted language selector uses locale endonyms; dynamic media titles and provider-supplied text remain unchanged. Missing and ambiguous translations fall back to English. | Static native UI is covered where the catalogs contain one matching translation. Catalog-missing or ambiguous phrases and device-level language acceptance remain open. |
-| Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). Local profile names, optional PINs, active-profile persistence, separate saved picks and Watchlists, profile-scoped Find Next filters and decision history, portable Hub and embedded-player preferences, and Plex/Jellyfin/Emby connection snapshots are implemented. Provider records use console-local AES-GCM storage; legacy files are claimed by the first profile that loads them, provider state rebinds on profile changes, pending sign-ins are cancelled during rebind, and deleting a profile purges its encrypted records. Existing installations migrate portable preferences and legacy Find Next state to the active profile; new profiles start with native, player and discovery defaults. Skip undo survives profile switches, restart and reopening Find Next. | One connection per provider is supported for each profile. Plex Home member switching, multiple connections to the same provider, episode notifications and personal media data, broader reconnect behavior, and device acceptance remain open. |
+| Home, navigation, profiles, startup and reconnect | Native rail, shelves, focus, saved layout and startup routes are documented in [PS5 guidance](ps5.md). Local profile names, optional PINs, active-profile persistence, separate saved picks and Watchlists, profile-scoped Find Next filters and decision history, portable Hub and embedded-player preferences, and Plex/Jellyfin/Emby connection snapshots are implemented. Provider records use console-local AES-GCM storage; legacy files are claimed by the first profile that loads them, provider state rebinds on profile changes, pending sign-ins are cancelled during rebind, and deleting a profile purges its encrypted records. Existing installations migrate portable preferences and legacy Find Next state to the active profile; new profiles start with native, player and discovery defaults. Skip undo survives profile switches, restart and reopening Find Next. | One connection per provider is supported for each profile. Plex Home member switching, multiple connections to the same provider, episode notifications, ownership of shared media files, broader reconnect behavior, and device acceptance remain open. |
 | Libraries, details, search, filters, collections and playlists | Native browse, detail, library and discovery modules are present. Recent searches are trimmed, validated, limited to 20 entries and 256 UTF-16 code units per query, and stored with the active local profile across restart; add, repeat, remove and clear paths have host regression coverage. | Provider actions, metadata, filtering, paging and cross-server edge cases need a feature-by-feature comparison. |
 | Find your next, saved picks and Explore | Native deck, picks, catalog and Seerr routes exist. Saved picks, Watchlist, discovery filters and decision history are stored per local profile. A one-time migration moves legacy discovery state to the active profile. Skip undo is reconstructed from saved decisions after profile switches and restart, and remains available when Find Next is reopened. Failed history restore, skip undo, filter changes and clearing skipped titles roll back in-memory state. | Full Flutter workflow, provider actions and offline recovery comparison remain open. |
 | Media sources, books, comics, magazines, photos and downloads | Native local/USB, remote catalog, reader, gallery, manual download and automatic download modules exist. | The current guide documents reader limits and unsupported encrypted/large archive cases. Compare every Flutter source, format, sync and conversion workflow. |
@@ -236,3 +241,30 @@ as recorded in [`UPSTREAM_ATTRIBUTION.md`](../../UPSTREAM_ATTRIBUTION.md). The
 confirmed settings reset independently adapts [@edde746's upstream Plezy
 settings page](https://github.com/edde746/plezy/commit/19ab6a21b9b92b4c0d866a0e88c35277bf46df7f);
 the source record is in [`UPSTREAM_ATTRIBUTION.md`](../../UPSTREAM_ATTRIBUTION.md).
+
+
+## Console acceptance journeys
+
+These are acceptance targets. Some steps need further implementation.
+Record the commit, provider versions, display mode, input sequence, observed
+result and paired frame filenames for each run. Use disposable accounts and
+test media for destructive actions. Record a blocked step as a failure and
+keep the preceding evidence.
+
+| Run | Controller path | What to verify | Audit IDs |
+| --- | --- | --- | --- |
+| 01 · Install and recover | Fresh install → Welcome → Plex link → let code expire → regenerate → authorize → choose server → protected profile → Home. Repeat with Jellyfin password, Quick Connect, Emby and local-only setup. | Slow, cancel, invalid PIN and offline each reach the matching recovery page. Verify the real code on the display and the correct bound profile. | A01 A05 A06 A07 A08 |
+| 02 · Switch profiles safely | A removes a pick, unlocks a channel and starts a download → switch to B → open Saved picks, Settings, Watchlist, Explore, Requests, the channel and delete prompt → return to A. | B cannot recover A’s pick, history or permissions. Cancel leaves state untouched. Inject a save failure and restart. | A02 A03 A04 S11 D03 |
+| 03 · Rail and Back | Home → rail → More → shelf → subfolder → item → options → nested choice → Back repeatedly. Repeat from an already-open tab and after the current library is hidden. | One layer closes per press. Compare exact focus key, scroll offset, More highlight, Home and final PS5 exit decision. | F03 F04 F05 F06 F07 |
+| 04 · Search to resume | Search → type → results → person → movie → compare two copies → select tracks → resume → pause → Back to results. Repeat with one offline provider. | Query, selected card, copy, audio, watched state and time agree. No stale selection after changing accounts. | B01 B02 T03 H03 V01 V04 |
+| 05 · Library with many items | Library → Recommended → Browse → filter and sort → A–Z → next page → hold/select → mark watched → partial failure → retry → Back. | Server-qualified selection survives paging. Only failed writes retry. Correct count and warning before reset. | B03 B04 B05 B06 |
+| 06 · Episode marathon | Show → season 24 → special → episode → skip → subtitles → seek → next episode → cancel → missing episode → back to show. | No double starts or false completion. Check series, season, episode, next-up and Home badges after playback. | T02 V02 V03 V06 V07 |
+| 07 · Discover and request | Explore → catalog → Find your next → skip and undo → save → compare/vote → Watchlist → request one missing season → status. | Local and service memberships remain separate. Check actual request payload, duplicate rejection and access expiry. | H04 H05 H06 H08 T05 T06 |
+| 08 · Offline ownership | Download → interrupt → restore queue → airplane mode → offline detail → play → reconnect → reconcile → locked cleanup. | No partial media is visible. Source and watch position survive. Cleanup is scoped to the owning profile. | D01 D02 D03 A02 |
+| 09 · Live and DVR | Two lineups → time grid → program → record → cancel one occurrence → favorites → locked channel → timeshift → signal loss → recordings. | Time, channel, live offset and focus recover. Verify recording target, file integrity and final status. | L01 L02 L03 L04 |
+| 10 · Room and multiview | Host → guest with different copy → match → pause → reconnect → transfer → leave. Add four different panes → pin audio → promote → restore. | Only authorized controls apply. No dropped ownership, lingering audio or stale content on return. Measure each pane under load. | L05 L06 L07 |
+| 11 · Read and listen | Add a source → series → EPUB, PDF and manga → annotate → offline → audiobook → conflicting progress → switch profile. | Restore correct edition, chapter, page and direction. Refused edits and expired leases have recovery paths. | D04 D07 D08 D09 D10 |
+| 12 · Music, feeds and singing | Artist → album → queue → lyrics → output switch → EQ → history. Import feeds → offline episode → transcript. Start a karaoke rotation. | Check transport continuity, current audio owner, handoff rollback, retained episode and canceled singer turn. | M01 M02 M03 M04 M05 M06 M07 |
+| 13 · Games and control | Pair Sunshine and Steam → launch → enter text → move input to another pane → host lost → reconnect. Check remote-only game access. | Keep gameplay separate from shell commands. Verify actual stream mode, game ownership and session recovery. | G01 G02 G03 G05 |
+| 14 · Settings and localization | Visit all visible categories → remap a button → change language → reorder Home → change text and theme → backup → reset → restore → report preview. | Compare all 37 locale mappings. Check English, French, Arabic and CJK device captures, overscan and reduced motion. No automatic submission. | S00 S05 S06 S07 S12 S14 S15 F08 |
+| 15 · Output and suspension | SDR → HDR10 → available dynamic HDR → incompatible display → resume after suspend. Repeat with motion Off and Neural and independent four-pane load. | Save app telemetry and time-aligned display observations. Assess visual and interaction parity independently of decoder qualification. | V05 V10 L07 X06 |

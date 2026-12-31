@@ -1366,6 +1366,22 @@ int main(int argc,char** argv){
         h.savedPicks();assert(h.page.route==plz::Route::SavedPicks);h.back();
     }
     h.appLanguage="en";h.save();
+    {
+        h.home();h.show("Test results","");
+        auto movie=std::make_shared<plz::TitleItem>();
+        movie->provider="plex";movie->id="video:@first:42";movie->name="Plex";
+        movie->movie=true;movie->title="Same title";movie->year=2026;movie->video=true;
+        auto other=std::make_shared<plz::TitleItem>(*movie);
+        other->provider="jellyfin";other->id="i:84";other->name="Jellyfin";other->resume=35;
+        auto remake=std::make_shared<plz::TitleItem>(*other);
+        remake->id="i:85";remake->year=1989;
+        for(const auto& row:{movie,other,other,remake})h.add(row->title,"","",[]{},{},row);
+        h.titleScreen(movie);click("Compare sources");
+        assert(h.page.rows.size()==2 && h.page.rows[1].badge=="Resume 0:35");
+        h.input(PadButtons::Down);h.input(PadButtons::Cross);
+        assert(h.page.details && h.page.rows.front().label=="Resume" && !movie->resume);
+        h.back();assert(h.page.title=="Test results");
+    }
     h.home();click("Live TV");click("Record a live stream");
     assert(h.page.recordingPage && !h.recorder.active());
     h.recordAddress("http://host.invalid/unsafe.ts",15);
@@ -1811,11 +1827,20 @@ int main(int argc,char** argv){
     server.caps=0;
     mkdir("Books",0700);
     std::ofstream("Books/Offline Tale.txt")<<"Chapter one";
-    h.input(PadButtons::TouchPad);assert(h.page.route==plz::Route::Search);h.input(PadButtons::Triangle);enter("Offline Tale");
+    h.input(PadButtons::TouchPad);assert(h.page.route==plz::Route::Search);h.page.queryText="Offline Tale";h.input(PadButtons::Options);
+    assert(h.page.splitSearch && !h.page.keyboard);
+    plztv::Panel resultsPanel;assert(h.panelView(resultsPanel) && resultsPanel.search);
+    h.input(PadButtons::Left);assert(h.page.keyboard);h.page.key=5;
+    h.input(PadButtons::Right);assert(!h.page.keyboard);
     assert(h.page.rows.size()==1 && h.page.rows.front().kind=="Reading");
     click("Offline Tale.txt");assert(h.reading);h.back();
     h.save();assert(plz::readSmall("pleazyng-library.json",512*1024).find("recentQueries")==std::string::npos);
     server.caps=EVO_PROVIDER_CAP_SEARCH;
+    h.home();click("Search");h.page.queryText="series";h.input(PadButtons::Options);
+    searchDone(0,nullptr,0,0,searchArg);assert(h.page.splitSearch && h.page.browse->errors);
+    h.input(PadButtons::Options);click("Retry");assert(h.busy);
+    searchDone(1,&item,1,0,searchArg);assert(h.page.splitSearch && !h.page.browse->errors);
+    h.input(PadButtons::Right);assert(!h.page.splitSearch);
     h.home();click("Search");assert(h.page.route==plz::Route::Search);h.input(PadButtons::Triangle);enter("series");h.back();searchDone(1,&item,1,0,searchArg);assert(h.page.route==plz::Route::Search);h.back();assert(h.rail());
     h.home();click("Profiles");click("Pleazyng account");click("Google Play");enter("tester");assert(kb && secret);
     enter("sample-password-for-test");

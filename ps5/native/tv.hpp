@@ -6,6 +6,7 @@
 #include <cmath>
 #include <chrono>
 #include <memory>
+#include <map>
 #include <cstdint>
 #include <clocale>
 #include <ctime>
@@ -177,6 +178,7 @@ struct Gallery {
     bool album=false;
     std::string title,hint,currentKind;
     std::vector<std::string> kinds;
+    std::map<std::string,int> typeTotals;
     std::vector<std::shared_ptr<Poster>> cards;
 };
 struct ShelfView {

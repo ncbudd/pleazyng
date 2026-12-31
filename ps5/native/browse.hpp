@@ -16,6 +16,7 @@
         return at==text.end()?string::npos:size_t(at-text.begin());
     }
     static bool matches(const Row& r,const Browse& b){
+        if(r.kind=="Retry")return true;
         if(r.kind=="Next page")return b.source.empty() || r.badge==b.source;
         if(!b.kind.empty() && r.kind!=b.kind)return false;
         if(!b.source.empty() && r.badge!=b.source)return false;
@@ -77,7 +78,7 @@
     }
     static vector<string> browseKinds(const Browse& b){
         vector<string> types={""};
-        for(const auto &row:b.original)if(!row.kind.empty() && row.kind!="Next page" &&
+        for(const auto &row:b.original)if(!row.kind.empty() && row.kind!="Next page" && row.kind!="Retry" &&
             std::find(types.begin(),types.end(),row.kind)==types.end())types.push_back(row.kind);
         return types;
     }
@@ -136,13 +137,14 @@
         if(!b || history.size()>=40)return;
         string folderTitle=page.title;
         show("Sort and filter","Applies to the loaded results. L2 and R2 switch media types.");
+        if(b->errors)add("Retry","Refresh unavailable sources","",[this]{back();retryBrowse();});
         browseSongs(history.back().rows);
         if(b->provider=="plex" && b->parent.rfind("srv:",0)==0)
             autoAction("plex","plz:resume:"+b->parent,"Continue watching on "+folderTitle);
         else autoAction(b->provider,b->parent,folderTitle);
         auto done=[this,b]{back();if(page.browse==b)applyBrowse();};
         if(!b->query.empty()){
-            add("Search again","Refresh results from all sources","",[this,q=b->query]{back();back();runSearch(q);});
+            add("Search again","Refresh the current search","",[this]{back();retryBrowse();});
             add("Request via Seerr","Search the request catalog for "+b->query,"",[this,q=b->query]{
                 catalogAction([this,q]{if(apiKey.empty())seerr();else discover(q,1);});
             });

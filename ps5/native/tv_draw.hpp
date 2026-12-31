@@ -330,6 +330,7 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
     float left=contentLeft;
     if(g->kinds.size()>2)for(const auto &kind:g->kinds){
         std::string label=kind.empty()?"All types":kind;
+        if(auto n=g->typeTotals.find(kind);n!=g->typeTotals.end())label+="  "+std::to_string(n->second);
         float w=f.semibold.font->measure(label,20)+32;
         if(left+w>right)break;
         bool selected=g->currentKind==kind;
@@ -452,7 +453,7 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
             const auto key=k<36?std::string(1,plztv::keyboardKeys[k]):tail[k-36];
             ui::text(list,f.semibold,key,box.cx(),py+44,k<36?26:18,on?ink:kWhite,Align::center);
         }
-        label("Triangle   System keyboard     Options   Search",x,974,20,left,p.text_muted);
+        label(v.keyboard?"Triangle   System keyboard     Options   Search":v.heading,x,974,20,left,p.text_muted);
     }else if(!v.sections.empty()){
         int selected=0;
         for(size_t i=0;i<v.sections.size();i++)if(v.sections[i].selected)selected=int(i);

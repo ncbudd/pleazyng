@@ -84,20 +84,50 @@
     void searchEditor(string text={},bool remember=true){
         show("Search","Search connected servers and this console",remember,Route::Search);
         page.queryText=std::move(text);
-        for(const auto& q:recentQueries)add(q,"Search again","",[this,q]{page.queryText=q;runSearch(q);},{},nullptr,"Query");
+        for(const auto& q:recentQueries)add(q,"Search again","",[this,q]{submitSearch(q,true);},{},nullptr,"Query");
         add("System keyboard","Enter text in your preferred language","",[this]{systemSearch();});
         if(!recentQueries.empty())add("Recent searches","Manage or clear saved searches","",[this]{historyMenu();});
         add("Connectors","Add a source to search","",[this]{connectors();});
     }
+    void submitSearch(string query,bool split){
+        if(query.find_first_not_of(" \t\r\n")==string::npos){page.hint="Enter a title to search.";return;}
+        const int key=page.key;
+        if(page.route==Route::SearchResults && !history.empty() && history.back().route==Route::Search)back();
+        page.queryText=query;
+        runSearch(std::move(query));
+        if(page.route==Route::SearchResults && page.browse){
+            page.key=key;page.queryText=page.browse->query;
+            page.splitSearch=split;page.keyboard=false;
+        }
+    }
     void systemSearch(){
         prompt("Search servers, local libraries and recent items",[this](string q){
-            page.queryText=q;runSearch(std::move(q));
+            submitSearch(std::move(q),false);
         });
     }
     bool sectionInput(uint32_t keys){
         using namespace PadButtons;
-        if(page.route==Route::Search){
+        if(page.route==Route::Search || page.splitSearch){
             if(keys&Triangle){systemSearch();return true;}
+            if(page.splitSearch && !page.keyboard){
+                if(keys&(Left|Circle)){page.keyboard=true;return true;}
+                if(keys&Options){browseMenu();return true;}
+                if(keys&(L2|R2)){cycleKind(keys&L2?-1:1);return true;}
+                if((keys&Right) && !page.rows.empty()){
+                    page.splitSearch=false;syncGallery();return true;
+                }
+                const int last=std::max(0,int(page.rows.size())-1);
+                if(keys&Up)page.pos=std::max(0,page.pos-1);
+                if(keys&Down)page.pos=std::min(last,page.pos+1);
+                if(keys&L1)page.pos=std::max(0,page.pos-6);
+                if(keys&R1)page.pos=std::min(last,page.pos+6);
+                if(keys&Cross){
+                    if(!page.rows.empty()){auto fn=page.rows[page.pos].choose;fn();}
+                    else if(page.browse->errors)submitSearch(page.browse->query,true);
+                    else page.keyboard=true;
+                }
+                return true;
+            }
             if(!page.keyboard){
                 if(keys&(Left|Circle)){page.keyboard=true;return true;}
                 if((keys&Options) && page.pos<int(recentQueries.size())){
@@ -112,7 +142,7 @@
             if(keys&Left){if(k%6==0)openDrawer();else --k;}
             if((keys&Up) && k>=6)k-=6;
             if((keys&Down) && k<36)k+=6;
-            if(keys&Options){runSearch(page.queryText);return true;}
+            if(keys&Options){submitSearch(page.queryText,true);return true;}
             if(keys&Cross){
                 auto& q=page.queryText;
                 if(k<36 && q.size()<260)q+=plztv::keyboardKeys[k];
@@ -124,14 +154,13 @@
                 }else if(k==38)q.clear();
                 else if(k==39)systemSearch();
                 else if(k==40)page.keyboard=false;
-                else if(k==41)runSearch(q);
+                else if(k==41)submitSearch(q,true);
             }
             return true;
         }
         if(page.route==Route::SearchResults && page.browse && (keys&Left) &&
            (!hasGallery() || page.pos%plztv::GridLayout(appearance.scale()).columns==0)){
-            if(!history.empty() && history.back().route==Route::Search){back();page.keyboard=true;}
-            else searchEditor(page.browse->query);
+            page.splitSearch=true;page.keyboard=true;page.queryText=page.browse->query;
             return true;
         }
         if(!history.empty() && history.back().route==Route::Settings && (keys&Left) &&
@@ -152,7 +181,7 @@
            (reading && !toolsOpen) || mosaic.active)return false;
         out={};
         out.title=page.title;out.hint=page.hint;
-        out.search=page.route==Route::Search;
+        out.search=page.route==Route::Search || page.splitSearch;
         out.keyboard=page.keyboard;out.key=page.key;out.query=page.queryText;
         const Page* categories=page.route==Route::Settings?&page:
             (!history.empty() && history.back().route==Route::Settings?&history.back():nullptr);
@@ -168,6 +197,11 @@
             }
         }else if(out.search){
             out.heading=i18n::text("Recent searches",appLanguage);
+            if(page.splitSearch){
+                out.hint=page.browse->errors?"Some servers could not be reached. Options opens retry and filters.":
+                    std::to_string(page.rows.size())+" results   ·   "+page.browse->summary;
+                if(!page.keyboard)out.heading=catalogList?"Left   Edit      Right   List      Options   Filter":"Left   Edit      Right   Grid      Options   Filter";
+            }
         }else if(size_t(page.pos)<page.rows.size()){
             out.heading=page.rows[page.pos].label;
         }
