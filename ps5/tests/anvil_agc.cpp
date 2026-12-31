@@ -95,6 +95,41 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
     std::printf("OpenAGC validated 5 frames of %d dispatches at %dx%d\n",spec.count,w,h);
 }
 
+// Exercise actual per-decoder bindings against the command validator.
+// All file changes here are confined to the generated test assets.
+static void checkResize(const AgcShaderReflection& ref){
+    const char *model=PLZ_ANVIL_ASSET_ROOT "/anvil-m.bin";
+    const char *hidden=PLZ_ANVIL_ASSET_ROOT "/anvil-m.saved";
+    std::ofstream asset(PLZ_ANVIL_ASSET_ROOT "/anvil.reflection",std::ios::binary);
+    asset.write(reinterpret_cast<const char*>(&ref),sizeof(ref));
+    asset.close();
+    if(!asset)std::exit(1);
+    plz_compute frame{};
+    if(!plz_agc_compute_attach(&frame))std::exit(1);
+    static int64_t clock;
+    auto tick=[]()->int64_t{return ++clock;};
+    auto prepare=[&](int quality,int w,int h,int deadline){
+        clock=0;
+        return frame.prepare(&frame,quality,w,h,deadline,tick);
+    };
+    if(prepare(2,240,144,0)!=PLZ_REFINE_APPLIED || !plz_compute_matches(&frame,2,240,144))std::exit(1);
+    float *input=frame.input,*output=frame.output;
+    if(prepare(2,128,80,3)!=PLZ_REFINE_DEADLINE || frame.input!=input || frame.output!=output ||
+       !plz_compute_matches(&frame,2,240,144))std::exit(1);
+    if(std::rename(model,hidden))std::exit(1);
+    for(int w:{128,64,240}){
+        int h=w==128?80:w==64?48:144;
+        if(prepare(2,w,h,0)!=PLZ_REFINE_APPLIED || !plz_compute_matches(&frame,2,w,h))std::exit(1);
+        std::memset(frame.input,0,frame.input_bytes);
+        if(frame.run(&frame,0,tick)!=PLZ_REFINE_APPLIED)std::exit(1);
+    }
+    if(prepare(1,112,96,0)!=PLZ_REFINE_APPLIED || prepare(2,64,48,0)!=PLZ_REFINE_UNAVAILABLE ||
+       !plz_compute_matches(&frame,1,112,96))std::exit(1);
+    if(std::rename(hidden,model) || prepare(2,64,48,0)!=PLZ_REFINE_APPLIED)std::exit(1);
+    plz_agc_compute_detach(&frame);
+    std::puts("ANVIL resize, timeout, model reuse and failed switch recovery passed");
+}
+
 int main(int argc,char **argv){
     if(argc!=4 && argc!=5)return 2;
     plz_compute attached{};
@@ -131,6 +166,7 @@ int main(int argc,char **argv){
     CHECK(pipeline.close());
     CHECK(agcDestroyQueue(queue));
     CHECK(agcDestroyDevice(device));
+    checkResize(ref);
     // Only export the exact reflection accepted with this binary and both models.
     if(argc==5){
         std::ofstream file(argv[4],std::ios::binary|std::ios::trunc);

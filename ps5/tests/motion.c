@@ -87,7 +87,7 @@ static void check_adaptive_sampling(void){
         AVFrame f={.width=128-2*edge,.height=128-10*edge};
         plz_flow field[64]={0};
         for(int y=1;y<7;y++)for(int x=1;x<7;x++)
-            field[8*y+x]=(plz_flow){x&1?-3:4,y&1?-2:4,32+16*x+16*y};
+            field[8*y+x]=(plz_flow){x&1?-3:4,y&1?-2:4,(x==3 && y==3)?256:32+16*x+16*y};
         for(int c=0;c<3;c++){
             int d=c?2:1,w=f.width/d,h=f.height/d;
             f.linesize[c]=w*(ten+1);
@@ -112,6 +112,39 @@ static void check_adaptive_sampling(void){
             free(f.data[c]);
         }
     }
+}
+
+static void check_reflected_input(void){
+    AVFrame *a=picture(0),*b=picture(4);
+    plz_refinement *r=av_mallocz(sizeof(*r));assert(r);
+    for(int factor=1;factor<=64;factor*=2){
+        int w=(plz_anvil_extent(a->width,factor)+15)&~15;
+        int h=(plz_anvil_extent(a->height,factor)+15)&~15;
+        int cols=(a->width+factor-1)/factor,rows=(a->height+factor-1)/factor;
+        int pitch=(w+2)*6;
+        r->net.w=w;r->net.h=h;
+        r->net.lines[0]=(plz_lines){0,pitch,h,h};
+        r->net.arena=av_malloc((h+1)*pitch*sizeof(float));assert(r->net.arena);
+        memset(r->net.arena,0xff,(h+1)*pitch*sizeof(float));
+        plz_compute gpu={.width=w,.height=h,.input=av_malloc(w*h*8*sizeof(float))};
+        assert(gpu.input);memset(gpu.input,0xff,w*h*8*sizeof(float));
+        plz_refine_job job={.r=r,.a=a,.b=b,.kr=.299f,.kb=.114f,.yscale=219,.cscale=224,
+                            .black=16,.factor=factor,.count=h};
+        plz_prepare_input(&job);
+        job.gpu=&gpu;plz_prepare_input(&job);
+        for(int y=0;y<h;y++){
+            float *row=plz_anvil_row(&r->net,0,y);
+            for(int i=0;i<6;i++)assert(row[i]==0 && row[pitch-1-i]==0);
+            for(int x=0;x<w;x++){
+                float *cpu=row+(x+1)*6,*dev=gpu.input+(w*y+x)*8;
+                float *original=plz_anvil_row(&r->net,0,plz_reflect(y,rows))+(plz_reflect(x,cols)+1)*6;
+                for(int c=0;c<6;c++)assert(isfinite(cpu[c]) && cpu[c]==original[c] && cpu[c]==dev[c]);
+                assert(dev[6]==0 && dev[7]==0);
+            }
+        }
+        av_freep(&r->net.arena);av_free(gpu.input);
+    }
+    av_free(r);av_frame_free(&a);av_frame_free(&b);
 }
 
 static void check_expansion(void){
@@ -240,7 +273,7 @@ static void check_fast(int quality,int count){
 
 int main(int argc,char **argv){
     assert(argc==3);
-    check_search();check_adaptive_sampling();check_expansion();check_fast_prepare();
+    check_search();check_reflected_input();check_adaptive_sampling();check_expansion();check_fast_prepare();
     int flags=av_get_cpu_flags();
     if(flags&AV_CPU_FLAG_AVX2){
         av_force_cpu_flags(flags&~AV_CPU_FLAG_AVX2);

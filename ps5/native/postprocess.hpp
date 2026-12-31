@@ -2,6 +2,7 @@
 // Both decoders pass through this stage after processing the EL and RPU.
 #pragma once
 #include "motion.hpp"
+#include "fel.hpp"
 #include "playback_stats.h"
 #include "pp_frame.h"
 #include "evo_dovi.h"
@@ -64,16 +65,24 @@ static AVFrame *plz_snapshot(plz_post *s,const pp_frame *src){
         if(av_frame_get_buffer(f,32)<0){av_frame_free(slot);return NULL;}
     }
     if(av_frame_make_writable(f)<0)return NULL;
-    for(int c=0;c<(nv?1:3);c++)for(int y=0;y<(h>>!!c);y++)
-        memcpy(f->data[c]+y*f->linesize[c],src->planes[c]+(ptrdiff_t)y*src->strides[c],bytes*(w>>!!c));
-    if(nv)for(int y=0;y<h/2;y++){
-        const uint8_t *uv=src->planes[1]+(ptrdiff_t)y*src->strides[1];
-        uint8_t *u=f->data[1]+y*f->linesize[1],*v=f->data[2]+y*f->linesize[2];
-        if(ten){
-            const uint16_t *p=(const uint16_t*)uv;
-            for(int x=0;x<w/2;x++){((uint16_t*)u)[x]=p[2*x];((uint16_t*)v)[x]=p[2*x+1];}
-        }else{
-            for(int x=0;x<w/2;x++){u[x]=uv[2*x];v[x]=uv[2*x+1];}
+    if(nv && ten){
+        plz_main10_view view={src->planes[0],src->planes[1],src->strides[0],src->strides[1],NULL,0};
+        for(int y=0;y<h;y+=2)plz_read_main10_pair(&view,f,y);
+    }else{
+        for(int c=0;c<(nv?1:3);c++)for(int y=0;y<(h>>!!c);y++)
+            memcpy(f->data[c]+y*f->linesize[c],src->planes[c]+(ptrdiff_t)y*src->strides[c],bytes*(w>>!!c));
+        if(nv)for(int y=0;y<h/2;y++){
+            const uint8_t *uv=src->planes[1]+(ptrdiff_t)y*src->strides[1];
+            uint8_t *u=f->data[1]+y*f->linesize[1],*v=f->data[2]+y*f->linesize[2];
+            int x=0;
+            for(;x+16<=w/2;x+=16){
+                __m128i lo=_mm_loadu_si128((const __m128i*)(uv+2*x));
+                __m128i hi=_mm_loadu_si128((const __m128i*)(uv+2*x+16));
+                __m128i mask=_mm_set1_epi16(255);
+                _mm_storeu_si128((__m128i*)(u+x),_mm_packus_epi16(_mm_and_si128(lo,mask),_mm_and_si128(hi,mask)));
+                _mm_storeu_si128((__m128i*)(v+x),_mm_packus_epi16(_mm_srli_epi16(lo,8),_mm_srli_epi16(hi,8)));
+            }
+            for(;x<w/2;x++){u[x]=uv[2*x];v[x]=uv[2*x+1];}
         }
     }
     f->color_trc=src->color_trc;

@@ -54,6 +54,10 @@ class Runtime {
   AgcQueue queue_ = nullptr;
   plzanvil::Pipeline pipeline_;
   Session session_;
+  // One packed model per runtime. Changing Fast resolution rebuilds the
+  // queue resources but does not need to read the same weights from disk.
+  const plz_spec* cachedSpec_ = nullptr;
+  void* weights_ = nullptr;
   unsigned clients_ = 0;
   bool disabled_ = false;
 
@@ -123,21 +127,25 @@ class Runtime {
     if (!spec) return false;
     const auto layout = plzanvil::Layout::plan(*spec, width, height, 256);
     if (!layout.bytes) return false;
-    const char* modelName = quality == 1 ? "anvil-s.bin" : "anvil-m.bin";
-    void* weights = nullptr;
-    size_t weightBytes = 0;
-    if (!readAsset(modelName, size_t(spec->floats) * sizeof(float), &weights, &weightBytes) ||
-        weightBytes != size_t(spec->floats) * sizeof(float)) {
-      std::free(weights);
-      return false;
+    const size_t weightBytes = size_t(spec->floats) * sizeof(float);
+    if (cachedSpec_ != spec) {
+      const char* modelName = quality == 1 ? "anvil-s.bin" : "anvil-m.bin";
+      void* weights = nullptr;
+      size_t length = 0;
+      if (!readAsset(modelName, weightBytes, &weights, &length) || length != weightBytes) {
+        std::free(weights);
+        return false;
+      }
+      std::free(weights_);
+      weights_ = weights;
+      cachedSpec_ = spec;
     }
     AgcBufferDesc desc = AGC_BUFFER_DESC_INIT;
     desc.usage = AGC_BUFFER_USAGE_STORAGE_BIT;
     desc.flags = AGC_BUFFER_CREATE_UPLOAD_BIT;
     desc.size = weightBytes;
     int32_t result = agcCreateBuffer(device_, &desc, &session_.model);
-    if (result == AGC_OK) result = agcWriteBuffer(session_.model, 0, weights, weightBytes);
-    std::free(weights);
+    if (result == AGC_OK) result = agcWriteBuffer(session_.model, 0, weights_, weightBytes);
     if (result != AGC_OK) return false;
     desc.flags = AGC_BUFFER_CREATE_UPLOAD_BIT | AGC_BUFFER_CREATE_READBACK_BIT;
     desc.size = layout.bytes;
@@ -191,6 +199,11 @@ class Runtime {
     std::lock_guard<std::mutex> guard(mutex_);
     if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
     if (!ensureDevice()) return PLZ_REFINE_UNAVAILABLE;
+    // Do not publish smaller buffers with the previous dimensions when
+    // draining the old queue or preparing the new session fails.
+    int ready = ensureSession(quality, width, height, deadline, now);
+    if (ready != PLZ_REFINE_APPLIED) return ready;
+    if (deadline && now() >= deadline) return PLZ_REFINE_DEADLINE;
     size_t inputBytes = size_t(width) * height * 8 * sizeof(float);
     size_t outputBytes = size_t(width) * height * 4 * sizeof(float);
     if (frame->width != width || frame->height != height || !frame->input || !frame->output) {
@@ -205,8 +218,6 @@ class Runtime {
       frame->input = static_cast<float*>(input);
       frame->output = static_cast<float*>(output);
     }
-    int ready = ensureSession(quality, width, height, deadline, now);
-    if (ready != PLZ_REFINE_APPLIED) return ready;
     frame->quality = quality;
     frame->width = width;
     frame->height = height;
@@ -232,6 +243,11 @@ class Runtime {
     if (self) {
       std::lock_guard<std::mutex> guard(self->mutex_);
       if (self->clients_) --self->clients_;
+      if (!self->clients_) {
+        std::free(self->weights_);
+        self->weights_ = nullptr;
+        self->cachedSpec_ = nullptr;
+      }
       if (!self->clients_ && self->closeSession(100000000)) {
         if (self->pipeline_.get()) self->pipeline_.close();
         if (self->queue_ && agcDestroyQueue(self->queue_) == AGC_OK) self->queue_ = nullptr;

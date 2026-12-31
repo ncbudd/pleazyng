@@ -75,6 +75,8 @@ static int plz_box_contribution(const AVFrame *f,int c,int x,int y,int factor,in
     if(w>size)w=size;
     if(h>size)h=size;
     const uint8_t *row=f->data[c]+(y>>sub)*stride+(x>>sub)*(1+ten);
+    if(v.confidence==256 && (dx || dy))
+        return 256*plz_box(row+dy*stride+dx*(1+ten),stride,w,h,ten);
     int still=plz_box(row,stride,w,h,ten);
     int warp=v.confidence && (dx || dy)?plz_box(row+dy*stride+dx*(1+ten),stride,w,h,ten):still;
     return still*(256-v.confidence)+warp*v.confidence;
@@ -110,8 +112,9 @@ static void plz_align(plz_refinement *r,const AVFrame *f,int side,float kr,float
         float *input=gpu?gpu->input+(size_t)row*width*8:
             (side<0?plz_anvil_write_row(&r->net,0,row,6):plz_anvil_row(&r->net,0,row))+6;
         if(side>0)input+=3;
-        for(int col=0;col<width;col++){
-            int x=plz_reflect(col,cols)*factor,y=plz_reflect(row,rows)*factor;
+        int y=plz_reflect(row,rows)*factor;
+        for(int col=0;col<cols;col++){
+            int x=col*factor;
             plz_flow v=r->field[(y/16)*pitch+x/16];
             int value[3];
             for(int c=0;c<3;c++){
@@ -139,6 +142,12 @@ static void plz_align(plz_refinement *r,const AVFrame *f,int side,float kr,float
             pixel[1]=plz_unit((l-kr*red-kb*blue)/(1-kr-kb));
             pixel[2]=plz_unit(blue);
         }
+        // Reflection happens after motion alignment. Reuse the exact RGB
+        // sample, including the two zero lanes after the second GPU triplet.
+        int step=gpu?8:6;
+        for(int col=cols;col<width;col++)
+            memcpy(input+col*step,input+plz_reflect(col,cols)*step,
+                   (gpu && side>0?5:3)*sizeof(float));
     }
 }
 
@@ -160,6 +169,31 @@ static void plz_prepare_pair(void *arg,int job,int jobs){
     int first=p->first+p->count*job/jobs,end=p->first+p->count*(job+1)/jobs;
     plz_align(p->r,p->a,-1,p->kr,p->kb,p->yscale,p->cscale,p->black,first,end,p->gpu,p->factor);
     plz_align(p->r,p->b, 1,p->kr,p->kb,p->yscale,p->cscale,p->black,first,end,p->gpu,p->factor);
+}
+
+// Once all workers finish, whole-frame graphs can copy the reflected
+// bottom rows. Streaming CPU strips still sample their own padding because
+// earlier rows may already have been recycled.
+static void plz_prepare_input(plz_refine_job *p){
+    plz_anvil *net=&p->r->net;
+    int rows=(p->a->height+p->factor-1)/p->factor;
+    int height=p->gpu?p->gpu->height:net->h;
+    if(p->first || p->count!=height || rows>=height){
+        plz_anvil_phase(net,plz_prepare_pair,p,p->count);
+        return;
+    }
+    p->count=rows;
+    plz_anvil_phase(net,plz_prepare_pair,p,rows);
+    p->count=height;
+    for(int y=rows;y<height;y++){
+        int src=plz_reflect(y,rows);
+        if(p->gpu){
+            size_t pitch=(size_t)p->gpu->width*8;
+            memcpy(p->gpu->input+y*pitch,p->gpu->input+src*pitch,pitch*sizeof(float));
+        }else{
+            memcpy(plz_anvil_row(net,0,y),plz_anvil_row(net,0,src),net->lines[0].pitch*sizeof(float));
+        }
+    }
 }
 
 // A job owns whole pairs of rows, including the shared chroma samples.
@@ -336,7 +370,7 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
         if(!r->net.pool && m->height>=480)
             avpriv_slicethread_create(&r->net.pool,&r->net,plz_anvil_rows,NULL,8);
         job.count=ph;
-        plz_anvil_phase(&r->net,plz_prepare_pair,&job,ph);
+        plz_prepare_input(&job);
         if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
         int result=gpu->run(gpu,deadline,av_gettime_relative);
         if(plz_anvil_expired(deadline) || result==PLZ_REFINE_DEADLINE)return PLZ_REFINE_DEADLINE;
@@ -348,7 +382,7 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
         if(plz_anvil_expired(deadline))return PLZ_REFINE_DEADLINE;
         const int *begin=r->net.stop[step-1],*end=r->net.stop[step];
         job.first=begin[0];job.count=end[0]-job.first;
-        plz_anvil_phase(&r->net,plz_prepare_pair,&job,job.count);
+        plz_prepare_input(&job);
         if(!plz_anvil_run(&r->net,step,deadline) || plz_anvil_expired(deadline))
             return PLZ_REFINE_DEADLINE;
         int last=r->net.output;

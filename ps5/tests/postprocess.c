@@ -77,7 +77,29 @@ static void test_surface(int width,int height,int trc,int dovi){
     plz_post_reset(&p);
     av_free(y);av_free(uv);
 }
+static void check_snapshot(void){
+    plz_post p={0};
+    for(int ten=0;ten<=1;ten++)for(int width=32;width<=66;width+=2){
+        int stride=(width+6)*(1+ten);
+        pp_frame src={.width=width,.height=34,.format=ten?PP_FRAME_NV12_10:PP_FRAME_NV12,
+                      .strides={stride,stride}};
+        uint8_t data[2][34*144];
+        for(int c=0;c<2;c++){
+            src.planes[c]=data[c];
+            for(int y=0;y<(34>>c);y++)for(int x=0;x<stride;x++)
+                data[c][stride*y+x]=(uint8_t)(x*73+y*39+c*113);
+        }
+        AVFrame *copy=plz_snapshot(&p,&src);assert(copy);
+        for(int c=0;c<3;c++)for(int y=0;y<(34>>!!c);y++)for(int x=0;x<(width>>!!c);x++){
+            const uint8_t *expected=data[!!c]+stride*y+(c?2*x+c-1:x)*(1+ten);
+            assert(!memcmp(expected,copy->data[c]+y*copy->linesize[c]+x*(1+ten),1+ten));
+        }
+    }
+    plz_post_reset(&p);
+}
+
 int main(int argc,char **argv){
+    check_snapshot();
     assert(argc==2);model_path=argv[1];
     plz_post timed={.motion={.quality=1},.midpoint_us=40000,.interval_us=41667};
     plz_measure(&timed,3840,2160);
