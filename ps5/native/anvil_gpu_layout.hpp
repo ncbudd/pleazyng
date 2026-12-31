@@ -143,11 +143,15 @@ struct Layout {
             if(offset>std::numeric_limits<size_t>::max()-next.bytes())return {};
             next.offset=offset;
             layout.bytes=std::max(layout.bytes,next.offset+next.bytes());
-            auto after=std::upper_bound(placed.begin(),placed.begin()+count,id,[&](int a,int b){
-                return layout.tensors[a].offset<layout.tensors[b].offset;
-            });
-            std::move_backward(after,placed.begin()+count,placed.begin()+count+1);
-            *after=id;
+            // Keep equal offsets in placement order. At most 49 tensors
+            // are live in the plan, so shift directly in the bounded array.
+            if(count>=maxTensors)return {};
+            int insert=count;
+            while(insert>0 && layout.tensors[placed[insert-1]].offset>offset){
+                placed[insert]=placed[insert-1];
+                --insert;
+            }
+            placed[insert]=id;
             ++count;
         }
         return layout;
