@@ -31,11 +31,13 @@ static void run(AgcDevice device,AgcQueue queue,AgcComputePipeline pipeline,
     AgcBufferDesc desc=AGC_BUFFER_DESC_INIT;
     desc.usage=AGC_BUFFER_USAGE_STORAGE_BIT;
     desc.flags=AGC_BUFFER_CREATE_UPLOAD_BIT;
-    weights.resize(plzanvil::modelBufferBytes(spec));
-    desc.size=weights.size();
+    std::vector<float> src(spec.floats),packed(layout.modelBytes/sizeof(float));
+    std::memcpy(src.data(),weights.data(),weights.size());
+    layout.packWeights(spec,src.data(),packed.data());
+    desc.size=layout.modelBytes;
     AgcBuffer model=nullptr,arena=nullptr;
     CHECK(agcCreateBuffer(device,&desc,&model));
-    CHECK(agcWriteBuffer(model,0,weights.data(),weights.size()));
+    CHECK(agcWriteBuffer(model,0,packed.data(),layout.modelBytes));
     desc.flags|=AGC_BUFFER_CREATE_READBACK_BIT;
     desc.size=layout.bytes;
     CHECK(agcCreateBuffer(device,&desc,&arena));

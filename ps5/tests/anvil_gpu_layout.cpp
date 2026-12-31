@@ -3,6 +3,7 @@
 #include "anvil_graph.hpp"
 #include <cassert>
 #include <cstdio>
+#include <vector>
 
 using plzanvil::Layout;
 
@@ -22,9 +23,12 @@ static void check(const plz_spec& spec,int w,int h,size_t alignment){
         const auto& l=spec.layers[i];
         if(i<layout.passes){
             const auto step=layout.dispatch(l);
-            assert(step.groups[0]==(w/l.w+63)/64);
+            const bool tile=l.k==3 && l.stride==1 && l.ic>=16 && i<spec.count-2;
+            assert(bool(step.params[2][3]&8)==tile);
+            assert(step.params[2][2]==layout.weightOffset[l.dst]);
+            assert(step.groups[0]==(tile?(w/l.w+31)/32:(w/l.w+63)/64));
             assert(step.groups[1]==(l.oc+15)/16);
-            assert(step.groups[2]==h/l.h);
+            assert(step.groups[2]==(tile?(h/l.h+1)/2:h/l.h));
         }
         last[l.src]=i+1;
         if(l.skip>=0)last[l.skip]=i+1;
@@ -53,9 +57,53 @@ static void check(const plz_spec& spec,int w,int h,size_t alignment){
     }
 }
 
+static void checkPacking(const plz_spec& spec){
+    const auto layout=Layout::plan(spec,112,96,16);
+    assert(layout.modelBytes%16==0 && layout.modelBytes>sizeof(float)*spec.floats);
+    std::vector<float> src(spec.floats),packed(layout.modelBytes/sizeof(float)+1,-1.f);
+    // A unit impulse maps to the outer product of two columns of G.
+    constexpr float G[4][3]={{1,0,0},{.5f,.5f,.5f},{.5f,-.5f,.5f},{0,0,1}};
+    for(int i=0;i<spec.count;i++){
+        const auto& l=spec.layers[i];
+        for(int o=0;o<l.oc;o++){
+            src[l.weights+o]=float(i*100+o);
+            for(int c=0;c<l.ic;c++){
+                int tap=(c+o+i)%(l.k*l.k);
+                int index=l.k==1?o*l.ic+c:((o/16*l.k*l.k+tap)*l.ic+c)*16+o%16;
+                src[l.weights+l.oc+index]=float(1+o*l.ic+c);
+            }
+        }
+    }
+    layout.packWeights(spec,src.data(),packed.data());
+    size_t offset=0;
+    for(int i=0;i<spec.count;i++){
+        const auto& l=spec.layers[i];
+        assert(size_t(layout.weightOffset[l.dst])==offset);
+        const float* data=packed.data()+offset;
+        const float* raw=src.data()+l.weights;
+        if(!layout.winograd[l.dst]){
+            int count=l.oc*(1+l.ic*l.k*l.k);
+            assert(std::equal(raw,raw+count,data));
+            offset+=count;
+            continue;
+        }
+        assert(std::equal(raw,raw+l.oc,data));
+        data+=l.oc;
+        for(int o=0;o<l.oc;o++)for(int c=0;c<l.ic;c++){
+            int tap=(c+o+i)%9;
+            for(int x=0;x<4;x++)for(int y=0;y<4;y++){
+                int index=(((o/16*(l.ic/4)+c/4)*16+x*4+y)*4+c%4)*16+o%16;
+                assert(data[index]==(1+o*l.ic+c)*G[x][tap%3]*G[y][tap/3]);
+            }
+        }
+        offset+=l.oc*(1+16*l.ic);
+    }
+    assert(offset+2==packed.size() && packed[offset]==0 && packed.back()==-1);
+}
+
 int main(){
     for(const auto* spec:{&plz_s,&plz_m}){
-        assert(plzanvil::modelBufferBytes(*spec)==sizeof(float)*(spec->floats+1));
+        checkPacking(*spec);
         std::array<plz_layer,Layout::maxTensors> layers{};
         std::copy_n(spec->layers,spec->count,layers.begin());
         const plz_spec shifted{layers.data(),spec->count,spec->floats};

@@ -16,7 +16,7 @@
 #endif
 
 namespace {
-bool readAsset(const char* name, size_t limit, void** bytes, size_t* size, size_t padded = 0) {
+bool readAsset(const char* name, size_t limit, void** bytes, size_t* size) {
   char path[512];
   int length = std::snprintf(path, sizeof(path), "%s/%s", PLZ_ANVIL_ASSET_ROOT, name);
   if (length < 0 || size_t(length) >= sizeof(path)) return false;
@@ -26,7 +26,7 @@ bool readAsset(const char* name, size_t limit, void** bytes, size_t* size, size_
   if (std::fseek(file, 0, SEEK_END) == 0) {
     long end = std::ftell(file);
     if (end > 0 && size_t(end) <= limit && std::fseek(file, 0, SEEK_SET) == 0) {
-      void* data = padded ? std::calloc(1, std::max(padded, size_t(end))) : std::malloc(size_t(end));
+      void* data = std::malloc(size_t(end));
       if (data && std::fread(data, 1, size_t(end), file) == size_t(end)) {
         *bytes = data;
         *size = size_t(end);
@@ -141,17 +141,24 @@ class Runtime {
     const auto layout = plzanvil::Layout::plan(*spec, width, height, 256);
     if (!layout.bytes) return false;
     const size_t weightBytes = size_t(spec->floats) * sizeof(float);
-    const size_t uploadBytes = plzanvil::modelBufferBytes(*spec);
+    const size_t uploadBytes = layout.modelBytes;
     if (cachedSpec_ != spec) {
       const char* modelName = quality == 1 ? "anvil-s.bin" : "anvil-m.bin";
       void* weights = nullptr;
       size_t length = 0;
-      if (!readAsset(modelName, weightBytes, &weights, &length, uploadBytes) || length != weightBytes) {
+      if (!readAsset(modelName, weightBytes, &weights, &length) || length != weightBytes) {
         std::free(weights);
         return false;
       }
+      float* packed = static_cast<float*>(std::malloc(uploadBytes));
+      if (!packed) {
+        std::free(weights);
+        return false;
+      }
+      layout.packWeights(*spec, static_cast<const float*>(weights), packed);
+      std::free(weights);
       std::free(weights_);
-      weights_ = weights;
+      weights_ = packed;
       cachedSpec_ = spec;
     }
     AgcBufferDesc desc = AGC_BUFFER_DESC_INIT;

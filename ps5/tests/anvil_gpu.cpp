@@ -354,11 +354,14 @@ int main(int argc,char **argv){
         std::ifstream file(argv[i+2],std::ios::binary);
         require(bool(file.read(reinterpret_cast<char *>(weights.data()),weights.size()*sizeof(float))) &&
                 file.peek()==std::char_traits<char>::eof(),"Invalid packed ANVIL weights");
-        weights.resize(plzanvil::modelBufferBytes(spec)/sizeof(float));
+        const auto layout=plzanvil::Layout::plan(spec,112,96,256);
+        require(layout.bytes>0,"Invalid model layout");
+        std::vector<float> packed(layout.modelBytes/sizeof(float));
+        layout.packWeights(spec,weights.data(),packed.data());
         GLuint buffer=0;
         glGenBuffers(1,&buffer);
         glBindBuffer(GL_SHADER_STORAGE_BUFFER,buffer);
-        glBufferData(GL_SHADER_STORAGE_BUFFER,weights.size()*sizeof(float),weights.data(),GL_STATIC_DRAW);
+        glBufferData(GL_SHADER_STORAGE_BUFFER,layout.modelBytes,packed.data(),GL_STATIC_DRAW);
         struct Context {GLuint program,weights;const plz_spec *spec;const char *modelPath;}
             ctx{program,buffer,&spec,argv[i+2]};
         std::vector<float> src(112*96*6),dst(112*96*3);

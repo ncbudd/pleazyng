@@ -8,12 +8,6 @@
 #include <limits>
 
 namespace plzanvil {
-// The packed file ends in RGB triples. The last shader load still reads
-// a whole vec4, so include its unused lane in uploads and descriptor ranges.
-inline size_t modelBufferBytes(const plz_spec& spec){
-    return ((size_t(spec.floats)+3)&~size_t(3))*sizeof(float);
-}
-
 struct Tensor {
     int w=0,h=0,channels=0;
     size_t offset=0;
@@ -37,6 +31,53 @@ struct Layout {
     std::array<Tensor,maxTensors> tensors{};
     size_t bytes=0;
 
+    // GPU weights are packed once per model. Keep the disk layout intact
+    // for CPU fallback. The final RGB projection loads a padded vec4.
+    size_t modelFloats=0;
+    std::array<int,maxTensors> weightOffset{};
+    std::array<bool,maxTensors> winograd{};
+    size_t modelBytes=0;
+
+    // F(2x2, 3x3) uses G g G^T. Within each output block, group four
+    // inputs together and store all 16 transform positions column first.
+    void packWeights(const plz_spec& graph,const float* src,float* out)const{
+        for(int i=0;i<graph.count;i++){
+            const auto& l=graph.layers[i];
+            const float* filter=src+l.weights;
+            float* dst=out+weightOffset[l.dst];
+            if(!winograd[l.dst]){
+                std::copy_n(filter,l.oc*(1+l.k*l.k*l.ic),dst);
+                continue;
+            }
+            std::copy_n(filter,l.oc,dst);
+            filter+=l.oc;
+            dst+=l.oc;
+            auto transform=[](float a,float b,float c,float* v){
+                v[0]=a;
+                v[1]=(a+b+c)*0.5f;
+                v[2]=(a-b+c)*0.5f;
+                v[3]=c;
+            };
+            for(int block=0;block<l.oc/16;block++)for(int ic=0;ic<l.ic;ic++)for(int o=0;o<16;o++){
+                const int stride=l.ic*16;
+                const float* g=filter+block*9*stride+ic*16+o;
+                float rows[3][4];
+                for(int y=0;y<3;y++)
+                    transform(g[3*y*stride],g[(3*y+1)*stride],g[(3*y+2)*stride],rows[y]);
+                for(int x=0;x<4;x++){
+                    float col[4];
+                    transform(rows[0][x],rows[1][x],rows[2][x],col);
+                    for(int y=0;y<4;y++){
+                        int pos=(block*l.ic+ic/4*4)*16+(x*4+y)*4+ic%4;
+                        dst[pos*16+o]=col[y];
+                    }
+                }
+            }
+        }
+        std::fill(out+modelFloats,
+                  out+modelBytes/sizeof(float),0.f);
+    }
+
     int passes=0;
     bool fused=false;
     Dispatch dispatch(const plz_layer& layer)const{
@@ -45,13 +86,14 @@ struct Layout {
         // The final convolution still uses its 16-channel shape for the
         // residual, but only packed RGB leaves the workgroup.
         const bool project=fused && layer.dst==passes;
+        const bool tile=winograd[layer.dst];
         return {{layer.src,layer.skip>=0?layer.skip:layer.src,layer.dst+int(project)},
                 // Schedule the channel blocks of each row together so they
                 // can reuse source samples before the next row is read.
-                {(dst.w+63)/64,(dst.channels+15)/16,dst.h},
+                {tile?(dst.w+31)/32:(dst.w+63)/64,(dst.channels+15)/16,tile?(dst.h+1)/2:dst.h},
                 {{{src.w,src.h,src.channels,src.blocks()},
                   {dst.w,dst.h,dst.channels,dst.blocks()},
-                  {layer.k,layer.stride,layer.weights,(layer.skip>=0?1:0)|(layer.relu?2:0)|(project?4:0)}}}};
+                  {layer.k,layer.stride,weightOffset[layer.dst],(tile?8:0)|(layer.skip>=0?1:0)|(layer.relu?2:0)|(project?4:0)}}}};
     }
 
     // A layer reads both input ranges until its destination is written.
@@ -90,6 +132,14 @@ struct Layout {
                 }
             }
             if(size_t(l.weights)+l.oc+size_t(l.k)*l.k*l.ic*l.oc>size_t(graph.floats))return {};
+            // Preserve the original filters in the first and final layers,
+            // including the combined convolution and RGB projection.
+            bool tile=l.k==3 && l.stride==1 && l.ic>=16 && i<graph.count-1;
+            layout.winograd[i]=tile;
+            layout.weightOffset[i]=int(layout.modelBytes/sizeof(float));
+            size_t count=l.oc*(1+(tile?16:l.k*l.k)*l.ic);
+            layout.modelFloats=layout.weightOffset[i]+count;
+            layout.modelBytes+=((count+3)&~size_t(3))*sizeof(float);
             last[i]=i;
             last[l.src]=i;
             if(l.skip>=0){

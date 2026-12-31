@@ -362,11 +362,15 @@ timed run because a later layer can reuse the input range. At 3840 × 2160,
 the arena uses 1,518.75 MiB for either model, matching the peak simultaneously
 live tensor size at 256-byte alignment. This excludes weights, driver
 overhead and playback buffers. The shader shares input tiles in workgroup
-memory. Each lane reads weights directly and handles four pixels spaced
-16 positions apart on the hidden 3 × 3 layers. Adjacent lanes read
-consecutive input vectors and write consecutive pixels. The initial
-six-channel convolution uses its own kernel. Stride-one convolutions
-reuse one input span for all three horizontal taps. Stride-two convolutions
+memory. Interior stride-one 3 × 3 layers use Winograd F(2 × 2, 3 × 3).
+The loader transforms each filter once per model with G g Gᵀ. This
+expands nine coefficients to sixteen in the GPU buffer and leaves the
+bundled models and CPU fallback unchanged. Each lane takes a 4 × 4
+input patch, accumulates sixteen products per input and output channel
+instead of thirty-six, then reconstructs four pixels before adding the
+bias, skip and activation. Partial tiles use zero padding and mask stores.
+The six-channel input and final convolution retain direct filtering,
+including when RGB projection is fused. Stride-two convolutions
 share the right tap of each pixel with the left tap of the next, staging
 129 samples instead of 192 per 64-pixel span for each row and channel.
 Intermediate rows store each group of four channels contiguously across
@@ -434,14 +438,27 @@ fixture checks all 24,883,200 output values against the ordinary path.
 This still transfers fresh data every frame and requires about 285 MiB
 of additional buffer space. The default benchmark uses OpenGL 4.3.
 
-The GPU grid uses X for 64-pixel spans, Y for blocks of 16 output channels
-and Z for rows. This keeps channel blocks that read the same row close
-together. Build the shader and the dispatch code from the same revision.
-The stride-one filter now accumulates four input channels across the three
-horizontal taps before moving to the next four channels. Check numerical
+The GPU grid uses X and Z for 32 × 2 Winograd tiles or 64 × 1 direct
+tiles. Y selects blocks of 16 output channels. Build the shader and the
+dispatch code from the same revision. Flag 8 selects transformed weights
+and changes the dispatch geometry. Check numerical
 agreement against the ONNX and CPU references after any change to this
 order. For timing comparisons, alternate revisions on the same GPU to
 reduce the influence of changing clocks.
+
+At 3840 × 2160 on an RX 7900 XT, two 32-run comparisons against
+`d9cef8d53` used resident inputs and reversed the order on the second
+comparison. Times are milliseconds. Late counts combine both comparisons.
+
+| Model | Direct medians | Winograd medians | Winograd p95 | Late before → after (of 64) |
+| --- | --- | --- | --- | --- |
+| S | 48.55 / 49.08 | 44.81 / 44.96 | 45.89 / 45.98 | 58 → 55 |
+| M | 80.45 / 81.20 | 76.65 / 76.50 | 77.87 / 77.92 | 64 → 64 |
+
+Neither model sustained the 41.67 ms deadline. With fresh mapped input
+and host processing, eight 10-bit pairs measured 133.10 ms median for S
+and 167.35 ms for M. Both mapped outputs matched all 24,883,200 values
+of their ordinary GPU paths. These host results do not qualify PS5 playback.
 
 Full-resolution GPU playback prepares both motion-aligned RGB inputs in
 one pass. Each pair of adjacent pixels occupies three FP32 vectors. The
@@ -507,7 +524,7 @@ avoided staging buffers total 284.77 MiB. The arena itself is unchanged.
 The generic OpenAGC test checks mapped lifetime and synchronization.
 Use console measurements to evaluate bandwidth and cadence.
 
-The stride-one convolution stages aligned 64-pixel spans directly from
+The direct final convolution stages aligned 64-pixel spans directly from
 the input. The first two lanes load the left and right neighbours into
 slots 0 and 65. Only a partial span needs bounds checks for its centre
 pixels. The 128 × 64 fixture compares every output against the CPU across
