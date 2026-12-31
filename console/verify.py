@@ -36,6 +36,8 @@ def switch(nro, archive, version):
                      "player/source/fel.h", "player/source/video.c", "devkit/Dockerfile",
                      "pleazyng/LICENSE", "player/Makefile",
                      "player/source/midpoint.h", "player/source/motion_weights.hpp",
+                     "player/source/picture_timing.h", "player/source/soak.h",
+                     "player/source/measure.h", "player/source/grid_stats.h",
                      "player/source/motion_pacing.h", "player/source/fel_policy.h",
                      "player/source/pane_audio.h", "player/source/video_budget.h",
                      "player/source/game_avc.h", "player/source/game.c",

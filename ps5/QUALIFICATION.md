@@ -109,6 +109,16 @@ for reception. A rehearsal can exercise all five transactions in memory.
 
 Use **Save measurements** to write `pleazyng-playback.json` in the app data folder. Each save replaces the last export. The file contains numerical counters only. It covers the last observed ANVIL segment, the last grid and session-wide FEL counts, which may come from different titles. A decoder reset, resolution change or model change starts a fresh timing segment. Compare `totalUs` with `budgetUs` and inspect `late` and `aborted`. The `frames` count includes all measured ANVIL attempts. `aborted` counts attempts that kept the confidence midpoint after reaching the deadline. Pane `spanMs` and `longestGapMs` start at submission two to exclude initial surface allocation. Compare the span with `sourceSpanMs`, the difference in media timestamps between those same two submissions. Verify picture counts separately. A seek or timestamp discontinuity can invalidate a span comparison. Hidden panes and intentional pauses can affect the result.
 
+The foreground decoder and each grid pane report `cadenceWindows`,
+`minMilliFps` and `maxMilliFps`. Each window ends at the first original
+picture at least five seconds after its start. Grid timing starts at the
+second successful upload to exclude initial texture allocation. A 24 fps
+run alternating between 20 and 28 fps fails even when the total is exact.
+The checker allows 0.401 fps variation per window and requires enough
+windows to cover the measured span, allowing a final partial window.
+Older exports without window timing require a new measurement for this check.
+These counters measure decoder progress or uploads. They cannot verify scanout.
+
 In schema 1, `playerMode` is 0 for unobserved, 1 for HDR10, 2 for SDR after an unavailable HDR10 request, 3 for SDR with HDR disabled and 4 for normal SDR. `videoOutRange` is 0 for unknown, 1 for SDR and 2 for HDR. ANVIL `quality` is 1 for S, 2 for M, 3 for S Fast and 4 for M Fast. The `frames` count includes completed and aborted attempts. The separate `skipped` count covers eligible midpoints during recovery. The source dimensions are `width` and `height`. The padded inference dimensions are `graphWidth` and `graphHeight`. Inspect the TV independently for actual input signalling.
 
 The ANVIL provider counts record completed corrections. `gpuApplied` and

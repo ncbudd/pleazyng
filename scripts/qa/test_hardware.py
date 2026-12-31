@@ -123,15 +123,27 @@ class Counters(unittest.TestCase):
         data = dict(schema=1, displayWidth=3840, displayHeight=2160, felReconstructed=43201, felBase=0,
                     source=dict(width=3840, height=2160, frames=43201, fel=43201, midpoints=43200,
                                 corrections=43200, breaks=0, longestGapUs=41667, spanUs=1800000000,
-                                sourceSpanUs=1800000000), gridOverlapMs=1800000, panes=[
+                                sourceSpanUs=1800000000, cadenceWindows=360,
+                                minMilliFps=24000, maxMilliFps=24000), gridOverlapMs=1800000, panes=[
             dict(pane=i, width=3840, height=2160, decoded=44640, submitted=44640, native=0,
-                 directTextures=0, uhdSubmitted=44640, sourceBreaks=0, recovered=0, longestGapMs=45, spanMs=1859917, sourceSpanMs=1859917)
+                 directTextures=0, uhdSubmitted=44640, sourceBreaks=0, recovered=0, longestGapMs=45, spanMs=1859917,
+                 sourceSpanMs=1859917, cadenceWindows=370, minMilliFps=24000, maxMilliFps=24000)
             for i in range(1, 5)])
         self.assertFalse(hardware.ps5_counters(data, "grid"))
         self.assertTrue(hardware.ps5_counters(data, "grid", 30))
         self.assertTrue(hardware.ps5_counters(dict(data, gridOverlapMs=1799999), "grid"))
         with self.assertRaises(ValueError):
             hardware.ps5_counters(dict(data, gridOverlapMs=1860000), "grid")
+        for change in (dict(minMilliFps=20000, maxMilliFps=28000), dict(cadenceWindows=1),
+                       dict(cadenceWindows=372), dict(minMilliFps=24001)):
+            source = dict(data["source"], **change)
+            self.assertTrue(hardware.ps5_counters(dict(data, source=source), "fel"))
+            panes = [dict(data["panes"][0], **change), *data["panes"][1:]]
+            self.assertTrue(hardware.ps5_counters(dict(data, panes=panes), "grid"))
+        legacy_source = data["source"].copy()
+        for key in ("minMilliFps", "maxMilliFps", "cadenceWindows"):
+            del legacy_source[key]
+        self.assertTrue(hardware.ps5_counters(dict(data, source=legacy_source), "fel"))
         for change in (dict(uhdSubmitted=44639), dict(sourceBreaks=1)):
             panes = [dict(data["panes"][0], **change), *data["panes"][1:]]
             self.assertTrue(hardware.ps5_counters(dict(data, panes=panes), "grid"))
@@ -204,6 +216,7 @@ class Counters(unittest.TestCase):
 
     def test_single_player_throughput(self):
         timing = dict(schema=1, session=12345, minMilliFps=24000, maxMilliFps=24000,
+                      hevc4kMs=0, sampledPictures=[43200, 0, 0, 0], pictureStalls=[0]*4,
                       platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
                       fel4kMs=1800000, neural4kMs=0, grid4kMs=0, gridClock4kMs=0, dvClock4kMs=0)
         stats = dict(schema=1, session=12345, platform="xbox", error=0, width=3840, height=2160, profile=7, sourceFrames=43200,
@@ -233,6 +246,7 @@ class Counters(unittest.TestCase):
 
     def test_switch_continuous_routes(self):
         timing = dict(schema=1, session=12345, minMilliFps=24000, maxMilliFps=24000,
+                      hevc4kMs=0, sampledPictures=[43157, 0, 0, 0], pictureStalls=[0]*4,
                       platform="switch2", error=0, intervals=360, breaks=0, observedMs=1800000,
                       fel4kMs=1800000, neural4kMs=0, grid4kMs=0, gridClock4kMs=0, dvClock4kMs=0)
         stats = dict(schema=1, session=12345, platform="switch2", error=0, decoded=43161, shown=43157, dropped=0,
@@ -249,8 +263,39 @@ class Counters(unittest.TestCase):
         for key, value in [("midpoints", 1), ("seeks", 1), ("elapsedMs", 20000), ("midpointMisses", 2)]:
             self.assertTrue(hardware.check_single(dict(stats, **{key: value}), timing, "neural", 24000/1001))
 
+    def test_switch_hevc_continuity(self):
+        timing = dict(schema=1, session=44, minMilliFps=24000, maxMilliFps=24000, platform="switch2",
+                      error=0, intervals=360, breaks=0, observedMs=1800000, hevc4kMs=1800000,
+                      fel4kMs=0, neural4kMs=0, grid4kMs=0, gridClock4kMs=0, dvClock4kMs=0,
+                      sampledPictures=[43200, 0, 0, 0], pictureStalls=[0]*4)
+        stats = dict(schema=1, session=44, platform="switch2", error=0, decoded=43204, shown=43201,
+                     dropped=0, fel=0, rpuOnly=0, midpoints=0, midpointMisses=0, seeks=0, rebuffers=0,
+                     serverConverted=0, elapsedMs=1800010, hevcHardware=43201, hevcSoftware=0,
+                     displayQueried=1, hdrFormats=3, toneMapped=0)
+        def review(t=timing, s=stats):
+            return hardware.check_single(s, t, "hevc", 24, ["hevcHardware"])
+        self.assertFalse(review())
+        self.assertTrue(review(s=dict(stats, hevcHardware=43200, hevcSoftware=1)))
+        self.assertTrue(review(dict(timing, pictureStalls=[1, 0, 0, 0])))
+        self.assertTrue(review(dict(timing, sampledPictures=[43190, 0, 0, 0])))
+        self.assertTrue(review(dict(timing, sampledPictures=[43200, 1, 0, 0])))
+        for bad in ([True, 0, 0, 0], [0], [43201, 0, 0, 0], [-1, 0, 0, 0]):
+            with self.assertRaises(ValueError):
+                review(dict(timing, pictureStalls=bad))
+        for keys in ([], ["hevcHardware", "hevcSoftware"]):
+            with self.assertRaises(ValueError):
+                hardware.check_single(stats, timing, "hevc", 24, keys)
+        pq = dict(stats, hevcHardware=0, hevcSoftware=43201, baseTenBit=43201,
+                  hdrSwaps=43201, hdrSwapFailures=0, nativeHdr=43200, hdrFallbacks=0,
+                  toneMapped=1, unmappedTenBit=0)
+        self.assertFalse(hardware.check_single(pq, timing, "hevc", 24,
+                                               ["hevcSoftware", "nativeHdr", "baseTenBit"]))
+        legacy = {k: v for k, v in timing.items() if k not in ("sampledPictures", "pictureStalls", "hevc4kMs")}
+        self.assertTrue(review(legacy))
+
     def test_four_independent_panes(self):
         timing = dict(schema=1, session=12345, minMilliFps=24000, maxMilliFps=24000,
+                      hevc4kMs=0, sampledPictures=[43200]*4, pictureStalls=[0]*4,
                       platform="xbox", error=0, intervals=360, breaks=0, observedMs=1800000,
                       fel4kMs=0, neural4kMs=0, grid4kMs=1800000, gridClock4kMs=0, dvClock4kMs=0)
         stats = dict(width=3840, height=2160, profile=0, sourceFrames=43200, fel=0, rpuOnly=0,
@@ -289,16 +334,25 @@ class Counters(unittest.TestCase):
             hardware.check_grid(switch, timing)
         timing["platform"] = "switch2"
         self.assertEqual(hardware.check_grid(switch, timing), [])
+        # The writer can list panes in a different order than the sampler.
+        reordered = dict(switch, panes=list(reversed(switch["panes"])))
+        self.assertTrue(hardware.check_grid(reordered, dict(timing, sampledPictures=[43200,43180,43200,43200])))
+        gaps = hardware.check_grid(reordered, dict(timing, pictureStalls=[0,1,0,0]))
+        self.assertEqual(len(gaps), 1)
+        self.assertIn("pane 2 source picture gap", gaps[0])
         self.assertTrue(hardware.check_grid(switch, timing, require=["d3d11va"]))
-        requirements = ["hevcHardware", "nativeHdr", "baseTenBit"]
+        requirements = ["hevcSoftware", "nativeHdr", "baseTenBit"]
         self.assertTrue(hardware.check_grid(switch, timing, require=requirements))
         measured = dict(switch, hdrSwaps=43201, hdrSwapFailures=0, panes=[
-            dict(p, hevcHardware=43200, hevcSoftware=0, nativeHdr=43199, hdrFallbacks=0,
+            dict(p, hevcHardware=0, hevcSoftware=43200, nativeHdr=43199, hdrFallbacks=0,
                  tenBit=0, baseTenBit=43200, toneMapped=1, unmappedTenBit=0) for p in switch["panes"]])
         self.assertEqual(hardware.check_grid(measured, timing, require=requirements), [])
         for changes in (dict(hdrSwaps=43198), dict(hdrSwapFailures=1)):
             self.assertTrue(hardware.check_grid(dict(measured, **changes), timing, require=requirements))
-        for change in (dict(hevcHardware=43199, hevcSoftware=1), dict(hdrFallbacks=1)):
+        with self.assertRaises(ValueError):
+            impossible = [dict(p, hevcHardware=43200, hevcSoftware=0) for p in measured["panes"]]
+            hardware.check_grid(dict(measured, panes=impossible), timing)
+        for change in (dict(hevcSoftware=43199), dict(hdrFallbacks=1)):
             bad = [dict(p, **change) if p["index"] == 2 else p for p in measured["panes"]]
             issues = hardware.check_grid(dict(measured, panes=bad), timing, require=requirements)
             self.assertEqual(len(issues), 1)

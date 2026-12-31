@@ -22,6 +22,7 @@ Video *videoOpen(const char *path,""")
 
     copy(Path(__file__).with_name("pane_output.h"), src)
     copy(Path(__file__).with_name("grid_stats.h"), src)
+    copy(Path(__file__).with_name("measure.h"), src)
     copy(Path(__file__).with_name("pane_audio.h"), src)
     copy(Path(__file__).with_name("video_budget.h"), src)
     edit("video.c", '#include "fel_policy.h"', '#include "fel_policy.h"\n#include "video_budget.h"')

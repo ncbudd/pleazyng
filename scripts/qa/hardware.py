@@ -221,6 +221,9 @@ def reports(catalog):
             cases["main10"] += (". Disable Native HDR output, enable HDR to SDR and run counters with "
                                 "--expect hevcSoftware baseTenBit toneMapped. Repeat with Native HDR output on "
                                 "and --expect hevcSoftware baseTenBit nativeHdr. Verify HDMI independently.")
+            cases["hevc4k"] = ("Disable neural motion. Run the UHD HEVC Main feed for 31 minutes and check "
+                               "single --expect hevc --require hevcHardware. Repeat with the Main10 PQ feed "
+                               "and --require hevcSoftware baseTenBit nativeHdr. Verify HDMI separately.")
             cases["p7fel"] += " Run counters with --expect fel tenBit. Check SDR gradients through a seek."
             cases["feeds"] = ("In Audio and podcasts use X to open HTTPS /feed.xml and /podcast.xml separately. "
                               "Download both episodes. Stop, restart offline and play from the saved position. "
@@ -630,6 +633,11 @@ def counters(data, expect, *, pane=False):
         routed = data["toneMapped"] + native + unmapped
         if routed > frames or not unmapped <= data.get("baseTenBit", 0) <= routed:
             raise ValueError("Inconsistent Switch 2 HDR routes")
+        # The HEVC hardware trial is NV12 SDR only. A frame cannot
+        # simultaneously count as a Main10 or HDR software picture.
+        if data["hevcHardware"] + max(routed, data.get("tenBit", 0) + data.get("baseTenBit", 0),
+                                      data["fel"] + data["rpuOnly"]) > frames:
+            raise ValueError("Incompatible Switch 2 hardware HEVC and HDR counts")
         fallback = data.get("hdrFallbacks", 0)
         if fallback > frames - native or (fallback and not native):
             raise ValueError("Invalid HDR fallback count")
@@ -667,16 +675,29 @@ def edition_matrix(editions, reports):
     return results
 
 
-RUNS = {"fel": "fel4kMs", "neural": "neural4kMs", "grid": "grid4kMs",
+RUNS = {"hevc": "hevc4kMs", "fel": "fel4kMs", "neural": "neural4kMs", "grid": "grid4kMs",
         "grid-clock": "gridClock4kMs", "dv-clock": "dvClock4kMs"}
 
 
 def soak(data, route):
     device = data["platform"]
     fields = {"schema", "error", "intervals", "breaks", "observedMs", *RUNS.values()}
+    windows = {"sampledPictures", "pictureStalls"}
+    if not (windows | {"hevc4kMs"}).intersection(data):
+        # Read old reports for diagnostics. Combined checks need gap evidence.
+        fields.remove("hevc4kMs")
+        windows = set()
+    else:
+        for key in windows:
+            counts = data.get(key)
+            if not isinstance(counts, list) or len(counts) != 4 or any(
+                    type(n) is not int or not 0 <= n < 2**32 for n in counts):
+                raise ValueError("Invalid per-pane timing counters")
+        if any(stalls > pictures for stalls, pictures in zip(data["pictureStalls"], data["sampledPictures"])):
+            raise ValueError("More stalls than measured pictures")
     if "minMilliFps" in data or "maxMilliFps" in data:
         fields.update(("minMilliFps", "maxMilliFps"))
-    if device not in ("switch2", "xbox") or set(data) != fields | {"platform"} | session_fields(data) or data["schema"] != 1 or any(
+    if device not in ("switch2", "xbox") or set(data) != fields | windows | {"platform"} | session_fields(data) or data["schema"] != 1 or any(
             type(data[k]) is not int or not 0 <= data[k] < 2**63 for k in fields):
         raise ValueError("Invalid timed report")
     low, high = data.get("minMilliFps", 0), data.get("maxMilliFps", 0)
@@ -684,15 +705,15 @@ def soak(data, route):
         raise ValueError("Invalid sampled cadence")
     elapsed = data["observedMs"]
     if not 5000 * data["intervals"] <= elapsed <= 6500 * data["intervals"] or sum(
-            data[field] for field in RUNS.values()) > elapsed or data["error"] > 1:
+            data.get(field, 0) for field in RUNS.values()) > elapsed or data["error"] > 1:
         raise ValueError("Inconsistent sample duration or result")
-    absent = () if device == "xbox" else ("grid-clock", "dv-clock")
-    if route in absent or any(data[RUNS[field]] for field in absent):
+    absent = ("hevc",) if device == "xbox" else ("grid-clock", "dv-clock")
+    if route in absent or any(data.get(RUNS[field], 0) for field in absent):
         raise ValueError("Unsupported measurement for this device")
     issues = []
     if data["error"]:
         issues.append("playback ended with an error")
-    if data[RUNS[route]] < 1800000:
+    if data.get(RUNS[route], 0) < 1800000:
         issues.append("no continuous 30-minute UHD interval on this path")
     return issues
 
@@ -701,27 +722,45 @@ PROCESSING_REQUIREMENTS = ("fel", "gpu", "d3d11va", "hevcHardware", "hevcSoftwar
                      "nativeHdr", "baseTenBit", "tenBit", "toneMapped")
 
 
+def check_picture_window(timing, fps, index, total):
+    """Check only the pictures inside the common measurement window."""
+    if "sampledPictures" not in timing:
+        return ["missing source picture gap measurements"]
+    count = timing["sampledPictures"][index]
+    issues = []
+    if timing["pictureStalls"][index]:
+        issues.append("source picture gap over 250 ms or clock reversal")
+    if count > total or abs(count - timing["observedMs"] * fps / 1000) > 2:
+        issues.append("picture count outside measured cadence")
+    return issues
+
+
 def check_single(data, timing, route, fps=24, require=()):
     """Require both a continuous measured interval and full-session picture evidence."""
-    if route not in ("fel", "neural") or type(fps) not in (int, float) or not 19 <= fps <= 61:
+    if route not in ("fel", "neural", "hevc") or type(fps) not in (int, float) or not 19 <= fps <= 61:
         raise ValueError("Invalid single-player test or frame rate")
     if data["platform"] != timing["platform"]:
         raise ValueError("Different counter and timing platforms")
     device = data["platform"]
     issues = soak(timing, route) + check_pair(data, timing, fps)
-    features = ["fel" if route == "fel" else "midpoints"]
+    if route == "hevc" and len({"hevcHardware", "hevcSoftware"}.intersection(require)) != 1:
+        raise ValueError("Select exactly one HEVC decoder with --require hevcHardware or hevcSoftware")
+    features = [] if route == "hevc" else ["fel" if route == "fel" else "midpoints"]
     for key in require:
         if key not in PROCESSING_REQUIREMENTS:
             raise ValueError("Unknown processing requirement")
         if key not in features:
             features.append(key)
     issues.extend(counters(data, features))
-    duration = timing[RUNS[route]]
-    if timing["breaks"]:
+    duration = timing.get(RUNS[route], 0)
+    if timing["breaks"] or timing["observedMs"] != duration:
         issues.append("timing interrupted during this session")
-    if any(timing[field] for name, field in RUNS.items() if name != route):
+    if any(timing.get(field, 0) for name, field in RUNS.items() if name != route):
         issues.append("other playback paths present")
     frames = data["shown"] if device == "switch2" else data["sourceFrames"]
+    issues.extend(check_picture_window(timing, fps, 0, frames))
+    if any(timing.get("sampledPictures", [])[1:]):
+        issues.append("other panes present during single playback")
     if device == "switch2":
         if data["elapsedMs"] < timing["observedMs"] or data["seeks"]:
             issues.append("invalid duration or seek during continuous playback")
@@ -751,6 +790,19 @@ def ps5_counters(data, route, fps=24, provider=None):
         if not isinstance(obj, dict) or any(type(obj.get(k)) is not int or not 0 <= obj[k] < 2**53 for k in fields):
             raise ValueError("Missing or invalid PS5 counters")
 
+    def cadence(obj, span_ms, label):
+        fields = ("cadenceWindows", "minMilliFps", "maxMilliFps")
+        if not any(k in obj for k in fields):
+            issues.append(f"{label} missing window timing")
+            return
+        integers(obj, fields)
+        count, low, high = (obj[k] for k in fields)
+        # A complete window ends at the first picture after five seconds.
+        # Allow one millisecond for independent endpoint rounding.
+        if (not count or count*5000 > span_ms+1 or count*5250+5000 < span_ms-1
+                or low > high or max(abs(low-fps*1000), abs(high-fps*1000)) > 401):
+            issues.append(f"{label} inconsistent or uneven window cadence")
+
     if provider is not None and (provider not in ("cpu", "gpu") or route not in ("neural", "neural-fast", "neural-pixel")):
         raise ValueError("Provider checks require a PS5 neural route and a CPU or GPU provider")
     integers(data, ("schema", "felReconstructed", "felBase", "displayWidth", "displayHeight"))
@@ -764,6 +816,7 @@ def ps5_counters(data, route, fps=24, provider=None):
         integers(source, ("width", "height", "frames", "fel", "midpoints", "corrections",
                           "breaks", "longestGapUs", "spanUs", "sourceSpanUs"))
         frames, span, media = source["frames"], source["spanUs"], source["sourceSpanUs"]
+        cadence(source, span//1000, "foreground")
         if (source["fel"] > frames or source["corrections"] > source["midpoints"]
                 or source["midpoints"] > max(0, frames-1) or source["longestGapUs"] > span):
             raise ValueError("Inconsistent foreground picture counts or timing")
@@ -855,6 +908,7 @@ def ps5_counters(data, route, fps=24, provider=None):
         index = pane["pane"]
         sent = pane["submitted"]
         span, source = pane["spanMs"], pane["sourceSpanMs"]
+        cadence(pane, span, f"pane {index}")
         if (not 1 <= index <= 4 or index in seen or pane["recovered"] > 1
                 or pane["directTextures"] > sent or pane["native"] > pane["decoded"]
                 or sent > pane["decoded"] or pane["longestGapMs"] > span):
@@ -962,6 +1016,8 @@ def check_grid(data, timing, fps=24, require=()):
                 issues.append(f"pane {index+1} inconsistent device picture counts")
             if "fel" in require and values["profile"] != 7:
                 issues.append(f"pane {index+1} wrong Dolby Vision profile")
+        for issue in check_picture_window(timing, fps, index, count):
+            issues.append(f"pane {index+1} {issue}")
         counts.append(count)
         if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
             raise ValueError("Invalid pane dimensions")
@@ -1012,7 +1068,7 @@ def main():
     single = commands.add_parser("single", help="Compare single-player processing counters with a continuous UHD run")
     single.add_argument("counters", type=Path)
     single.add_argument("timing", type=Path)
-    single.add_argument("--expect", choices=("fel", "neural"), required=True)
+    single.add_argument("--expect", choices=("fel", "neural", "hevc"), required=True)
     single.add_argument("--fps", type=float, required=True, help="Actual source cadence before interpolation")
     single.add_argument("--require", nargs="+", choices=PROCESSING_REQUIREMENTS, default=[])
     grid_check = commands.add_parser("grid", help="Review a four-pane UHD run against its timed report")
@@ -1071,7 +1127,7 @@ def main():
         timing = json.loads(args.timing.read_text(encoding="utf-8-sig"))
         issues = check_single(data, timing, args.expect, args.fps, args.require)
         print(json.dumps({"review": issues, "sourceFps": args.fps, "route": args.expect,
-                          "continuousMs": timing[RUNS[args.expect]], "physicalOutputVerified": False}, indent=2))
+                          "continuousMs": timing.get(RUNS[args.expect], 0), "physicalOutputVerified": False}, indent=2))
         return 2 if issues else 0
     elif args.action == "grid":
         panes = json.loads(args.panes.read_text(encoding="utf-8-sig"))

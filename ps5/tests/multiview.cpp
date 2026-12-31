@@ -60,7 +60,7 @@ static void recoverGrid(const char* clip,unsigned frames=48){
     assert(stalled && independent);
     for(auto& pane:grid.gridStats()){
         assert(pane.decoded==frames && pane.submitted==frames && !pane.sourceBreaks);
-        if(frames==144)assert(pane.uhdSubmitted==frames);
+        if(frames==144)assert(pane.uhdSubmitted==frames && pane.cadence.windows && pane.cadence.min_milli_fps);
     }
     grid.close();
 }

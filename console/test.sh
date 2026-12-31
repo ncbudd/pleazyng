@@ -51,10 +51,39 @@ assert grid["hdrSwaps"]==215 and grid["hdrSwapFailures"]==0
 assert grid["panes"][0]["hevcSoftware"]==90 and grid["panes"][0]["nativeHdr"]==89
 assert grid["panes"][1]["hevcHardware"]==100 and grid["panes"][1]["hdrFallbacks"]==1
 GRID
+cc -std=c11 -Wall -Wextra -Werror -pedantic -Iconsole/common console/tests/measure.c -o "$tmp/measure"
+"$tmp/measure" > "$tmp/windows.jsonl"
+python3 -B - "$tmp/windows.jsonl" <<'WINDOWS'
+import json, sys
+from scripts.qa import hardware
+with open(sys.argv[1]) as reports:
+    single, grid, panes, stalled, delayed = map(json.loads, reports)
+assert not hardware.soak(single, "hevc")
+assert single["sampledPictures"] == [43440, 0, 0, 0]
+assert not hardware.check_grid(panes, grid, require=["hevcHardware"])
+assert grid["sampledPictures"] == stalled["sampledPictures"] == [43200]*4
+assert stalled["pictureStalls"] == [0, 0, 1, 0]
+assert any("pane 3 source picture gap" in issue for issue in hardware.check_grid(delayed, stalled))
+print("Simulated 30-minute HEVC and grid reports passed. Pane 3 catch-up stall detected.")
+WINDOWS
 bash -n console/release.sh
 g++ -std=c++20 -Wall -Wextra -Werror -c console/xbox/test.cpp -o "$tmp/xbox-routes.o"
 $cpp -pthread console/tests/picture_stats.cpp -o "$tmp/picture-stats"
 "$tmp/picture-stats"
+$cpp -pthread console/xbox/soak_test.cpp -o "$tmp/xbox-soak"
+"$tmp/xbox-soak" > "$tmp/xbox.jsonl"
+python3 -B - "$tmp/xbox.jsonl" <<'XBOX'
+import json, sys
+from scripts.qa import hardware
+with open(sys.argv[1]) as reports:
+    fel, neural, grid, stalled, clock, dv = map(json.loads, reports)
+for report, route in zip((fel, neural, grid, clock, dv), ("fel", "neural", "grid", "grid-clock", "dv-clock")):
+    assert not hardware.soak(report, route) and not report["breaks"]
+assert grid["sampledPictures"] == stalled["sampledPictures"] == [43200]*4
+assert stalled["pictureStalls"] == [0, 0, 0, 1] and hardware.soak(stalled, "grid")
+assert not any(clock["sampledPictures"] + dv["sampledPictures"])
+print("Xbox embedded cadence, stall, system grid and Dolby Vision clock checks passed")
+XBOX
 echo "console capability probes passed host checks"
 python3 - "$tmp" <<'PY'
 import pathlib,sys,zipfile

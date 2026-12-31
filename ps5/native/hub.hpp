@@ -852,6 +852,10 @@ struct Hub {
         number(root.get(),"displayWidth",w);number(root.get(),"displayHeight",h);
         number(root.get(),"felReconstructed",pleazyng_fel_count(1));number(root.get(),"felBase",pleazyng_fel_count(0));
         plz_anvil_stats a{};
+        auto cadence=[&](cJSON *o,const plz_cadence& c){
+            number(o,"cadenceWindows",c.windows);
+            number(o,"minMilliFps",c.min_milli_fps);number(o,"maxMilliFps",c.max_milli_fps);
+        };
         plz_source_stats src{};
         if(pleazyng_source_sample(&src,&a)){
             auto *o=cJSON_CreateObject();
@@ -863,6 +867,7 @@ struct Hub {
             number(o,"breaks",src.breaks);number(o,"longestGapUs",src.longest);
             number(o,"spanUs",src.last-src.first);
             const uint64_t span=uint64_t(src.last_pts)-uint64_t(src.first_pts);
+            cadence(o,src.cadence);
             number(o,"sourceSpanUs",span<(UINT64_C(1)<<53)?span:0);
         }
         if(a.frames || a.unavailable){
@@ -893,6 +898,7 @@ struct Hub {
             number(o,"directTextures",s.direct);
             number(o,"uhdSubmitted",s.uhdSubmitted);number(o,"sourceBreaks",s.sourceBreaks);
             number(o,"recovered",s.recovered);number(o,"longestGapMs",s.longestGap);number(o,"spanMs",s.span);number(o,"sourceSpanMs",s.sourceSpan);
+            cadence(o,s.cadence);
         }
         saveMeasurements(root.get(),"pleazyng-playback.json");
     }

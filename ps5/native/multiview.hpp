@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "audio.hpp"
+#include "playback_stats.h"
 #include "rgba10.hpp"
 #ifdef PLZ_NATIVE_PANE
 #include "pane_surface.hpp"
@@ -52,6 +53,7 @@ class Mosaic {
         std::atomic<unsigned> decoded{0},nativeFrames{0};
         std::atomic<bool> recovered{false};
         int priming=0;
+        plz_cadence cadence{};
         long long lastVisit=0,publishedAt=0,lastUpload=0,longestGap=0,firstUpload=0;
         int64_t timestamp=0,firstSource=0,lastSource=0;
         double resume=0;
@@ -705,7 +707,7 @@ public:
         for(auto& f:feeds) if(f.worker.joinable())f.worker.join();
         for(auto& f:feeds){
             f.keepPictures=keepPictures;
-            f.viewed=f.version.load();f.lastVisit=0;f.priming=0;f.lastUpload=f.longestGap=f.firstUpload=0;
+            f.cadence={};f.viewed=f.version.load();f.lastVisit=0;f.priming=0;f.lastUpload=f.longestGap=f.firstUpload=0;
             f.timestamp=f.firstSource=f.lastSource=0;
             f.uhdSubmitted=f.sourceBreaks=f.direct=f.submitted=0;f.decoded=0;f.nativeFrames=0;f.recovered=false;f.pixelWidth=f.pixelHeight=0;
         }
@@ -744,6 +746,7 @@ public:
     struct Stats {int width,height;unsigned decoded,submitted,nativeFrames;bool recovered;long long longestGap,span,sourceSpan;
         unsigned direct,uhdSubmitted,sourceBreaks;
         long long firstUpload;
+        plz_cadence cadence;
     };
     // Measure the intersection on one monotonic clock. Only durations leave
     // the player. Four independent spans cannot establish concurrent playback.
@@ -766,7 +769,7 @@ public:
         auto& f=feeds[i];std::lock_guard<std::mutex> guard(f.lock);
         return {f.pixelWidth,f.pixelHeight,f.decoded.load(),f.submitted,f.nativeFrames.load(),f.recovered.load(),
                 f.longestGap,f.lastUpload-f.firstUpload,f.submitted>2?std::max<int64_t>(0,f.lastSource-f.firstSource):0,
-                f.direct,f.uhdSubmitted,f.sourceBreaks,f.firstUpload};
+                f.direct,f.uhdSubmitted,f.sourceBreaks,f.firstUpload,f.cadence};
     }
     void move(int delta){
         if(!active || !count)return;
@@ -866,6 +869,7 @@ public:
                 if(visit.direct())++f.direct;
 #endif
                 ++f.submitted;
+                if(f.submitted>=2)plz_cadence_tick(&f.cadence,f.lastVisit,f.submitted);
                 f.viewed=f.version.load();
                 f.visited.notify_one();
             }

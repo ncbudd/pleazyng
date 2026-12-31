@@ -153,6 +153,20 @@ to compare decoder paths. FFmpeg and ffprobe must be on PATH with about
 single 31-minute silent timeline. It exercises SDR cadence only. Use
 independent titles for multiview and real layered media for FEL.
 
+For Switch 2 single-player HEVC, turn off neural motion and play the UHD
+source directly without seeking. Use `--long hevc` and `/soak.mp4` for the
+8-bit hardware trial. For Main10, use `--grid pq` and open only
+`/grid-1.mp4` with native HDR enabled. Save both reports after each run in
+separate directories. Run the corresponding check in each directory.
+
+```sh
+python3 hardware.py single last-playback.json last-soak.json --expect hevc --fps 24 --require hevcHardware
+python3 hardware.py single last-playback.json last-soak.json --expect hevc --fps 24 --require hevcSoftware baseTenBit nativeHdr
+```
+
+The hardware trial accepts NV12 SDR. The Main10 test checks software decode
+and the HDR compositor. Verify HDMI output separately.
+
 For a repeatable multiview run, use the same server command with
 `--grid h264`, `--grid hevc` or `--grid pq` in place of `--long hevc`.
 The PQ option needs FFmpeg with zscale and a 10-bit libx265 encoder.
@@ -216,7 +230,15 @@ capabilities → Save last timed playback report** and collect
 For a single-player test, take both reports from the same uninterrupted
 session on one device. Keep each pair in its own folder. Combined checks require matching session identifiers. These catch accidental
 mix-ups on one device. Keep reports from different devices separate.
-Use standalone checks for older reports without an identifier.
+Combined single and grid checks require current timing reports. Each entry
+in `sampledPictures` counts original pictures between timing samples for one
+pane. The total must match the measured duration within two pictures at
+the requested rate. A gap over 250 ms or a clock reversal increments
+`pictureStalls` even if the decoder catches up before the next sample.
+Switch 2 starts grid timing separately from initial single-player setup.
+Removing and re-adding a pane cannot clear a recorded interruption.
+Use standalone checks for older reports without these fields or an identifier.
+
 Use the measured source rate, such as 23.976 or 24. Choose the matching command.
 
 ~~~sh

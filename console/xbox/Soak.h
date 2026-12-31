@@ -12,13 +12,16 @@
     void endTiming(bool failed) {
         if(!sampleTimer.IsEnabled())return;
         sampleTimer.Stop();
-        char json[512];
+        char json[1024];
         if(plz_soak_json(&soak,json,sizeof json,1,failed))timedReport=to_hstring(json);
     }
     void samplePlayback() {
+        samplePlaybackAt(std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    }
+    void samplePlaybackAt(int64_t nowMs) {
         PlzSample p{};
-        p.at=std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()).count();
+        p.at=nowMs;
         try {
             auto read=[&](MediaPlayer const& player,int index) {
                 if(!player)return false;
@@ -34,6 +37,7 @@
                     if(t.path==PanePath::convert||!read(t.player,i))all=false;
                     if(!t.active) {counted=false;continue;}
                     const auto stats=t.active->pictures.snapshot();
+                    p.timing[i]=stats.timing;
                     p.frames[i]=stats.delivered;
                     p.faults+=stats.missed;
                 }
@@ -42,6 +46,7 @@
                 if(nativeAttempt&&modeAccepted)p.kind=PLZ_DV_CLOCK;
                 else if(!nativeAttempt) {
                     const auto stats=decoder->pictures.snapshot();
+                    p.timing[0]=stats.timing;
                     p.frames[0]=stats.delivered;
                     p.fel=stats.enhanced;
                     p.midpoints=stats.generated;

@@ -311,7 +311,7 @@ prepare(src, Path(sys.argv[2]))
 # Keep the default menu pad on player one. Read players 2-4 independently during direct play.
 edit("main.c","padConfigureInput(1, HidNpadStyleSet_NpadStandard);","padConfigureInput(4, HidNpadStyleSet_NpadStandard);")
 # Ship the same book, controller and motion code used by the Xbox client.
-for name in ("novel.h", "midpoint.h", "motion_pool.h", "motion_pacing.h", "soak.h", "game_shelf.h", "game_wire.h", "game_avc.h", "record_ts.h", "record_hls.h", "record_window.h"):
+for name in ("novel.h", "midpoint.h", "motion_pool.h", "motion_pacing.h", "soak.h", "picture_timing.h", "game_shelf.h", "game_wire.h", "game_avc.h", "record_ts.h", "record_hls.h", "record_window.h"):
     shutil.copy(ROOT / "console/common" / name, src)
 shutil.copy(ROOT / "console/switch2/fel_policy.h", src)
 for name in ("extras.h", "extras.c", "game.c", "direct_game.h", "game_library.h", "podcast.c", "podcast.h", "motion_pool.cpp", "record.c", "watch.c"):
@@ -457,9 +457,12 @@ edit("main.c","        uiDrawNotices(app.notice_views,", "        if(app.player)
 
 # Count what reached the presenter, excluding previews, stale queue entries
 # and skipped midpoints. The standalone JSON never includes source paths.
-edit("video.h", "    unsigned shown;", """    unsigned fel, rpu, ten_bit, base_ten_bit, unmapped_ten_bit, hevc_hw, hevc_sw, tone_mapped, native_hdr, hdr_fallbacks, midpoints, budget_misses;
+edit("video.h", "#pragma once", '#pragma once\n#include "picture_timing.h"')
+edit("video.h", "    unsigned shown;", """    PlzPictureTiming timing;
+    unsigned fel, rpu, ten_bit, base_ten_bit, unmapped_ten_bit, hevc_hw, hevc_sw, tone_mapped, native_hdr, hdr_fallbacks, midpoints, budget_misses;
     unsigned shown;""")
 edit("video.c","        v->stats.shown++;","""        v->stats.shown++;
+        plz_picture_at(&v->stats.timing, armTicksToNs(armGetSystemTick()) / 1000);
         if (v->fmt->streams[v->stream]->codecpar->codec_id == AV_CODEC_ID_HEVC) {
             if (v->decoder_open) ++v->stats.hevc_hw;
             else ++v->stats.hevc_sw;
@@ -485,7 +488,7 @@ edit("video.c","    VideoStats s = v->stats;", """    pthread_mutex_t *lock = (p
 edit("video.c","v->copy_total_ms / s.decoded : 0.0;",
      "v->copy_total_ms / s.decoded : 0.0;\n    pthread_mutex_unlock(lock);")
 edit("main.c","    VideoStats s = playerStats(app->player);",r'''    VideoStats s = playerStats(app->player);
-    char summary[512];
+    char summary[1024];
     if(plz_soak_json(&plzSoak,summary,sizeof(summary),0,error && error[0])) {
         appConfigPath(path, sizeof(path), "last-soak.json");
         FILE *timing=fopen(path,"w");

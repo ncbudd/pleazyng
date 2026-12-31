@@ -194,6 +194,7 @@ extern "C" int pleazyng_last_display(int* range,int* w,int* h){
 }
 extern "C" int pleazyng_source_sample(plz_source_stats* s,plz_anvil_stats* a){
     s->width=3840;s->height=2160;s->frames=43201;s->fel=43201;
+    s->cadence={1800000,43201,24000,24000,360};
     s->last=s->last_pts=1800000000;s->longest=41667;
     pleazyng_anvil_sample(a);return 1;
 }
@@ -2036,6 +2037,8 @@ int main(int argc,char** argv){
         auto example=cJSON_GetArrayItem(plz::prop(sequence,"samples"),0);
         assert(std::string(plz::prop(example,"compatibilityMarker")->valuestring)=="9007199254740995");
         auto foreground=plz::prop(saved.get(),"source");
+        assert(plz::prop(foreground,"cadenceWindows")->valueint==360);
+        assert(plz::prop(foreground,"minMilliFps")->valueint==24000);
         assert(plz::prop(foreground,"frames")->valueint==43201);
         assert(plz::prop(foreground,"sourceSpanUs")->valueint==1800000000);
         auto anvil=plz::prop(saved.get(),"anvil");
