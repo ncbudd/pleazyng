@@ -46,7 +46,7 @@ static void pleazyngWelcome(DrawList& list,const ui::Fonts& f,const plztv::Panel
     };
     ui::text(list,f.semibold,"Pleazyng",172.8f,165,73.6f/ui::pleazyngTextScale(),fg);
     if(!v.clock.empty())ui::text(list,f.semibold,v.clock,1843,66,20.8f,fg,Align::right);
-    label(f.regular,v.hint,76.8f,229,25.6f,1690,subtle);
+    label(f.regular,v.hint,76.8f,229,24.4f,1690,subtle);
     constexpr float top=297.6f,height=728.f;
     float y=top;
     int count=0;

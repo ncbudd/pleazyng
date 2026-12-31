@@ -190,7 +190,7 @@
         return event;
     }
     bool companionBlocked()const{
-        return busy || sensitive || submit || page.route==Route::StartupPicker || evo_keyboard_is_open() ||
+        return busy || sensitive || submit || !entryPin.id.empty() || page.route==Route::StartupPicker || evo_keyboard_is_open() ||
            pairing.provider || !privatePairCode.empty() || game.live() || hdmiControl.running() ||
            pleazyng_dv_bars_active() || companionShowing();
     }

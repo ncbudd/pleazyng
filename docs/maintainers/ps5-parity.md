@@ -135,24 +135,57 @@ files independently.
 
 ## Host frame differences
 
-The Mesa render of `ps5/tests/music_frames.py --panels` on December 31,
-2026 used the checked-in Flutter references, production PS5 draw functions
-and fixed input data. All seven comparisons returned **different**. Mean
-absolute RGB error measures channel difference as a fraction of full scale.
-Even a small mean can hide missing controls or a different focus path.
+On December 31, 2026, the [Mesa comparison](../../ps5/QUALIFICATION.md#music-frame-comparison-without-a-console)
+used the native PS5 draw functions and the checked-in Flutter references.
+Settings uses a clean controller session, with the TV clock fixed for the test.
+Music, download and sign-in fixtures use test data. The displayed Plex QR
+uses the Flutter test URL. Production pairing uses the server sign-in session.
+Settings and onboarding use 1920×1080. Music and downloads use 2400×1350.
 
-| Flutter reference | Changed pixels | Mean absolute RGB error | Remaining differences |
-| --- | ---: | ---: | --- |
-| mus-02-now-playing | 2,266,661 / 3,240,000 | 0.00699 | Background sampling, transport icons and text rasterization |
-| mus-03-lyrics | 205,053 / 3,240,000 | 0.00415 | Lyric typography and control rendering |
-| mus-07-speakers | 212,526 / 3,240,000 | 0.00172 | Output sheet and text rendering |
-| mus-09-history | 107,115 / 3,240,000 | 0.00421 | History tab, list and text rendering |
-| set-01-root-profiles | 91,437 / 2,073,600 | 0.01225 | Platform settings badges, glyphs, household wording and row spacing |
-| mus-05-album | 2,313,279 / 3,240,000 | 0.01048 | Action choices, metadata wrapping, indicator styling and backdrop |
-| dl-01-queue | 223,818 / 3,240,000 | 0.01046 | Filter tabs, per-file actions, retry and warning presentation |
+The strict comparison found **0 exact matches out of 29 tested**. The
+remaining 221 reference images, including component and layout variants,
+have no corresponding frame in this run. A changed pixel differs in at
+least one RGBA channel. Mean absolute RGB error is a fraction of full scale.
+The average can conceal missing actions, different content and focus changes.
+Companion transitions and authentication flows have separate controller tests.
 
-This sample covers individual renderer states. Other screens and transitions
-still need equivalent data and comparison runs.
+| Flutter reference | Changed pixels | Mean absolute RGB error |
+| --- | ---: | ---: |
+| dl-01-queue | 223,818 / 3,240,000 | 0.01046 |
+| mus-02-now-playing | 2,266,661 / 3,240,000 | 0.00699 |
+| mus-03-lyrics | 205,053 / 3,240,000 | 0.00415 |
+| mus-05-album | 2,313,279 / 3,240,000 | 0.01048 |
+| mus-07-speakers | 212,526 / 3,240,000 | 0.00172 |
+| mus-09-history | 107,115 / 3,240,000 | 0.00421 |
+| onb-01-welcome | 226,029 / 2,073,600 | 0.01058 |
+| onb-02-plex-link | 138,139 / 2,073,600 | 0.01574 |
+| onb-03-plex-link-expired | 295,426 / 2,073,600 | 0.01254 |
+| onb-04-plex-link-error | 76,356 / 2,073,600 | 0.00934 |
+| onb-08-quick-connect | 127,796 / 2,073,600 | 0.00906 |
+| onb-10-profiles | 75,308 / 2,073,600 | 0.00908 |
+| onb-11-pin | 594,404 / 2,073,600 | 0.00689 |
+| onb-12-pin-wrong | 595,247 / 2,073,600 | 0.00730 |
+| set-01-root-profiles | 92,611 / 2,073,600 | 0.01250 |
+| set-04-playback | 515,512 / 2,073,600 | 0.03692 |
+| set-06-audio-subs | 546,070 / 2,073,600 | 0.02982 |
+| set-09-home-sidebar | 220,713 / 2,073,600 | 0.02545 |
+| set-10-appearance | 350,129 / 2,073,600 | 0.03133 |
+| set-14-language | 278,859 / 2,073,600 | 0.02751 |
+| set-15-remote-buttons | 629,595 / 2,073,600 | 0.03323 |
+| set-16-live-tv | 434,334 / 2,073,600 | 0.02562 |
+| set-20-downloads | 300,755 / 2,073,600 | 0.02630 |
+| set-21-services | 346,359 / 2,073,600 | 0.03179 |
+| set-25-parental | 357,184 / 2,073,600 | 0.02355 |
+| set-27-notifications | 336,495 / 2,073,600 | 0.05306 |
+| set-28-system | 309,163 / 2,073,600 | 0.02808 |
+| set-31-help | 464,966 / 2,073,600 | 0.03657 |
+| set-34-about | 447,347 / 2,073,600 | 0.03042 |
+
+The music backdrop, font rasterization, action icons and grouping in
+Downloads still differ. The two Settings implementations also have
+different category badges, controls, platform options and help text.
+The profile and PIN layouts use the native font atlas. Their account
+details and error messages depend on the actual profile state.
 
 ## Regression coverage for the December audit
 
@@ -344,7 +377,9 @@ tests. Keep device-only qualifications in the console acceptance section of
   The [offscreen music test](../../ps5/QUALIFICATION.md#music-frame-comparison-without-a-console)
   compares Now Playing, Lyrics, Play on and History against the Flutter reference images.
   Pass `--panels` to include the profile settings, album and download queue
-  fixtures. The native renderer still differs in typography, icons, cover
+  fixtures. Add `--onboarding` for eight welcome, sign-in and profile states.
+  Use `--settings-controller` with the host controller for the other Settings categories.
+  The native renderer still differs in typography, icons, cover
   processing, category badges, action choices and grouping of downloads.
   The comparison returns a failure on any pixel difference.
 - **Subscription playback** uses the authorized player's audio output. Under

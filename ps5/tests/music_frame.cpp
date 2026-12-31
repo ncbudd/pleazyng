@@ -21,8 +21,11 @@ void log(const char* format,...){
 int main(int argc,char** argv){
     assert(argc==3 || argc==4);
     std::string mode=argc==4?argv[3]:"";
-    bool panel=mode=="album" || mode=="profiles" || mode=="downloads";
-    const int w=mode=="profiles"?1920:2400,h=mode=="profiles"?1080:1350;
+    bool onboarding=mode.rfind("onb-",0)==0;
+    bool settings=mode.rfind("set-",0)==0;
+    bool panel=onboarding || settings || mode=="album" || mode=="profiles" || mode=="downloads";
+    bool fullHD=mode=="profiles" || onboarding || settings;
+    const int w=fullHD?1920:2400,h=fullHD?1080:1350;
     auto display=eglGetDisplay(EGL_DEFAULT_DISPLAY);
     assert(eglInitialize(display,nullptr,nullptr) && eglBindAPI(EGL_OPENGL_API));
     EGLint configAttrs[]={EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,

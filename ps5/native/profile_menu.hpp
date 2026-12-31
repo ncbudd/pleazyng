@@ -28,6 +28,7 @@
     void entryProfiles(){
         overlay=false;history.clear();catalogGrant.clear();
         show("Who is watching?","Choose a profile to open Pleazyng.",false,Route::StartupPicker);
+        page.profileGrid=true;
         for(const auto& p:profileStore.profiles()){
             const bool active=p.id==profileStore.activeId();
             add(p.name,active?"Last used on this console":"",p.pinHash.empty()?"":"PIN",
@@ -53,9 +54,11 @@
             add("Pleazyng account","Manage sign-in and lifetime access","",[this]{account();});
             return;
         }
+        page.profileGrid=true;
         for(const auto& profile:profileStore.profiles()){
             const auto id=profile.id;
             const bool selected=id==profileStore.activeId();
+            if(selected)page.pos=int(page.rows.size());
             string connections;
             for(const char* provider:{"plex","jellyfin","emby"})
                 if(pleazyng_profile_credentials_has(id.c_str(),provider)>0){
@@ -67,6 +70,11 @@
             add(profile.name,selected?"Active on this console · "+detail:detail,
                 selected?"Active":"Switch",[this,id]{activateProfile(id);},{},nullptr,"Profile");
         }
+        if(profileStore.profiles().size()<ProfileStore::maxProfiles){
+            page.profileAdd=true;
+            add("Add profile","Create a local profile with its own saved picks and Watchlist","",
+                [this]{addLocalProfile();});
+        }
         add("Choose profile at startup","Profiles with a PIN always require it at startup.",askAtStart?"On":"Off",[this]{
             activeProfileAction([this]{
                 askAtStart=!askAtStart;
@@ -74,8 +82,6 @@
                 page.rows[page.pos].badge=askAtStart?"On":"Off";
             });
         });
-        add("Add profile","Create a local profile with its own saved picks and Watchlist","",
-            [this]{addLocalProfile();});
         add("Manage profiles","Rename profiles, set PINs or remove inactive profiles","",
             [this]{manageProfiles();});
         add("Pleazyng account","Manage sign-in and lifetime access","",[this]{account();});
@@ -86,15 +92,73 @@
         if(!profile){page.hint="That profile is no longer available.";return;}
         if(id==profileStore.activeId() && page.route!=Route::StartupPicker){profileMenu(false);return;}
         if(profile->pinHash.empty()){finishEntry(id);return;}
-        const auto name=profile->name;
-        const auto title="PIN for "+name;
-        prompt(title.c_str(),[this,id,version=generation](string pin){
-            const auto* target=profileStore.find(id);
-            const bool accepted=generation==version && target && parental::verifyPin(pin,target->pinHash);
-            if(!pin.empty())OPENSSL_cleanse(pin.data(),pin.size());
-            if(!accepted){page.hint="Incorrect PIN. Try again.";return;}
-            finishEntry(id);
-        },true);
+        clearProfileEntry();
+        entryPin.id=id;
+        entryPin.version=generation;
+    }
+    struct EntryPin {
+        string id;
+        std::array<char,4> digits{};
+        unsigned version=0;
+        int key=0,filled=0;
+        bool wrong=false;
+    } entryPin;
+    void clearProfileEntry(){
+        OPENSSL_cleanse(entryPin.digits.data(),entryPin.digits.size());
+        entryPin={};
+    }
+    bool pickerInput(uint32_t keys){
+        using namespace evo::PadButtons;
+        if(page.rows.empty() || busy || submit)return true;
+        if(!entryPin.id.empty()){
+            auto& pin=entryPin;
+            const auto* target=profileStore.find(pin.id);
+            if(keys&Circle || pin.version!=generation || !target){clearProfileEntry();return true;}
+            // The last row has a centre zero and a right-hand delete key.
+            int& key=pin.key;
+            if((keys&Left) && key%3 && key!=10)--key;
+            else if((keys&Right) && key%3<2)++key;
+            else if((keys&Up) && key>=3)key-=3;
+            else if((keys&Down) && key<9)key=key==6?10:key+3;
+            else if((keys&Square) || ((keys&Cross) && key==11)){
+                if(pin.filled)pin.digits[--pin.filled]=0;
+                pin.wrong=false;
+            }else if(keys&Cross){
+                pin.wrong=false;
+                pin.digits[pin.filled++]=key==10?'0':char('1'+key);
+                if(pin.filled==4){
+                    string digits(pin.digits.data(),4);
+                    OPENSSL_cleanse(pin.digits.data(),4);pin.filled=0;
+                    const bool accepted=parental::verifyPin(digits,target->pinHash);
+                    OPENSSL_cleanse(digits.data(),digits.size());
+                    if(accepted){
+                        auto id=pin.id;
+                        clearProfileEntry();
+                        finishEntry(id);
+                    }else{pin.wrong=true;pin.key=0;}
+                }
+            }
+            return true;
+        }
+        const int count=int(page.rows.size()),size=std::min(count,int(profileStore.profiles().size())+int(page.profileAdd));
+        int& pos=page.pos;
+        constexpr int cols=plztv::Picker::columns;
+        if(keys&Circle){if(page.route!=Route::StartupPicker)back();return true;}
+        if(keys&Cross){Action fn=page.rows.at(pos).choose;fn();return true;}
+        if(pos<size){
+            if((keys&Left) && pos%cols)--pos;
+            else if((keys&Right) && pos%cols<cols-1 && pos+1<size)++pos;
+            else if((keys&Up) && pos>=cols)pos-=cols;
+            else if(keys&Down){
+                if((pos/cols+1)*cols<size)pos=std::min(size-1,pos+cols);
+                else if(size<count)pos=size;
+            }
+        }else{
+            if(keys&Up)pos=std::max(0,size-1);
+            else if(keys&Left)pos=std::max(size,pos-1);
+            else if(keys&Right)pos=std::min(count-1,pos+1);
+        }
+        return true;
     }
 
     bool persistActiveProfilePreferences(){

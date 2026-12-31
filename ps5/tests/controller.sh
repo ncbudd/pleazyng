@@ -199,6 +199,12 @@ with zipfile.ZipFile(d / 'illustrated.epub', 'w', zipfile.ZIP_DEFLATED) as z:
         z.write(d / 'play.jpg', f'OPS/{name}.jpg')
 PYFIX
 (cd "$tmp" && ./controller)
+mkdir -p "$tmp/native-settings"
+(cd "$tmp/native-settings" && "$tmp/controller" settings-panels)
+if [[ -n "${PS5_TV_FRAME_DIR:-}" ]]; then
+    python3 -B ps5/tests/music_frames.py "$player" "$PS5_TV_FRAME_DIR" \
+        --panels --onboarding --settings-controller "$tmp/controller"
+fi
 music_peer="$(realpath ps5/tests/companion.py)"
 for backend in music-peer emby-peer plex-peer; do
     mkdir -p "$tmp/$backend"

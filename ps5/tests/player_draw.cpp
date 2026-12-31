@@ -13,6 +13,21 @@ int main(int argc,char** argv){
     for(int mode=0;mode<3;mode++){
         Appearance a;a.textSize=mode;a.strongFocus=mode!=0;
         scale=a.textScale();
+        for(int selected:{0,6,8,16}){
+            Panel panel;panel.title="Who’s watching?";panel.clock="8:40 PM";
+            for(int i=0;i<17;++i)panel.picker.tiles.push_back({std::string(100,'W'),"Last used",profileColors[i%8],i%2!=0,i==16});
+            panel.picker.selected=selected;panel.picker.pad=selected==8;panel.picker.dots=2;panel.picker.key=6;
+            panel.query=std::string(70,'W');
+            for(int i=0;i<3;++i)panel.actions.push_back({std::string(130,'W'),"","",i==0});
+            hui::gfx::DrawList layer;
+            overlay::pleazyngPicker(layer,ctx.fonts,panel,a);
+            LinkView link;link.password=true;link.quick=true;link.code="482913";link.server=panel.query;
+            overlay::pleazyngQuickConnect(layer,ctx.fonts,link);
+            for(const auto& q:layer.instances())if(q.params[3]==float(hui::gfx::Shape::glyph)){
+                assert(q.rect[0]>=0 && q.rect[0]+q.rect[2]<=1920);
+                assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
+            }
+        }
         for(bool category:{true,false}){
             Panel pane;pane.title="Settings";pane.heading="Playback";pane.clock="11:59 PM";
             pane.settings=category;pane.total=80;pane.first=6;
@@ -28,8 +43,8 @@ int main(int argc,char** argv){
                     assert(q.rect[1]>=0 && q.rect[1]+q.rect[3]<=1080);
                     if(q.rect[0]<settingsDivider)assert(q.rect[0]+q.rect[2]<=settingsDivider);
                 }
-                if(std::abs(q.rect[0]-(category?settingsCategoryLeft:settingsPaneLeft))<.1f &&
-                   std::abs(q.rect[2]-(category?settingsCategoryWidth:1920-settingsRightInset-settingsPaneLeft))<.1f &&
+                if(std::abs(q.rect[0]-(category?settingsCategoryLeft:settingsPaneLeft-3.2f))<.1f &&
+                   std::abs(q.rect[2]-(category?settingsCategoryWidth:1920-settingsRightInset-settingsPaneLeft+6.4f))<.1f &&
                    (category?q.rect[1]>850:q.rect[1]>190 && q.rect[1]<240))focus=true;
             }
             assert(focus);

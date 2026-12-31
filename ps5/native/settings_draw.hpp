@@ -29,7 +29,10 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
     for(size_t i=0;i<v.sections.size();i++)if(v.sections[i].selected)current=int(i);
     float pitch=(plztv::settingsCategoryHeight+3.2f)*factor;
     int count=int((1060-plztv::settingsCategoryTop)/pitch);
-    int first=std::clamp(current-count/2,0,std::max(0,int(v.sections.size())-count));
+    // Search belongs to category navigation. Once the pane owns focus,
+    // keep the category list aligned with the first TV settings row.
+    int begin=v.settings || current==0?0:1;
+    int first=std::clamp(current-count/2,begin,std::max(begin,int(v.sections.size())-count));
     for(int i=first;i<std::min(first+count,int(v.sections.size()));i++){
         const auto& r=v.sections[i];
         const bool on=r.selected && v.settings;
@@ -51,12 +54,19 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
     }
     if(v.rows.empty())text(f.regular,v.hint,pane,166,22.4f,right-pane,muted);
     const float rowPitch=a.textSize?109.f:76.8f;
-    const float y=plztv::settingsTop+(v.settings?12.8f:0.f);
+    float y=plztv::settingsTop+(v.settings?12.8f:0.f);
+    if(!v.version.empty()){
+        auto logo=icon("../icons/icon_pleazyng_compact.png");
+        if(logo)list.image(logo,{pane+16,y+4,70.4f,70.4f},::hui::gfx::kFullUv,Color::rgb(0xffffff));
+        text(f.semibold,"Pleazyng",pane+108,y+36,28.8f,510,white);
+        text(f.regular,v.version,pane+108,y+70,19.2f,800,secondary);
+        y+=108.8f;
+    }
     for(size_t i=0;i<v.rows.size();i++){
         const auto& r=v.rows[i];
-        Rect box{pane,y+i*rowPitch,right-pane,rowPitch-8};
+        Rect box{pane,y+i*rowPitch,right-pane,rowPitch-6.4f};
         const auto color=r.selected?ink:white,sub=r.selected?ink:muted;
-        if(r.selected)focus(box,10);
+        if(r.selected)focus(box.inset(-3.2f),10);
         else list.bordered_rect(box,10,Color::rgb(0x111215),1.6f,Color::rgb(0x222326));
         const float cy=box.cy(),end=right-19.2f;
         float padding=58;
@@ -73,12 +83,14 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
             list.line(end-5,cy,end-10,cy+5,1.8f,sub);
             padding+=bw;
         }
-        bool detail=!r.description.empty();
+        // Keep descriptions for choices that need context. A switch's
+        // value already has a visual representation on the right.
+        bool detail=!r.description.empty() && r.toggle<0 && r.description!=r.badge;
         text(f.semibold,r.title,pane+19.2f,cy+(detail?-4:8)*factor,22.4f,box.w-padding-27,color);
         if(detail)text(f.regular,r.description,pane+19.2f,cy+21*factor,20.8f,box.w-padding-27,sub);
     }
     if(v.total>int(v.rows.size())){
-        const float track=v.rows.size()*rowPitch-8;
+        const float track=v.rows.size()*rowPitch-6.4f;
         list.rounded_rect({right+13,y+track*v.first/v.total,4,track*v.rows.size()/v.total},2,muted);
     }
 }

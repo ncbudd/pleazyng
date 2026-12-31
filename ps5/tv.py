@@ -30,6 +30,15 @@ def generate(out):
             raise ValueError(f"Missing TV design constant {name}")
         return match.group(1)
 
+    kit = (ROOT / "lib/ng/tv/kit/ng_kit_theme.dart").read_text()
+    tones = re.findall(r"Color\(0xFF([0-9A-Fa-f]{6})\)", kit.split("avatarTones = [", 1)[1].split("];", 1)[0])
+    if len(tones) != 8:
+        raise ValueError("Check the profile avatar palette and ID mapping")
+    lines.append("inline constexpr unsigned profileColors[]={" + ",".join("0x" + t for t in tones) + "};")
+    picker = (ROOT / "lib/ng/tv/onboarding/ng_profiles.dart").read_text()
+    for name in ("pitchX", "pitchY", "gridTop"):
+        value = float(extract(picker, rf"{name} = (\d+)", name))
+        lines.append(f"inline constexpr float profile_{name}={value}f*1.6f;")
     settings = (ROOT / "lib/ng/tv/settings/ng_settings.dart").read_text()
     dimensions = {
         "settingsCategoryLeft": r"left: (\d+) - _left,\s+top: \d+,\s+width:",

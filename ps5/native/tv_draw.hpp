@@ -19,9 +19,10 @@ extern "C" bool pleazyng_link_view(plztv::LinkView*);
 static bool pleazyngLink(DrawList &list,const Context &ctx){
     plztv::LinkView v;
     if(!pleazyng_link_view(&v))return false;
-    if(v.plex){
-        pleazyngPlexLink(list,ctx.fonts,v,ctx.time,pleazyng_appearance()->still);
-        if(auto logo=ctx.textures.icon("../icons/icon_logo.png"))
+    if(v.plex || v.quick){
+        if(v.quick)pleazyngQuickConnect(list,ctx.fonts,v);
+        else pleazyngPlexLink(list,ctx.fonts,v,ctx.time,pleazyng_appearance()->still);
+        if(auto logo=ctx.textures.icon("../icons/icon_pleazyng_compact.png"))
             list.image(logo,{76.8f,43.2f,36.8f,36.8f},::hui::gfx::kFullUv,kWhite);
         return true;
     }
@@ -99,7 +100,7 @@ static void pleazyngRail(DrawList &list,const Context &ctx,bool hideRest=false){
     else list.gradient_rect_h(sheet,radius,ink.with_alpha(.90f+.06f*t),ink.with_alpha(.48f+.46f*t));
     list.bordered_rect(sheet,radius,ink.with_alpha(0),1.5f,light.with_alpha(glassBorder*t));
     const float cx=102.f;
-    if(auto logo=ctx.textures.icon("../icons/icon_logo.png"))
+    if(auto logo=ctx.textures.icon("../icons/icon_pleazyng_compact.png"))
         list.image(logo,{cx-railMarkSize/2,43,railMarkSize,railMarkSize},::hui::gfx::kFullUv,kWhite);
     if(t>.5f)ui::text(list,fonts.semibold,"Pleazyng",136,71,26,light.with_alpha(t*2-1));
     float pitch=std::min(railRowHeight+12.f,800.f/std::max(1,n-2));
@@ -127,7 +128,7 @@ static void pleazyngBackdrop(DrawList &list,const Context &ctx,uint32_t tex,int 
     const float height=plztv::heroArtHeight+108;
     if(!tex || aw<=0 || ah<=0){
         list.glow({830,100,670,height-205},110,265,glow.with_alpha(.22f*opacity));
-        if(auto logo=ctx.textures.icon("../icons/icon_logo.png"))
+        if(auto logo=ctx.textures.icon("../icons/icon_pleazyng_compact.png"))
             list.image(logo,{1320,105,288,288},::hui::gfx::kFullUv,kWhite.with_alpha(opacity));
         return;
     }
@@ -540,9 +541,13 @@ static bool pleazyngHome(DrawList &list,const Context &ctx){
 #include "speakers_draw.hpp"
 extern "C" bool pleazyng_panel_view(plztv::Panel*);
 #include "welcome_draw.hpp"
+#include "profile_draw.hpp"
 static bool pleazyngPanel(DrawList &list,const Context &ctx){
     plztv::Panel v;
     if(!pleazyng_panel_view(&v))return false;
+    if(!v.picker.tiles.empty()){
+        pleazyngPicker(list,ctx.fonts,v,*pleazyng_appearance());return true;
+    }
     if(!v.sections.empty()){
         pleazyngSettings(list,ctx.fonts,v,*pleazyng_appearance(),[&](const std::string& path){
             return ctx.textures.icon(path.c_str());
@@ -552,7 +557,7 @@ static bool pleazyngPanel(DrawList &list,const Context &ctx){
     if(v.outputSheet){pleazyngSpeakers(list,ctx.fonts,v,*pleazyng_appearance());return true;}
     if(v.setup){
         pleazyngWelcome(list,ctx.fonts,v,pleazyng_appearance()->strongFocus);
-        if(auto logo=ctx.textures.icon("../icons/icon_logo.png"))
+        if(auto logo=ctx.textures.icon("../icons/icon_pleazyng_compact.png"))
             list.image(logo,{76.8f,100.8f,73.6f,73.6f},::hui::gfx::kFullUv,kWhite);
         return true;
     }

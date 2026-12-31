@@ -91,15 +91,34 @@ struct Guide {
     }
 };
 struct Poster;
+// The profile renderer only sees the number of entered digits. Passcodes
+// and credential records stay out of the draw list and navigation history.
+struct Picker {
+    struct Tile {
+        std::string name,caption;
+        unsigned tone;
+        bool locked=false,add=false;
+    };
+    std::vector<Tile> tiles;
+    int selected=-1,key=0,dots=0;
+    bool pad=false,wrong=false;
+    static constexpr int columns=7;
+    static unsigned color(const std::string& id){
+        unsigned index=0;
+        for(unsigned char c:id)index=(index*31+c)&7;
+        return profileColors[index];
+    }
+};
 struct Panel {
     struct Line {std::string title,description,badge;bool selected=false;int toggle=-1;bool failed=false,queued=false;};
     std::string title,hint,heading,query;
     std::vector<Line> sections,rows,actions;
+    Picker picker;
     std::vector<std::string> steps;
     std::string clock;
     bool setup=false,policy=false;
     bool downloads=false,queue=false,outputSheet=false;
-    std::string subtitle,duration,albumFormat,queueNotice;
+    std::string subtitle,duration,albumFormat,queueNotice,version;
     int albumYear=0,playingTrack=-1;
     uint64_t coverVersion=0;
     bool actionGrid=false;
@@ -113,7 +132,7 @@ struct Panel {
     bool search=false,keyboard=false,settings=false;
 };
 struct LinkView {
-    std::string service,instructions,code,notice;
+    std::string service,instructions,code,notice,server;
     enum class Mode { Active, Expired, Failed };
     struct Qr {
         struct Run { int x,y,length; };
@@ -124,7 +143,7 @@ struct LinkView {
     std::string clock;
     int seconds=0;
     Mode mode=Mode::Active;
-    bool password=false,plex=false,newCode=false,address=false,companion=false;
+    bool password=false,plex=false,newCode=false,address=false,companion=false,quick=false;
 };
 // NgCardFrame uses the row scroll duration and an ease-out cubic.
 // Keep the current interpolation on reversal when the user repeats a key.

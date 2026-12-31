@@ -171,7 +171,7 @@ struct Browse {
     bool errors=false,musicView=false;
     int number=0;
 };
-enum class Route { Other, Rail, HomeLayout, LibraryLayout, SavedPicks, RemoteLibraries,
+enum class Route { Other, Locale, Rail, HomeLayout, LibraryLayout, SavedPicks, RemoteLibraries,
                    Report, Search, Settings, Setup, Requests, Profiles, Libraries, Rules, SearchResults, StartupPicker, LiveSources, LiveGrid, Podcasts };
 struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv::Details> details=nullptr;bool gallery=false,homeFeed=false;
     // Only Settings owns these read-only pane builders and the last projection.
@@ -182,7 +182,7 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     bool queryHistory=false,partyMenu=false,recordingPage=false;
     std::shared_ptr<plztv::Guide> guide=nullptr;
     int downloadFilter=0,listStart=-1,listFocus=0;
-    bool transferList=false,trackQueue=false;
+    bool transferList=false,trackQueue=false,profileGrid=false,profileAdd=false;
     string listSubtitle{},listDuration{},albumFormat{};
     int albumYear=0;
     std::shared_ptr<vector<std::pair<string,string>>> collectionIds{};
@@ -201,6 +201,7 @@ struct Page {string title,hint;vector<Row> rows;int pos=0;std::shared_ptr<plztv:
     bool keyboard=true,splitSearch=false;
     Action options{},find{},hold{};
     string galleryHelp{};
+    std::chrono::steady_clock::time_point plexRetry{};
     plztv::LinkView::Mode plexLink=plztv::LinkView::Mode::Active;
 };
 struct SonyDriverBootstrap {
@@ -215,7 +216,7 @@ struct Hub {
     SonyDriverBootstrap sonyDriverBootstrap;
     // Network callbacks run on the main thread. A replaced screen owns none of
     // the previous screen's callbacks, including a late sign-in response.
-    ~Hub(){pendingPairs.erase(pairTicket);}
+    ~Hub(){clearProfileEntry();pendingPairs.erase(pairTicket);}
     unsigned generation=0;
     bool visible=false, busy=false,loaded=false;
     ProfileStore profileStore{evo_data_path("pleazyng-profiles.json")};
@@ -1109,7 +1110,9 @@ struct Hub {
                     show("Language","Changes are available for this session but could not be saved.",false);
                     return;
                 }
-                languageMenu(false);
+                if(!history.empty() && history.back().route==Route::Locale){
+                    back();languageSettings(false);
+                }else languageMenu(false);
             }});
         }
     }
@@ -1282,21 +1285,21 @@ struct Hub {
     }
     void about(){
         show("About Pleazyng","Native PS5 homebrew client");
+        add("Open-source licenses","Read the licenses and notices bundled with this package","",[this]{licenses();});
+        add("Privacy policy","Read the policy bundled with this PS5 package","Privacy",[this]{
+            legalDocument("Privacy policy","/app0/assets/licenses/pleazyng/PRIVACY.md");
+        });
+        add("Project notices","See the native client, engine and component credits","Credits",[this]{
+            legalDocument("Project notices","/app0/assets/licenses/pleazyng/NOTICE");
+        });
+        add("Playback diagnostics","Measurements stay on this console until you choose Save measurements.","Privacy",
+            [this]{playbackDiagnostics();});
         add("Application ID","PPSA98637","PS5",[]{});
 #ifdef EVO_PLAYER_VERSION
         add("Embedded player",EVO_PLAYER_VERSION,"Engine",[]{});
 #else
         add("Embedded player","Version supplied by the native PS5 build","Engine",[]{});
 #endif
-        add("Playback diagnostics","Measurements stay on this console until you choose Save measurements.","Privacy",
-            [this]{playbackDiagnostics();});
-        add("Privacy policy","Read the policy bundled with this PS5 package","Privacy",[this]{
-            legalDocument("Privacy policy","/app0/assets/licenses/pleazyng/PRIVACY.md");
-        });
-        add("Open-source licenses","Read the licenses and notices bundled with this package","Legal",[this]{licenses();});
-        add("Project notices","See the native client, engine and component credits","Credits",[this]{
-            legalDocument("Project notices","/app0/assets/licenses/pleazyng/NOTICE");
-        });
         add("Dolby Vision HDMI","Check driver access in Playback diagnostics. Native Dolby output is unverified.","Diagnostics",[this]{playbackDiagnostics();});
     }
     bool save(){
@@ -1508,6 +1511,7 @@ struct Hub {
             page.route=route;
             return;
         }
+        clearProfileEntry();
         crossPending=false;
         const bool sameRoot=!remember && page.sectionRoot && page.section==section;
         if(page.homeFeed && dashboard)dropHomeArt();
@@ -1533,6 +1537,7 @@ struct Hub {
         if(page.rows.size()<(page.trackQueue?4102u:1520u))page.rows.push_back({std::move(label),std::move(detail),std::move(badge),std::move(choose),std::move(cover),std::move(item),std::move(kind),-1,year,completed,icon});
     }
     void back(){
+        if(!entryPin.id.empty()){clearProfileEntry();return;}
         if(page.route==Route::StartupPicker)return;
         runningSelection.reset();
         hdmiControl.cancel(hdmiClock());
@@ -1567,7 +1572,7 @@ struct Hub {
         if(page.homeFeed && dashboard){dashboard->dirty=true;section=tabIndex("discover");updateHome();}
     }
     void leave(){
-        crossPending=false;cancelPairing();parentalLockNow();catalogGrant.clear();
+        clearProfileEntry();page.plexRetry={};crossPending=false;cancelPairing();parentalLockNow();catalogGrant.clear();
         if(!privatePairCode.empty())cancelPrivatePairing();
         closeTools();
         if(mosaic.reading)mosaic.close();
@@ -2137,18 +2142,19 @@ struct Hub {
             return true;
         }
         if(evo_keyboard_is_open())return true;
-        if(page.route==Route::StartupPicker){
-            if(page.rows.empty() || submit)return true;
-            if(keys&PadButtons::Up)page.pos=std::max(0,page.pos-1);
-            if(keys&PadButtons::Down)page.pos=std::min(int(page.rows.size())-1,page.pos+1);
-            if(keys&PadButtons::Cross){auto fn=page.rows[page.pos].choose;fn();}
-            return true;
-        }
+        if(page.profileGrid && !overlay && !reading && !mosaic.active)return pickerInput(keys);
         if(auto p=pairing.provider){
             if(keys&PadButtons::Circle)back();
             else if(!busy && (keys&PadButtons::Triangle))startPairing(p,false);
             else if(!busy && (keys&PadButtons::Square) && p->sign_in)passwordLogin(p,false);
-            else if(!busy && string(p->id)=="plex"){
+            else if(!busy && string(p->id)=="jellyfin"){
+                if(keys&PadButtons::Left)pairing.newCode=!p->sign_in;
+                else if(keys&PadButtons::Right)pairing.newCode=true;
+                else if(keys&PadButtons::Cross){
+                    if(pairing.newCode || !p->sign_in)startPairing(p,false);
+                    else passwordLogin(p,false);
+                }
+            }else if(!busy && string(p->id)=="plex"){
                 if(keys&PadButtons::Left)pairing.newCode=true;
                 else if(keys&PadButtons::Right)pairing.newCode=false;
                 else if(keys&PadButtons::Cross){
@@ -2159,6 +2165,7 @@ struct Hub {
             return true;
         }
         if(page.plexLink!=plztv::LinkView::Mode::Active && !busy){
+            if(keys)page.plexRetry={};
             if(keys&PadButtons::Circle)back();
             else if(keys&(PadButtons::Left|PadButtons::Up))page.pos=std::max(0,page.pos-1);
             else if(keys&(PadButtons::Right|PadButtons::Down))page.pos=std::min(page.pos+1,int(page.rows.size())-1);

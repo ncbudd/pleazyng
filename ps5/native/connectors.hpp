@@ -15,8 +15,8 @@
         string url="https://app.plex.tv/auth#?clientID="+encode(client)+"&code="+encode(code)+
                    "&context%5Bdevice%5D%5Bproduct%5D=Pleazyng";
         uint8_t temp[qrcodegen_BUFFER_LEN_FOR_VERSION(10)],bits[qrcodegen_BUFFER_LEN_FOR_VERSION(10)];
-        if(!qrcodegen_encodeText(url.c_str(),temp,bits,qrcodegen_Ecc_MEDIUM,
-                                 qrcodegen_VERSION_MIN,10,qrcodegen_Mask_AUTO,true))return {};
+        if(!qrcodegen_encodeText(url.c_str(),temp,bits,qrcodegen_Ecc_LOW,
+                                 qrcodegen_VERSION_MIN,10,qrcodegen_Mask_AUTO,false))return {};
         auto qr=std::make_shared<plztv::LinkView::Qr>();
         qr->size=qrcodegen_getSize(bits);
         for(int y=0;y<qr->size;y++)for(int x=0;x<qr->size;){
@@ -40,12 +40,29 @@
         v.mode=page.plexLink;
         if(v.mode==plztv::LinkView::Mode::Active && (!p || !sensitive))return false;
         v.plex=!p || string(p->id)=="plex";
-        if(v.plex){
+        v.quick=p && string(p->id)=="jellyfin";
+        if(v.plex || v.quick){
             std::time_t now=std::time(nullptr);
             std::tm local{};
             if(appearance.clock && localtime_r(&now,&local))v.clock=plztv::formatClock(local,appearance.clockFormat);
-            if(!p){v.notice=page.hint;v.newCode=page.pos==0;v.address=page.pos==1 && page.rows.size()==3;return true;}
-            v.newCode=pairing.newCode;
+            if(!p){
+                v.notice=page.hint;v.newCode=page.pos==0;v.address=page.pos==1 && page.rows.size()==3;
+                if(page.plexRetry!=Pairing::Clock::time_point{})
+                    v.seconds=std::max(0,int(std::chrono::ceil<std::chrono::seconds>(page.plexRetry-Pairing::Clock::now()).count()));
+                return true;
+            }
+            v.newCode=pairing.newCode || (v.quick && !p->sign_in);
+            if(v.quick && p->get_source){
+                // Show the server authority alone. Do not render login
+                // information, access tokens, query strings or path data.
+                const char* source=p->get_source();
+                string host=source?source:"";
+                auto start=host.find("://");
+                if(start!=string::npos)host.erase(0,start+3);
+                host=host.substr(0,host.find_first_of("/?#"));
+                if(host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.:[]")==string::npos)
+                    v.server=host;
+            }
         }
         v.service=p->name;v.instructions=page.hint;v.code=pairing.code;
         v.password=p->sign_in!=nullptr;v.notice=pairing.notice;
@@ -116,6 +133,11 @@
         if(string(p->id)=="plex" && p->qc_start && !p->sign_in)
             page.plexLink=expired?plztv::LinkView::Mode::Expired:plztv::LinkView::Mode::Failed;
         if(p->qc_start)add("Request a new code","Try linking this console again","",[this,p]{startPairing(p,false);});
+        // Never retry denials, TLS errors, invalid codes or rate limits.
+        // Moving focus or leaving the failure screen also cancels the timer.
+        if(page.plexLink==plztv::LinkView::Mode::Failed && (message.rfind("Cannot reach plex.tv.",0)==0 ||
+           message.rfind("Cannot connect to plex.tv.",0)==0 || message.rfind("DNS could not find plex.tv.",0)==0))
+            page.plexRetry=Pairing::Clock::now()+std::chrono::seconds(8);
         if(page.plexLink==plztv::LinkView::Mode::Failed)
             add("Add a server by address","Connect without a Plex account","",[this,p]{plexAddress(p,false);});
         if(p->sign_in)add("Use password","Enter your server credentials","",[this,p]{passwordLogin(p,false);});
@@ -165,6 +187,9 @@
                 h.connectionError(p,!ok && code && *code?code:"Pairing unavailable. Check server settings.");
                 return;
             }
+            if(id=="jellyfin" && (std::strlen(code)>12 || std::strspn(code,"0123456789")!=std::strlen(code))){
+                h.connectionError(p,"Quick Connect returned an invalid code.");return;
+            }
             state.waiting=false;state.code=code;
             if(id=="plex")state.qr=plexQr(state.code);
             auto now=Pairing::Clock::now();
@@ -178,6 +203,12 @@
         if(rc)connectionError(p,"The network queue is unavailable. Try again.");
     }
     void pollPairing(){
+        if(visible && !busy && page.plexRetry!=Pairing::Clock::time_point{} &&
+           page.plexLink==plztv::LinkView::Mode::Failed && page.pos==0 && !page.rows.empty() &&
+           Pairing::Clock::now()>=page.plexRetry){
+            page.plexRetry={};
+            auto retry=page.rows.front().choose;retry();return;
+        }
         auto p=pairing.provider;
         if(!p)return;
         auto now=Pairing::Clock::now();

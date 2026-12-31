@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdio>
 #include <filesystem>
+#include <iomanip>
 #include "edid.hpp"
 #include <fstream>
 #include <sys/stat.h>
@@ -1302,6 +1303,19 @@ static void profileSwitchChecks(){
     };
     h.picks={{"evo://plex/video:0:101","Default film"}};
     h.watchlist={{"evo://plex/video:0:102","Default queue"}};
+    auto pad=[&](std::string value){
+        using namespace evo::PadButtons;
+        assert(!kb && h.companionBlocked());
+        for(auto c:value){
+            const int key=c=='0'?10:c-'1';
+            assert(!h.entryPin.id.empty());
+            while(h.entryPin.key>=3)h.input(Up);
+            while(h.entryPin.key%3>key%3)h.input(Left);
+            while(h.entryPin.key%3<key%3)h.input(Right);
+            while(h.entryPin.key/3<key/3)h.input(Down);
+            assert(h.entryPin.key==key);h.input(Cross);
+        }
+    };
     auto& player=evo::Application::getInstance().settings;
     const std::string defaultPlayer="{\"schema\":1,\"motionSmoothing\":5,\"subtitleSize\":2}";
     const std::string childPlayer="{\"schema\":1,\"motionSmoothing\":8,\"subtitleSize\":4}";
@@ -1373,17 +1387,25 @@ static void profileSwitchChecks(){
     assert(h.startup=="games" && h.homeOrder.front()=="browse" && h.hiddenBands.count("recent") && !h.rotateHome);
     assert(h.family=="Watch" && h.familiar=="Revisit" && h.decisions.size()==1 &&
            h.decisions.front().title=="Default decision" && h.skips.empty());
-    h.profileMenu(false);click("Child");assert(kb && secret);enter("1357");
+    h.profileMenu(false);click("Child");pad("1357");assert(h.entryPin.wrong);
+    h.input(evo::PadButtons::Circle);assert(h.entryPin.id.empty());
     assert(h.profileStore.activeId()=="default");
-    h.profileMenu(false);click("Child");assert(kb && secret);enter("2468");
+    h.profileMenu(false);click("Child");pad("2468");
     assert(h.profileStore.activeId()==child && h.picks.front().title=="Child film" &&
            h.watchlist.front().title=="Child queue");
     assert((h.recentQueries==std::vector<std::string>{"Kids search"}));
     assert(h.positions.empty() && h.feeds.size()==1 && h.feeds.front()=="https://example.org/child.rss");
     h.start();h.update();assert(h.page.route==plz::Route::StartupPicker);
     h.input(evo::PadButtons::Square);h.input(evo::PadButtons::Circle);assert(!h.overlay && h.page.route==plz::Route::StartupPicker);
-    h.input(evo::PadButtons::Cross);assert(kb && secret);enter("1234");assert(h.page.route==plz::Route::StartupPicker);
-    h.input(evo::PadButtons::Cross);assert(kb && secret);enter("2468");assert(h.page.route!=plz::Route::StartupPicker);
+    h.input(evo::PadButtons::Left);assert(h.page.pos==0);
+    h.input(evo::PadButtons::Right);assert(h.page.pos==1);
+    h.input(evo::PadButtons::Cross);pad("70");
+    plztv::Panel pinView;assert(h.panelView(pinView) && pinView.picker.pad && pinView.picker.dots==2);
+    h.input(evo::PadButtons::Right);h.input(evo::PadButtons::Cross);assert(h.entryPin.filled==1);
+    h.input(evo::PadButtons::Square);assert(h.entryPin.filled==0);
+    pad("1234");assert(h.page.route==plz::Route::StartupPicker && h.entryPin.wrong);
+    assert(h.panelView(pinView) && pinView.picker.wrong && !pinView.picker.dots);
+    pad("2468");assert(h.page.route!=plz::Route::StartupPicker && h.entryPin.id.empty());
     h.home();const int last=h.section;
     h.activateTab(h.tabIndex("watchlist"));assert(kb && secret);enter("1234");
     assert(h.rail() && last==h.section);
@@ -1438,7 +1460,7 @@ static void profileSwitchChecks(){
     assert(h.family=="Watch" && h.familiar=="Revisit" && h.decisions.size()==1 &&
            h.decisions.front().title=="Default decision");
     player.failNextImport=true;
-    h.profileMenu(false);click("Child");assert(kb && secret);enter("2468");
+    h.profileMenu(false);click("Child");pad("2468");
     assert((h.profileStore.activeId()=="default" && h.appLanguage=="fr-CA" &&
            h.appearance.density==5 && h.startup=="games" && player.portable==defaultPlayer &&
            h.recentQueries==std::vector<std::string>{"Default search","Series"}));
@@ -1981,7 +2003,36 @@ static void companionChecks(){
     std::remove(h.musicFile().c_str());levelFixture=100;
 }
 
+// Export the panels produced by the application itself. These exercise
+// real route builders and focus transitions, without parsing screenshot text.
+static void settingsPanels(){
+    plz::Hub hub;
+    hub.home();hub.settingsMenu();
+    assert(hub.page.categories.size()==16);
+    for(int category=1;category<=16;++category){
+        if(category==2)continue; // Connection management has its own route.
+        hub.page.pos=category;
+        if(category!=1)hub.input(evo::PadButtons::Right);
+        plztv::Panel panel;
+        assert(hub.panelView(panel) && panel.sections.size()==17);
+        assert(panel.settings==(category==1));
+        std::ofstream file("set-"+std::to_string(category));
+        file<<std::quoted(panel.title)<<' '<<std::quoted(panel.heading)<<' '<<std::quoted(panel.hint)<<' '<<std::quoted(panel.version)
+            <<' '<<panel.settings<<' '<<panel.first<<' '<<panel.total<<'\n';
+        for(auto rows:{&panel.sections,&panel.rows}){
+            file<<rows->size()<<'\n';
+            for(const auto& row:*rows)
+                file<<std::quoted(row.title)<<' '<<std::quoted(row.description)<<' '<<std::quoted(row.badge)
+                    <<' '<<row.selected<<' '<<row.toggle<<'\n';
+        }
+        assert(file.good());
+        if(category!=1)hub.input(evo::PadButtons::Left);
+        assert(hub.page.route==plz::Route::Settings && hub.page.pos==category);
+    }
+}
+
 int main(int argc,char** argv){
+    if(argc==2 && !std::strcmp(argv[1],"settings-panels")){settingsPanels();return 0;}
     if(argc==2 && !std::strcmp(argv[1],"music-peer")){musicPeerFixture("jellyfin");return 0;}
     if(argc==2 && !std::strcmp(argv[1],"emby-peer")){musicPeerFixture("emby");return 0;}
     if(argc==2 && !std::strcmp(argv[1],"plex-peer")){musicPeerFixture("plex");return 0;}
@@ -2571,8 +2622,8 @@ int main(int argc,char** argv){
     {
         uint8_t work[qrcodegen_BUFFER_LEN_FOR_VERSION(10)],expected[qrcodegen_BUFFER_LEN_FOR_VERSION(10)];
         assert(qrcodegen_encodeText("https://app.plex.tv/auth#?clientID=pleazyng-ps5-0123456789abcdef&code=C0DE"
-                                     "&context%5Bdevice%5D%5Bproduct%5D=Pleazyng",work,expected,qrcodegen_Ecc_MEDIUM,
-                                     qrcodegen_VERSION_MIN,10,qrcodegen_Mask_AUTO,true));
+                                     "&context%5Bdevice%5D%5Bproduct%5D=Pleazyng",work,expected,qrcodegen_Ecc_LOW,
+                                     qrcodegen_VERSION_MIN,10,qrcodegen_Mask_AUTO,false));
         int n=link.qr->size;
         assert(n==qrcodegen_getSize(expected));
         std::vector<bool> modules(n*n);
@@ -2602,6 +2653,27 @@ int main(int argc,char** argv){
     h.pairing.next={};h.update();
     assert(polls==2 && !h.pairing.provider && h.page.title=="Connectors" && cancelled>=3);
     assert(h.page.rows[0].badge=="Connected");h.home();
+    {
+        const auto old=server;
+        h.connectionError(&server,"Cannot connect to plex.tv. Check network access.");
+        assert(h.linkView(link) && link.seconds>0);
+        h.input(PadButtons::Right);assert(h.linkView(link) && !link.seconds);
+        h.connectionError(&server,"Cannot connect to plex.tv. Check network access.");
+        h.page.plexRetry=plz::Hub::Pairing::Clock::now();h.update();
+        assert(h.linkView(link) && link.code=="PLAY");
+        h.input(PadButtons::Circle);
+        server.id="jellyfin";server.name="Jellyfin";
+        server.get_source=[]()->const char*{return "https://tower.local:8096/path?token=hidden";};
+        server.qc_start=[](evo_provider_qc_code_cb cb,void* user){cb(1,"482913",user);return 0;};
+        server.sign_in=[](const char*,const char*,evo_provider_auth_cb,void*){return -1;};
+        h.startPairing(&server);
+        assert(h.linkView(link) && link.quick && link.code=="482913" && !link.newCode);
+        assert(link.server=="tower.local:8096");
+        h.input(PadButtons::Right);assert(h.linkView(link) && link.newCode);
+        h.input(PadButtons::Cross);assert(h.linkView(link) && !link.newCode);
+        h.input(PadButtons::Circle);assert(!h.linkView(link));
+        server=old;
+    }
     server.qc_start=nullptr;server.qc_poll=nullptr;server.qc_cancel=nullptr;server.is_signed_in=nullptr;
     server.is_configured=[](){return 1;};
     server.id="jellyfin";server.name="Jellyfin";server.caps=EVO_PROVIDER_CAP_CATALOG;
@@ -2725,6 +2797,13 @@ int main(int argc,char** argv){
         assert(prefs.portable.find("\"motionSmoothing\":5")!=std::string::npos);
         prefs.portable=before;h.save();h.back();
     }
+    h.back();click("Language");assert(h.page.route==plz::Route::Locale);
+    click("Text size");click("Large");assert(h.appearance.textSize==1 && h.page.pos==1);
+    click("Text size");click("Default");assert(h.appearance.textSize==0);
+    bool priorFocus=h.appearance.strongFocus;
+    click("Stronger focus outline");assert(h.appearance.strongFocus!=priorFocus);
+    click("Stronger focus outline");assert(h.appearance.strongFocus==priorFocus);
+    click("Clock");click("System");assert(h.page.route==plz::Route::Locale);
     h.back();click("Remote and buttons");click("Home shortcuts");
     click("Search");click("Options");click("Cancel");assert(h.homeKeys=="0123");
     click("Options");click("Swap");assert(h.homeKeys=="1023");
@@ -2812,7 +2891,8 @@ int main(int argc,char** argv){
     h.back();assert(h.page.title=="Help");
     h.back();assert(h.page.title=="Settings");
     click("About");
-    assert(h.page.title=="About Pleazyng" && h.page.rows[0].badge=="PS5" && h.page.rows[0].detail=="PPSA98637");
+    assert(h.page.title=="About Pleazyng" && h.page.rows[0].label=="Open-source licenses");
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.badge=="PS5" && row.detail=="PPSA98637";}));
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Playback diagnostics";}));
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Privacy policy";}));
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Open-source licenses";}));

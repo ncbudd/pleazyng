@@ -20,8 +20,17 @@ static void pleazyngPlexLink(DrawList& list,const ui::Fonts& f,const plztv::Link
     label(f.semibold,tr("Sign in to Plex"),76.8f,174,41.6f,1550,fg);
 
     if(failed){
-        label(f.semibold,tr("Could not sign in"),76.8f,286,32,850,fg);
-        label(f.regular,v.notice,76.8f,352,22.4f,1470,secondary);
+        list.circle(115,262,38.4f,fg.with_alpha(.08f));
+        auto alert=Color::rgb(0xEAC179);
+        list.arc(115,275,13,2,-2.35f,1.57f,alert);
+        list.arc(115,275,21,2,-2.35f,1.57f,alert);
+        list.line(102,249,128,275,2,alert);
+        label(f.semibold,tr("Could not sign in"),76.8f,354,32,850,fg);
+        label(f.regular,v.notice,76.8f,397,22.4f,1550,secondary);
+        if(v.seconds>0){
+            list.arc(89,577,10,2,0,4.8f,secondary);
+            label(f.regular,tr("Trying again in")+" "+std::to_string(v.seconds)+" s",115,584,20.8f,650,secondary);
+        }
     }else{
         label(f.regular,tr("On your phone or computer, go to"),76.8f,232,22.4f,650,secondary);
         ui::text(list,f.semibold,"plex.tv/link",76.8f,291,54.4f/scale,fg);
@@ -63,11 +72,16 @@ static void pleazyngPlexLink(DrawList& list,const ui::Fonts& f,const plztv::Link
                     const float x=edge(run.x),y=edge(run.y);
                     list.rounded_rect({tile.x+x,tile.y+y,edge(run.x+run.length)-x,edge(run.y+1)-y},0,bg);
                 }
-            }else if(expired)label(f.semibold,tr("Run out"),tile.cx(),468,25.6f,370,secondary,Align::center);
+            }else if(expired){
+                list.arc(tile.cx(),tile.cy()-16,15,2,0,6.28318f,secondary);
+                list.line(tile.cx(),tile.cy()-26,tile.cx(),tile.cy()-16,2,secondary);
+                list.line(tile.cx(),tile.cy()-16,tile.cx()+8,tile.cy()-11,2,secondary);
+                label(f.semibold,tr("Run out"),tile.cx(),489,20.8f,370,secondary,Align::center);
+            }
         }
     }
     auto button=[&](float x,float width,bool focus,const std::string& text,bool refresh){
-        Rect r{x,failed?405.f:601.6f,width,54.4f};
+        Rect r{x,failed?467.f:601.6f,width,54.4f};
         const auto color=focus?bg:fg;
         list.bordered_rect(r,10,focus?fg:fg.with_alpha(.09f),1.6f,fg.with_alpha(.08f));
         if(refresh){
@@ -80,4 +94,45 @@ static void pleazyngPlexLink(DrawList& list,const ui::Fonts& f,const plztv::Link
     button(81.6f,233.6f,v.newCode,failed?tr("Try again"):tr("Get a new code"),true);
     if(failed)button(344,310,v.address,tr("Add a server by address"),false);
     button(failed?682.f:344.f,268.8f,!v.newCode && !v.address,tr("Other ways to connect"),false);
+}
+
+// The Jellyfin code and approval belong to the provider. The console
+// displays the current code while the existing poll request is pending.
+static void pleazyngQuickConnect(DrawList& list,const ui::Fonts& f,const plztv::LinkView& v){
+    const auto bg=Color::rgb(plztv::canvas),fg=Color::rgb(plztv::platinum);
+    const auto muted=Color::rgb(plztv::textSecondary);
+    auto text=[&](const std::string& s,float x,float y,float size,float width,bool bold=false){
+        const auto& font=bold?f.semibold:f.regular;
+        ui::text(list,font,fit(font,s,size,width),x,y,size,bold?fg:muted,Align::left,-size*.02f);
+    };
+    list.rounded_rect({0,0,1920,1080},0,bg);
+    text("Pleazyng",129,72,25.6f,550,true);
+    ui::text(list,f.semibold,v.clock,1843,66,20.8f,fg,Align::right);
+    text(ui::pleazyngLocalizedText("Connect Jellyfin or Emby"),76.8f,174,41.6f,1670,true);
+    auto host=v.server.empty()?v.service:v.server+" · "+v.service;
+    text(host,108.8f,217,20.8f,1640);
+    list.bordered_rect({77,206,14,14},2,fg.with_alpha(0),1.6f,muted);
+    text(ui::pleazyngLocalizedText("On a device where you’re already signed in, open"),76.8f,273,22.4f,1690);
+    text(ui::pleazyngLocalizedText("Settings › Quick Connect"),76.8f,321,41.6f,1680,true);
+    text(ui::pleazyngLocalizedText("and enter this code"),76.8f,372,22.4f,1680);
+    const float scale=ui::pleazyngTextScale();
+    int count=std::clamp(v.code.empty()?6:int(v.code.size()),1,12);
+    for(int i=0;i<count;++i){
+        Rect r{76.8f+108.8f*i,393.6f,96,128};
+        list.bordered_rect(r,19.2f,bg,1.6f,fg.with_alpha(.16f));
+        if(!v.code.empty())ui::text(list,f.semibold,v.code.substr(i,1),r.cx(),486,80.f/scale,fg,Align::center);
+    }
+    list.arc(89.6f,563.2f,11,2,0,4.8f,muted);
+    auto status=v.notice.empty() || v.notice=="Waiting for approval"?
+        std::string(ui::pleazyngLocalizedText(v.code.empty()?"Getting a code…":"Waiting for you to approve this TV.")):v.notice;
+    text(status,115,571,22.4f,1640);
+    auto button=[&](float x,float w,const char* label,bool on){
+        Rect box{x,611.2f,w,54.4f};
+        list.bordered_rect(box,10,on?fg:fg.with_alpha(.09f),1.6f,fg.with_alpha(.08f));
+        auto value=std::string(ui::pleazyngLocalizedText(label));
+        float size=std::min(20.8f,20.8f*(w-32)/std::max(1.f,f.semibold.measure(value,20.8f)));
+        ui::text(list,f.semibold,fit(f.semibold,value,size,w-24),box.cx(),646.4f,size,on?bg:fg,Align::center);
+    };
+    if(v.password)button(81.6f,318.4f,"Use a password instead",!v.newCode);
+    button(v.password?420.8f:81.6f,208.f,"Get a new code",v.newCode || !v.password);
 }

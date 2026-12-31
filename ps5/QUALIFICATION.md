@@ -116,9 +116,19 @@ changed pixels across RGBA and measures the mean absolute RGB channel error
 as a fraction of full scale. Each capture has a separate RGB difference image.
 For coverage of the profile settings, album and queued download renderers,
 pass `--panels`. This also needs the deployed icons in the prepared player.
-Settings renders at 1920×1080 and the other fixtures at 2400×1350.
-These are renderer comparisons with fixed data. The separate controller
-suite tests navigation, provider responses and profile isolation.
+Pass `--onboarding` to include Welcome, three Plex sign-in states, Jellyfin
+Quick Connect, profile selection and two PIN states. The QR data and codes
+come from the Flutter test. No live account is used. To also navigate and
+project each comparable Settings category with the native controller, run
+
+```sh
+PS5_TV_FRAME_DIR="$out" bash ps5/tests/controller.sh "$player"
+```
+
+Use a fresh output directory. The controller runs in a temporary profile.
+The renderer reads deployed assets and test inputs. Only the comparator
+opens the reference images. Settings and onboarding render at 1920×1080
+and music and downloads at 2400×1350.
 
 Any pixel difference returns a nonzero status. Keep host results separate
 from unmodified console captures. The host test cannot measure HDMI output,

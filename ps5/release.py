@@ -51,6 +51,7 @@ REQUIRED = {
     "eboot.bin", "sce_module/libc.prx", "sce_sys/param.json", "sce_sys/icon0.png",
     "sce_sys/pic0.png", "sce_sys/pic1.png", "assets/certs/cacert.pem",
     "assets/rml/launch.rml", "assets/rml/about.rml", "assets/icons/icon_logo.png",
+    "assets/icons/icon_pleazyng_compact.png",
     "assets/web/log.html",
     "assets/pleazyng/anvil-s.bin", "assets/pleazyng/anvil-m.bin", "assets/licenses/pleazyng/ANVIL_MIT_LICENSE.txt",
     "assets/licenses/pleazyng/NOTICE", "assets/licenses/pleazyng/GPL-3.0",

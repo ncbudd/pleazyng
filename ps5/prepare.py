@@ -91,6 +91,8 @@ def artwork(app):
     for size, target in [(512, "sce_sys/icon0.png"), (128, "assets/icons/icon_logo.png")]:
         (app / target).parent.mkdir(exist_ok=True, parents=True)
         subprocess.run([tool, icon, "-resize", f"{size}x{size}", "-strip", "PNG32:" + str(app / target)], check=True)
+    subprocess.run([tool, ROOT / "assets/branding/pleazyng-compact.png", "-resize", "128x128",
+                    "-strip", "PNG32:" + str(app / "assets/icons/icon_pleazyng_compact.png")], check=True)
     # RmlUi list rows use an image slot, independent of the installed text font.
     subprocess.run([tool, "-size", "64x64", "xc:none", "-stroke", "white", "-strokewidth", "7",
                     "-fill", "none", "-draw", "polyline 9,32 25,48 55,14", "-strip",

@@ -46,12 +46,13 @@
                 page.pos=homeKeys[i]-'0';
             });
         }
-        add("Reset shortcuts","Restore the original Home buttons","",[this]{
-            show("Reset shortcuts","Reset only this profile's Home shortcuts.");
-            add("Cancel","Keep these shortcuts","",[this]{back();});
-            add("Reset","Use the original buttons","",[this]{back();saveHomeButtons("0123",0);});
-        });
+        add("Reset shortcuts","Restore the original Home buttons","",[this]{resetHomeButtons();});
         page.pos=cursor;
+    }
+    void resetHomeButtons(){
+        show("Reset shortcuts","Reset only this profile's Home shortcuts.");
+        add("Cancel","Keep these shortcuts","",[this]{back();});
+        add("Reset","Use the original buttons","",[this]{back();saveHomeButtons("0123",0);});
     }
     void sidebarMenu(bool remember=true,int cursor=0){
         show("Sidebar shortcuts","Choose which destinations appear under More. Unconfigured sources also appear there.",remember);
