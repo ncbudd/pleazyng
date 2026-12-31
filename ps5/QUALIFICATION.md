@@ -218,9 +218,13 @@ The `pixel` object uses quality 5 and the exact source dimensions. The
 
 **ANVIL-S Fast** and **ANVIL-M Fast** use full-resolution motion and apply a lower-resolution correction. A 3840 × 2160 input starts with 16 × 16 motion-aligned averages, reflected padding to 240 × 144 and a bilinear correction on all three full-size output planes. A deadline miss halves both inference dimensions, up to two steps (128 × 80, then 64 × 48 after padding), while leaving full-resolution motion search intact. Fast tries the smaller graph on the next pair and keeps the active model weights in memory. If motion alone exhausts the budget or the smallest graph still misses, it backs off for up to 24 eligible midpoints. Restoring one resolution step requires 120 consecutive corrections using at most three quarters of the interval. Read the reported graph size and measure cadence, ANVIL use and playback recovery on PS5 and PS5 Pro.
 
-The motion search divides pictures into 24 bands for the four- and
-six-worker pools. At heights of 480 or more, decoder surface copies and
-NV12 unpacking use that same pool before motion search. Each worker owns
+The motion search divides pictures into 24 bands. At heights of 480 or
+more, decoder surface copies and NV12 unpacking use the same workers
+before motion search. A decoder starts with four workers or six at UHD.
+Once the decoder has eight ANVIL workers, the next snapshot or motion
+search releases the initial pool and uses the ANVIL pool for all 24
+bands. A model reset can drop the pool. The next motion stage then
+creates ordinary workers again. Each worker owns
 complete pairs of luma rows with their chroma row. The copy finishes
 before the decoder can reuse the source surface. Smaller frames and
 worker creation failures use the serial path. AVX2 compares eight horizontal candidates for two
@@ -482,8 +486,9 @@ of the last missed deadline. Index 1 is the first measured frame. Zero
 means no misses. Startup misses remain in every statistic.
 
 Set `PLZ_ANVIL_4K_MODEL=S` or `M` to repeat only that graph. Both models
-still run the numerical checks. This setting leaves the separate playback
-timings unchanged. Omit it to repeat both graphs.
+still run the numerical checks. This setting also selects the model for
+paired comparisons. Ordinary playback timing still covers both models.
+Omit it to repeat both graphs.
 
 Both GPU backends combine
 the last 16-channel convolution and RGB projection into one dispatch, giving
@@ -506,6 +511,42 @@ graph diagnostic uses resident input. Deadline backoff is disabled for
 measurement only. Each midpoint must use the requested full-resolution
 GPU model. Compare the median, p95 and late count with the 41.67 ms budget.
 The host transfers differ from the console's mapped arena.
+
+To check a motion regression, set `PLZ_ANVIL_COMPARE_REF` to a trusted
+local Git revision with a compatible `ps5/native/motion.hpp`. The fixture
+compiles that header alongside the checkout version. Both use the current
+dependencies, model, GPU program and buffers. This isolates changes in the
+header. Use separate builds to evaluate shader or backend changes.
+
+```sh
+PLZ_ANVIL_COMPARE_REF=825910270 PLZ_ANVIL_4K_MODEL=M \
+  PLZ_ANVIL_PLAYBACK_PAIRS=180 PLZ_ANVIL_MAPPED_PLAYBACK=1 \
+  bash ps5/tests/anvil_gpu.sh
+```
+
+Use a multiple of four pairs from 4 to 7200. The comparison excludes ten
+warmups for each version. It reverses the order every two pairs so each
+motion direction runs equally often in each order. It checks every YUV
+sample in the first two midpoints and the last one for exact agreement.
+Negative paired changes mean the checkout took less time on the same
+input. The median of individual differences can differ from the difference
+of the medians. Dispatch includes transfers and GPU synchronization.
+The time outside dispatch includes CPU search, packing and reconstruction.
+
+On the RX 7900 XT, comparing the shared worker pool and fused blend
+against `825910270` on 180 mapped 4K pairs per model gave the following
+results. Each cell with two times shows reference and checkout in ms.
+
+| Model | Median | p95 | Median paired change | Checkout faster |
+| --- | --- | --- | --- | --- |
+| S | 71.99 / 68.87 | 77.15 / 74.08 | −3.47 | 173/180 |
+| M | 92.17 / 87.13 | 96.43 / 91.99 | −5.91 | 170/180 |
+
+Against `d628c5062`, which already had the fused blend, sharing workers
+alone improved the median paired M time by 1.54 ms. The M p95 increased
+from 93.52 to 94.07 ms in that run. Every timed midpoint in these
+comparisons exceeded the 41.67 ms budget. The tests exclude decode and
+display and cannot measure the console's OpenAGC backend.
 
 For an OpenGL 4.4 host comparison, add `PLZ_ANVIL_MAPPED_PLAYBACK=1`.
 The first pass reads the CPU's persistent coherent buffer directly.

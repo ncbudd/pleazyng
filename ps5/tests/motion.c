@@ -784,6 +784,10 @@ static void check_compact_blend(int w,int h,int ten,int pairs){
             assert(plz_interpolate(&m[i],f[n%2],(int64_t)n*1000000/24,i && failure==1?start-100000:0));
             if(n>1 && failure<=0)total[i]+=av_gettime_relative()-start;
             assert(!m[i].refine->pending_blend);
+            if(n>1 && h>=480){
+                plz_anvil *net=&m[i].refine->net;
+                assert(net->pool && !m[i].workers && !net->phase && !net->phase_data);
+            }
             if(i && failure>0)assert(m[i].anvil_deadline && !m[i].anvil_gpu);
             else assert(m[i].anvil_gpu);
         }

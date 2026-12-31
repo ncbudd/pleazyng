@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -110,6 +111,69 @@ static long reportCadence(char model,const char *path,const std::vector<T>& time
     return late;
 }
 
+#ifdef PLZ_COMPARE
+extern "C" {
+#include <libavutil/frame.h>
+const AVFrame *pair_reference(plz_compute*,int,int64_t*);
+const AVFrame *pair_current(plz_compute*,int,int64_t*);
+}
+
+static double medianMs(std::vector<int64_t> values){
+    std::sort(values.begin(),values.end());
+    return (values[(values.size()-1)/2]+values[values.size()/2])/2000.;
+}
+
+// Compare identical motion directions in both execution orders. Time the
+// entire callback, including transfers and synchronization, as dispatch.
+static void comparePlayback(char model,plz_compute& gpu,int64_t& dispatchUs,std::vector<int64_t>& current){
+    const int n=int(current.size());
+    std::vector<int64_t> reference(n),delta(n),outside(n),dispatch(n);
+    int wins[2]={};
+    auto run=std::array{pair_reference,pair_current};
+    constexpr int warmup=10;
+    for(int j=0;j<=n+warmup;++j){
+        const int index=j-warmup-1;
+        const AVFrame *pictures[2];
+        int64_t total[2],device[2];
+        int first=(j/2)&1;
+        for(int pass=0;pass<2;pass++){
+            int b=pass^first;
+            dispatchUs=-1;
+            pictures[b]=run[b](&gpu,j,&total[b]);
+            device[b]=dispatchUs;
+            require(!j || (dispatchUs>=0 && dispatchUs<=total[b]),"Missing playback dispatch");
+        }
+        // Check both directions before timing and the last result. A
+        // 48 MiB comparison between timed pairs would alter cache state.
+        if(j==1 || j==2 || j==n+warmup){
+            const AVFrame *a=pictures[0],*b=pictures[1];
+            require(a && b && a->format==AV_PIX_FMT_YUV420P10LE && b->format==a->format &&
+                    a->width==3840 && a->height==2160 && b->width==3840 && b->height==2160 &&
+                    a->pts==b->pts,"Mismatched 4K midpoints");
+            for(int c=0;c<3;c++)for(int y=0;y<(2160>>!!c);y++)
+                require(!std::memcmp(a->data[c]+y*a->linesize[c],b->data[c]+y*b->linesize[c],
+                                     (3840>>!!c)*sizeof(uint16_t)),"Paired YUV samples differ");
+        }
+        if(index<0)continue;
+        reference[index]=total[0];
+        current[index]=total[1];
+        delta[index]=total[1]-total[0];
+        dispatch[index]=device[1]-device[0];
+        outside[index]=delta[index]-dispatch[index];
+        wins[first]+=delta[index]<0;
+    }
+    for(auto f:run)f(&gpu,-1,nullptr);
+    long late=reportCadence(model,"reference midpoint",reference,int64_t(1000000/24));
+    double median=medianMs(reference);
+    std::sort(reference.begin(),reference.end());
+    std::printf("ANVIL-%c reference over %d pairs, median %.2f ms, p95 %.2f ms, %ld late\n",
+                model,n,median,reference[(95*n-1)/100]/1e3,late);
+    std::printf("ANVIL-%c paired median changes (current minus reference): total %+.2f ms, "
+                "dispatch %+.2f ms, outside dispatch %+.2f ms. Current faster %d/%d when first, %d/%d when second\n",
+                model,medianMs(delta),medianMs(dispatch),medianMs(outside),wins[1],n/2,wins[0],n/2);
+}
+#endif
+
 static int reflect(int x,int n){return x<n?x:2*n-2-x;}
 
 static void check(GLuint program,const plz_spec &spec,GLuint weights,const char *modelPath,
@@ -152,11 +216,11 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
     std::vector<GLuint> timestamps(profile?layout.passes+1:0);
     if(profile)glGenQueries(timestamps.size(),timestamps.data());
     long runs=1;
+    const char *target=std::getenv("PLZ_ANVIL_4K_MODEL");
+    require(!target || std::string(target)=="S" || std::string(target)=="M",
+            "PLZ_ANVIL_4K_MODEL must be S or M");
     if(w==3840 && h==2160){
         if(const char *requested=std::getenv("PLZ_ANVIL_4K_RUNS")){
-            const char *target=std::getenv("PLZ_ANVIL_4K_MODEL");
-            require(!target || std::string(target)=="S" || std::string(target)=="M",
-                    "PLZ_ANVIL_4K_MODEL must be S or M");
             char *end=nullptr;
             runs=std::strtol(requested,&end,10);
             require(end!=requested && !*end && runs>=1 && runs<=7200,
@@ -268,6 +332,9 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
     std::printf("ANVIL-%c %dx%d GPU reference OK, %.2f ms for the graph\n",model,w,h,elapsed/1e6);
     std::printf("ANVIL-%c %dx%d feature arena %.2f MiB\n",model,w,h,layout.bytes/1048576.);
     const char *pairs=std::getenv("PLZ_ANVIL_PLAYBACK_PAIRS");
+#ifdef PLZ_COMPARE
+    if(target && *target!=model)pairs=nullptr;
+#endif
     if(w==3840 && h==2160 && pairs){
         char *end=nullptr;
         long n=std::strtol(pairs,&end,10);
@@ -297,7 +364,13 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
             src=map(io[0],tensors[0].bytes(),GL_MAP_WRITE_BIT);
             dst=map(io[1],output.bytes(),GL_MAP_READ_BIT);
         }
+#ifdef PLZ_COMPARE
+        int64_t dispatchUs=0;
+#endif
         auto run=[&](plz_compute *f){
+#ifdef PLZ_COMPARE
+            auto start=std::chrono::steady_clock::now();
+#endif
             if(mapped){
                 // The first pass is the sole consumer of the aligned pair.
                 dispatch(io[0],false,io[1],f->pair_format|f->delta_flags);
@@ -310,6 +383,10 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
                 glBindBuffer(GL_SHADER_STORAGE_BUFFER,arena);
                 glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,output.offset,plz_result_bytes(f),f->output);
             }
+#ifdef PLZ_COMPARE
+            dispatchUs=std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now()-start).count();
+#endif
             require(glGetError()==GL_NO_ERROR,"ANVIL playback dispatch failed");
             return PLZ_REFINE_APPLIED;
         };
@@ -325,7 +402,13 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
         }
         if(std::getenv("PLZ_ANVIL_RGB_INPUT"))compute.accepts_yuv=0;
         std::vector<int64_t> us(n);
+#ifdef PLZ_COMPARE
+        int64_t sanity=0;
+        measure_playback(&compute,1,&sanity);
+        comparePlayback(model,compute,dispatchUs,us);
+#else
         measure_playback(&compute,n,us.data());
+#endif
         if(mapped){
             for(GLuint buffer:io){
                 glBindBuffer(GL_SHADER_STORAGE_BUFFER,buffer);
@@ -344,6 +427,13 @@ static void check(GLuint program,const plz_spec &spec,GLuint weights,const char 
 
 int main(int argc,char **argv){
     require(argc==4,"Usage: anvil-gpu SHADER PACKED_S PACKED_M");
+#ifdef PLZ_COMPARE
+    const char *pairs=std::getenv("PLZ_ANVIL_PLAYBACK_PAIRS");
+    char *end=nullptr;
+    long count=pairs?std::strtol(pairs,&end,10):0;
+    require(count>=4 && count<=7200 && count%4==0 && end && !*end,
+            "Comparison requires PLZ_ANVIL_PLAYBACK_PAIRS divisible by four (4-7200)");
+#endif
     EGLContext context=EGL_NO_CONTEXT;
     auto display=start(context);
     GLuint program=compile(argv[1]);

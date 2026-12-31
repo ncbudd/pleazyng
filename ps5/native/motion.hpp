@@ -883,7 +883,7 @@ static int plz_refine(plz_refinement *r,const AVFrame *a,const AVFrame *b,AVFram
     return PLZ_REFINE_APPLIED;
 }
 
-// Split evenly across both the four- and six-worker pools. Extra bands
+// Split evenly across four, six or eight workers. Extra bands
 // let idle workers take moving regions when other tiles are stationary.
 enum { PLZ_FLOW_BANDS=24 };
 
@@ -1209,6 +1209,15 @@ static void plz_motion_worker(void *arg,int job,int thread,int jobs,int threads)
 // Snapshot and search are sequential. Reuse one worker pool per decoder.
 // Slice execution joins every job before the caller releases its context.
 static void plz_motion_stage(plz_motion *s,int height,void (*stage)(void *,int,int),void *context){
+    // A decoder never runs snapshot, motion search and inference at
+    // the same time. Hand off the 24 bands to the model pool once it
+    // exists, including during cooldown and rejected GPU submissions.
+    if(height>=480 && s->refine && s->refine->net.pool){
+        plz_anvil *net=&s->refine->net;
+        if(s->workers)avpriv_slicethread_free(&s->workers);
+        plz_anvil_jobs(net,stage,context,PLZ_FLOW_BANDS);
+        return;
+    }
     if(height>=480 && !s->workers)
         avpriv_slicethread_create(&s->workers,s,plz_motion_worker,NULL,height>=2160?6:4);
     if(!s->workers || height<480){

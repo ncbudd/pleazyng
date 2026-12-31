@@ -25,8 +25,23 @@ python3 -B ps5/anvil.py "$tmp"
 read -ra gl <<< "$(pkg-config --cflags --libs egl gl libavutil)"
 gcc -O2 -std=c11 -I"$tmp/include/pleazyng" $(pkg-config --cflags libavutil) \
   -c ps5/tests/anvil_playback.c -o "$tmp/playback.o"
+compare=()
+if [[ -n ${PLZ_ANVIL_COMPARE_REF:-} ]]; then
+  # Only compare compatible, trusted local motion implementations. Freeze
+  # the GPU protocol and every other dependency at the checkout revision.
+  ref=$(git rev-parse --verify --end-of-options "$PLZ_ANVIL_COMPARE_REF^{commit}")
+  git show "$ref:ps5/native/motion.hpp" >"$tmp/reference.hpp"
+  echo "Comparing motion.hpp from $ref against the checkout"
+  for version in reference current; do
+    header="$tmp/reference.hpp"
+    if [[ $version == current ]]; then header=ps5/native/motion.hpp; fi
+    gcc -O2 -std=c11 -I"$tmp/include/pleazyng" -Ips5/native $(pkg-config --cflags libavutil) \
+      -include "$header" -DPLZ_PAIR_RUN=pair_$version -c ps5/tests/anvil_pair.c -o "$tmp/$version.o"
+  done
+  compare=(-DPLZ_COMPARE "$tmp/reference.o" "$tmp/current.o")
+fi
 c++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$tmp/include/pleazyng" \
-  ps5/tests/anvil_gpu.cpp "$tmp/playback.o" "${gl[@]}" -o "$tmp/anvil-gpu"
+  ps5/tests/anvil_gpu.cpp "${compare[@]}" "$tmp/playback.o" "${gl[@]}" -o "$tmp/anvil-gpu"
 launcher=()
 if (( ${#nodes[@]} > 1 )); then
   command -v bwrap >/dev/null || { echo "Multiple render devices require bubblewrap for isolation." >&2; exit 1; }

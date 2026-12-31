@@ -105,7 +105,7 @@ static void check_snapshot(void){
 
 // An odd number of chroma rows splits unevenly across the worker bands.
 // Include padded strides and a final partial SIMD group in every format.
-static void check_parallel_snapshot(void){
+static void check_parallel_snapshot(int shared){
     plz_post p={0};
     AVSliceThread *pool=NULL;
     const int w=514,h=482;
@@ -120,9 +120,26 @@ static void check_parallel_snapshot(void){
             for(int i=0;i<size;i++)data[i]=(i*17+i/251+c*77)&255;
             src.planes[c]=data;
         }
-        AVFrame *copy=plz_snapshot(&p,&src);assert(copy && p.motion.workers);
-        if(!pool)pool=p.motion.workers;
-        assert(pool==p.motion.workers && !p.motion.stage && !p.motion.stage_context);
+        // Simulate ANVIL becoming available after the first snapshot,
+        // then losing the model pool when the stream changes.
+        if(shared && !nv && ten){
+            p.motion.refine=av_mallocz(sizeof(plz_refinement));assert(p.motion.refine);
+            plz_anvil *net=&p.motion.refine->net;
+            assert(avpriv_slicethread_create(&net->pool,net,plz_anvil_rows,NULL,8)>=0);
+        }
+        if(shared && nv && ten){
+            plz_anvil_free(&p.motion.refine->net);
+            pool=NULL;
+        }
+        AVFrame *copy=plz_snapshot(&p,&src);assert(copy);
+        assert(!p.motion.stage && !p.motion.stage_context);
+        if(shared && nv!=ten){
+            plz_anvil *net=&p.motion.refine->net;
+            assert(net->pool && !p.motion.workers && !net->phase && !net->phase_data);
+        }else{
+            if(!pool)pool=p.motion.workers;
+            assert(pool && pool==p.motion.workers);
+        }
         for(int c=0;c<3;c++)for(int y=0;y<(h>>!!c);y++){
             int plane=nv && c?1:c;
             const uint8_t *row=src.planes[plane]+src.strides[plane]*y;
@@ -138,7 +155,8 @@ static void check_parallel_snapshot(void){
 }
 
 int main(int argc,char **argv){
-    check_snapshot();check_parallel_snapshot();
+    check_snapshot();check_parallel_snapshot(0);
+    if((av_get_cpu_flags()&AV_CPU_FLAG_AVX2) && (av_get_cpu_flags()&AV_CPU_FLAG_FMA3))check_parallel_snapshot(1);
     assert(argc==2);model_path=argv[1];
     plz_post timed={.motion={.quality=1,.anvil_used=1,.anvil_gpu=1},.midpoint_us=40000,.interval_us=41667};
     plz_measure(&timed,3840,2160);

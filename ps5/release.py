@@ -197,7 +197,7 @@ def verify_source(path, version):
         "compile_anvil_agc.sh", "tests/anvil_agc.sh", "tests/anvil_agc.cpp",
         "native/anvil_agc.hpp", "native/anvil_compute.h", "native/anvil_gpu_layout.hpp",
         "native/anvil_agc_runtime.cpp",
-        "tests/anvil_playback.c", "tests/anvil_gpu.cpp", "tests/anvil_gpu.sh")})
+        "tests/anvil_playback.c", "tests/anvil_pair.c", "tests/anvil_gpu.cpp", "tests/anvil_gpu.sh")})
     gpu = {}
     ui = False
     with tarfile.open(path, "r|gz") as tar:

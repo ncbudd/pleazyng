@@ -145,12 +145,16 @@ static void plz_anvil_rows(void *arg,int job,int thread,int jobs,int threads){
 }
 // Reuse the model workers between convolutions. FFmpeg joins all jobs
 // before returning, so each phase may borrow a stack-owned row descriptor.
+static void plz_anvil_jobs(plz_anvil *a,void (*fn)(void*,int,int),void *ctx,int jobs){
+    a->phase=fn;a->phase_data=ctx;
+    avpriv_slicethread_execute(a->pool,jobs,0);
+    a->phase=NULL;a->phase_data=NULL;
+}
+
 static void plz_anvil_phase(plz_anvil *a,void (*fn)(void*,int,int),void *ctx,int rows){
     if(rows<=0)return;
     if(!a->pool || rows<4){fn(ctx,0,1);return;}
-    a->phase=fn;a->phase_data=ctx;
-    avpriv_slicethread_execute(a->pool,rows<8?rows:8,0);
-    a->phase=NULL;a->phase_data=NULL;
+    plz_anvil_jobs(a,fn,ctx,rows<8?rows:8);
 }
 
 static int plz_anvil_open(plz_anvil *a,const plz_spec *spec,const char *path){
