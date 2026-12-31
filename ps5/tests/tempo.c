@@ -104,7 +104,27 @@ static void verify_parametric(void){
     p.count=33;assert(!plz_valid_param(&p));
     memset(&p,0,sizeof p);pleazyng_set_parametric(&p);
 }
+static void verify_meter(void){
+    evo_audio_channels=2;
+    pleazyng_audio_reset();
+    assert(!pleazyng_meter(1));
+    pleazyng_set_volume(50);
+    for(int i=0;i<PLZ_GRAIN*2;i++)audio_queue[0][i]=i%2?-16000:16000;
+    unsigned epoch;
+    audio_queue_count=1;
+    assert(plz_audio_pull(&epoch)==PLZ_GRAIN);
+    assert(pleazyng_meter(1)==((8000u<<16)|8000u));
+    assert(plz_pcm.output[0]==8000 && plz_pcm.output[1]==-8000);
+    pleazyng_set_volume(0);pleazyng_audio_reset();audio_queue_count=1;
+    assert(plz_audio_pull(&epoch)==PLZ_GRAIN && !pleazyng_meter(1));
+    pleazyng_set_volume(100);
+    int16_t full[2]={INT16_MIN,INT16_MIN};
+    plz_measure(full,1,2);
+    assert(pleazyng_meter(1)==0x80008000u);
+    assert(!pleazyng_meter(0));pleazyng_audio_reset();
+}
 int main(void){
+    verify_meter();
     verify_parametric();
     verify_equalizer();
     for(int i=0;i<PLZ_SPEED_COUNT;i++){

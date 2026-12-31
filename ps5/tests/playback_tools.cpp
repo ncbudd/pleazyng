@@ -115,7 +115,7 @@ struct Engine {
 
 namespace audio_fixture {
 namespace PadButtons {
-enum { Cross=1,Circle=2,Left=4,Right=8,Up=16,Down=32,L1=64,R1=128,L3=256,Triangle=512,Square=1024 };
+enum { Options=2048,Cross=1,Circle=2,Left=4,Right=8,Up=16,Down=32,L1=64,R1=128,L3=256,Triangle=512,Square=1024 };
 }
 using M=plztv::MusicPanel;
 struct Fixture {
@@ -143,7 +143,9 @@ struct Format {void* metadata;} *play_fmt=nullptr;
 static struct Audio {int codec_id=1,sample_rate=44100,bits_per_raw_sample=16;} audio,*audio_ctx=&audio;
 constexpr int AV_CODEC_ID_NONE=0;
 static const char* avcodec_get_name(int){return "flac";}
-static bool pleazyng_music_panel(M& panel,M::Command command){return panel.act(hub,command);}
+static bool pleazyng_music_panel(M& panel,M::Command command){return command==M::SaveScene || panel.act(hub,command);}
+static uint64_t NowMs(){return 100;}
+static unsigned pleazyng_meter(int enabled){return enabled?0x70004000:0;}
 #include "../native/music_input.hpp"
 
 void test(){
@@ -177,6 +179,18 @@ void test(){
     press(Down);press(Down);press(Cross);assert(q.index==3);
     press(Up);press(Left);assert(e.position()==10);
     press(Circle);assert(!plz_music_input(e,Circle,1));
+    auto& viz=panel.visualizer;viz.open(1);
+    press(Right);assert(viz.scene==1 && viz.level>0);
+    press(Cross);press(Down);press(Cross);assert(!viz.locked);
+    press(Circle);assert(!viz.menu && viz.visible);
+    auto held=viz.phase;
+    viz.tick(200,0,true,false);assert(held==viz.phase);
+    viz.tick(300,0,false,true);assert(held==viz.phase);
+    for(int i=1;i<=301;++i)viz.tick(300+i*100,0,false,false);
+    assert(viz.scene==2 && viz.level<.001f);
+    auto saved=viz.setting();viz.restore("19999");assert(viz.setting()==saved);
+    viz.step(-1);viz.restore(saved);assert(viz.scene==2);
+    press(Circle);assert(!viz.visible);
     hub.party.bound=true;assert(!panel.act(hub,M::ChangeShuffle));
     hub.music.bound=false;panel.refresh(hub);assert(!panel.total && panel.button==M::Play);
 }

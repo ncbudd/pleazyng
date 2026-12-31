@@ -2,6 +2,7 @@
 // Included by evo_audio_out.c after the audio ring declarations.
 #pragma once
 #include <pthread.h>
+#include <math.h>
 #define PLZ_TEMPO_IMPLEMENTATION
 #include "tempo.h"
 #define PLZ_EQ_IMPLEMENTATION
@@ -18,6 +19,27 @@ int pleazyng_volume(void){
 }
 void pleazyng_set_volume(int percent){
     if(percent>=0 && percent<=100)__atomic_store_n(&plz_volume,percent,__ATOMIC_RELAXED);
+}
+// The UI polls a single packed sample. No queues, locks or allocations
+// are added to the AudioOut callback. With the visualizer closed it is idle.
+static unsigned plz_level;
+static int plz_observe;
+unsigned pleazyng_meter(int enabled){
+    __atomic_store_n(&plz_observe,enabled!=0,__ATOMIC_RELAXED);
+    if(!enabled)__atomic_store_n(&plz_level,0,__ATOMIC_RELAXED);
+    return __atomic_load_n(&plz_level,__ATOMIC_RELAXED);
+}
+static void plz_measure(const int16_t *samples,int frames,int channels){
+    uint64_t energy=0;
+    unsigned peak=0,count=(unsigned)(frames*channels);
+    for(unsigned i=0;i<count;++i){
+        int value=samples[i];
+        unsigned magnitude=(unsigned)(value<0?-value:value);
+        energy+=(uint64_t)(value*value);
+        if(magnitude>peak)peak=magnitude;
+    }
+    unsigned mean=count?(unsigned)sqrt((double)energy/count):0;
+    __atomic_store_n(&plz_level,(peak<<16)|mean,__ATOMIC_RELAXED);
 }
 static unsigned plz_audio_epoch;
 static pthread_mutex_t plz_pcm_lock=PTHREAD_MUTEX_INITIALIZER;
@@ -50,6 +72,7 @@ void pleazyng_set_speed(int percent){
 void pleazyng_audio_reset(void){
     pthread_mutex_lock(&plz_pcm_lock);
     ++plz_audio_epoch;
+    __atomic_store_n(&plz_level,0,__ATOMIC_RELAXED);
     plz_eq.channels=0;
     plz_pcm.channels=0;
     plz_pcm.history=plz_pcm.cursor=plz_pcm.waiting=0;
@@ -77,6 +100,11 @@ static int plz_audio_pull(unsigned *epoch){
         int level=pleazyng_volume();
         if(level!=100)for(int i=0;i<PLZ_GRAIN*evo_audio_channels && i<PLZ_GRAIN*PLZ_CHANNELS;++i)
             plz_pcm.output[i]=(int16_t)((int)plz_pcm.output[i]*level/100);
+    }
+    if(__atomic_load_n(&plz_observe,__ATOMIC_RELAXED)){
+        if(used && evo_audio_channels>0 && evo_audio_channels<=PLZ_CHANNELS)
+            plz_measure(plz_pcm.output,PLZ_GRAIN,evo_audio_channels);
+        else __atomic_store_n(&plz_level,0,__ATOMIC_RELAXED);
     }
     audio_queue_read=(audio_queue_read+released)%AUDIO_QUEUE_BLOCKS;
     if(released)__atomic_fetch_sub(&audio_queue_count,released,__ATOMIC_RELEASE);

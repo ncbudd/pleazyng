@@ -7,14 +7,16 @@
 #include <vector>
 #include <random>
 #include <chrono>
+#include "visualizer.hpp"
 
 namespace plztv {
 // PlayerScreen and the OSD share a small visible window. References, accounts
 // and playback URLs stay in the profile's queue on the application thread.
 struct MusicPanel {
     enum Button { Shuffle, Previous, Play, Next, Repeat, Words, Queue, More, Count };
-    enum Command { Refresh, ChangeShuffle, CycleRepeat, Jump, Earlier, Later, Remove, Advance, Rewind };
+    enum Command { Refresh, RestoreScene, SaveScene, ChangeShuffle, CycleRepeat, Jump, Earlier, Later, Remove, Advance, Rewind };
     enum Focus { Controls, Bar, Upcoming, List, Lines, Follow, Transport };
+    Visualizer visualizer;
     Focus focus=Controls;
     int button=Play,selected=0,index=0,total=0,first=0,repeat=0;
     bool active=false,shuffled=false,paused=false,directLyrics=false;
@@ -75,6 +77,7 @@ struct MusicPanel {
     template<class H> bool act(H& h,Command command){
         auto& music=h.music;
         if(command==Refresh){refresh(h);return true;}
+        if(command==SaveScene || command==RestoreScene)return false;
         if(!music.bound || music.index>=music.queue.size() || h.party.bound)return false;
         auto& q=music.queue;
         const size_t n=q.size(),current=music.index;

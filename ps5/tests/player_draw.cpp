@@ -108,6 +108,15 @@ int main(int argc,char** argv){
                 }
                 assert(art);
             }
+            m.visualizer.open(0);
+            for(int i=0;i<Visualizer::Count;i++){
+                m.visualizer.scene=i;m.visualizer.menu=i%2;
+                m.visualizer.tick(150*(i+1),0x80007000,false,false);
+                hui::gfx::DrawList sheet;
+                overlay::plz_music_draw(sheet,ctx,12,512,512,t.title);
+                assert(sheet.instances().size()>40 && sheet.instances().size()<4500);
+                for(const auto& q:sheet.instances())for(auto value:q.rect)assert(std::isfinite(value));
+            }
             m={};
             for(int selected=0;selected<=12;selected++){
                 Panel welcome;

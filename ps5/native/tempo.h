@@ -12,6 +12,7 @@ extern "C" {
 #endif
 int pleazyng_speed(void);
 int pleazyng_volume(void);
+unsigned pleazyng_meter(int enabled);
 void pleazyng_set_volume(int percent);
 void pleazyng_set_speed(int percent);
 void pleazyng_audio_reset(void);

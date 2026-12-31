@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Geometry from lib/ng/tv/music/ng_player_page.dart, on the 1920 canvas.
+#include "visualizer_draw.hpp"
 static void plz_music_draw(DrawList& list,const Context& ctx,uint32_t cover,int width,int height,
                            const std::string& fallback,uint32_t backdrop=0){
     using namespace plztv;
     using M=MusicPanel;
     const auto& f=ctx.fonts;
     const auto& m=musicPanel;
+    if(m.visualizer.visible){
+        plz_visualizer_draw(list,ctx,m,cover,m.title.empty()?fallback:m.title);
+        return;
+    }
     const auto& lyrics=playbackTools.lyrics;
     const auto fg=Color::rgb(platinum),bg=Color::rgb(canvas),body=Color::rgb(textBody);
     const auto secondary=Color::rgb(textSecondary),muted=Color::rgb(textTertiary);

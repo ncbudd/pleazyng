@@ -24,6 +24,12 @@ static void plz_tool_icon(DrawList& list,int item,float cx,float cy,Color color)
             const float tri[]={x(6),y(6),x(14),cy,x(6),y(18)};
             list.polygon(tri,3,color);line(17,6,17,18);break;
         }
+        case T::Scene:
+            for(int i=-2;i<=2;++i){
+                float h=i==0?9.f:std::abs(i)==1?5.5f:3.f;
+                line(12+4*i,12-h,12+4*i,12+h);
+            }
+            break;
         case T::LyricPanel:
             line(4,5,20,5);line(4,10,13,10);line(4,15,10,15);
             list.circle(x(15),y(17),3.2f*u,color);line(18,17,18,9);line(18,9,21,10);break;

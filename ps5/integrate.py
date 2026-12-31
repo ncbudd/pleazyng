@@ -935,6 +935,17 @@ int evo_agc_runtime_hdr_output_active(void)
 #include "pleazyng/music_panel.hpp"
 bool pleazyng_music_panel(plztv::MusicPanel& panel,plztv::MusicPanel::Command command){
     auto& h=plz::hub();
+    if(command==plztv::MusicPanel::SaveScene || command==plztv::MusicPanel::RestoreScene){
+        if(!pleazyng_profile_credentials_is_active(h.profileStore.activeId().c_str()))return false;
+        if(command==plztv::MusicPanel::RestoreScene){
+            char value[12]{};
+            int found=pleazyng_profile_credentials_read("visualizer",nullptr,nullptr,value,sizeof value);
+            if(found==1)panel.visualizer.restore(value);
+            return found>=0;
+        }
+        auto data=panel.visualizer.setting();
+        return !pleazyng_profile_credentials_write("visualizer",data.c_str(),data.size());
+    }
     if(command==plztv::MusicPanel::Refresh){
         panel.clock.clear();
         if(h.appearance.clock){
@@ -1114,14 +1125,14 @@ extern "C" bool pleazyng_queue_finished();''')
 }
 void PlayerScreen::setFolderQueue(''')
     replace(screen,'void PlayerScreen::onEnter() {','#include "pleazyng/player_input.hpp"\nvoid PlayerScreen::onEnter() {')
-    replace(screen,'void PlayerScreen::onExit() {','void PlayerScreen::onExit() {\n    plztv::playbackTools={};plztv::musicPanel={};pleazyng_set_speed(100);pleazyng_zoom(100);')
+    replace(screen,'void PlayerScreen::onExit() {','void PlayerScreen::onExit() {\n    plztv::playbackTools={};plztv::musicPanel={};pleazyng_meter(0);pleazyng_set_speed(100);pleazyng_zoom(100);')
     replace(screen,'    /* #238: a Rewind/Forward double tap on the PS5 Media Remote. */',
             '    if(plz_player_input(playback,pressed))return true;')
     replace(screen,'    playback->tickScrubAutoCommit();','''    playback->tickScrubAutoCommit();
     PlzEngine engine{playback};
     plztv::playbackTools.update(engine,NowMs());
     if(playback->isMusicMode() && !playback->isLiveSource())plz_music_update(engine);
-    else if(plztv::musicPanel.active)plztv::musicPanel={};''')
+    else if(plztv::musicPanel.active){plztv::musicPanel={};pleazyng_meter(0);}''')
     replace(screen,'    bool wantsControls = playback->isMusicMode()',
             '    bool wantsControls = plztv::playbackTools.opened || playback->isMusicMode()')
     osd=app/'ui_kit/src/evo_hui_osd.cpp'
@@ -1134,7 +1145,7 @@ void PlayerScreen::setFolderQueue(''')
         const auto art=cover_.empty()?0:ctx.textures.pixels(cover_.data(),cover_w_,cover_h_,cover_gen_);
         auto& panel=plztv::musicPanel;
         std::uint32_t backdrop=0;
-        if(art && !plztv::playbackTools.lyrics){
+        if(art && !plztv::playbackTools.lyrics && !panel.visualizer.visible){
             panel.sample(cover_.data(),cover_w_,cover_h_,cover_gen_);
             backdrop=ctx.textures.pixels(panel.backdrop.data(),16,9,cover_gen_);
         }

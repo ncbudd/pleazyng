@@ -5,7 +5,8 @@ static void plz_music_update(PlzEngine& engine){
     using Panel=plztv::MusicPanel;
     auto& m=plztv::musicPanel;
     if(!m.active || m.key!=plztv::playbackTools.key){
-        m={};m.active=true;m.key=plztv::playbackTools.key;
+        auto scene=m.visualizer;
+        m={};m.visualizer=scene;m.active=true;m.key=plztv::playbackTools.key;
         auto tag=[](const char *name)->std::string{
             auto entry=play_fmt?av_dict_get(play_fmt->metadata,name,nullptr,0):nullptr;
             if(!entry || !entry->value)return {};
@@ -29,6 +30,11 @@ static void plz_music_update(PlzEngine& engine){
     }
     m.seconds=engine.position();m.duration=engine.duration();m.paused=engine.p->isPaused();
     pleazyng_music_panel(m,Panel::Refresh);
+    if(m.visualizer.visible){
+        bool reduced=engine.reduceMotion();
+        unsigned packed=pleazyng_meter(!reduced && engine.pcm() && !m.paused);
+        m.visualizer.tick(NowMs(),packed,m.paused,reduced);
+    }
 }
 static bool plz_music_input(PlzEngine& engine,uint32_t pressed,uint64_t now){
     using namespace PadButtons;
@@ -40,6 +46,27 @@ static bool plz_music_input(PlzEngine& engine,uint32_t pressed,uint64_t now){
     plz_music_update(engine);
     if(!pressed)return true;
     m.notice.clear();
+    if(m.visualizer.visible){
+        using V=plztv::Visualizer;
+        auto& scene=m.visualizer;
+        const auto old=scene.setting();
+        if(pressed&Circle){
+            if(scene.menu)scene.menu=false;
+            else scene.visible=false;
+        }else if(!scene.menu){
+            if(pressed&(Left|Right))scene.step(pressed&Left?-1:1);
+            if(pressed&(Cross|Options))scene.menu=true;
+            if(pressed&Square)p->togglePause();
+        }else if(pressed&(Up|Down)){
+            scene.option=(scene.option+V::Options+(pressed&Up?-1:1))%V::Options;
+        }else if(pressed&(Left|Right|Cross)){
+            if(scene.option!=V::Return || (pressed&Cross))scene.change(pressed&Left?-1:1);
+        }
+        if(!scene.visible)pleazyng_meter(0);
+        if(old!=scene.setting() && !pleazyng_music_panel(m,Panel::SaveScene))
+            m.notice="Could not save visualizer settings";
+        return true;
+    }
     auto command=[&](Panel::Command kind){
         if(engine.busy() || !pleazyng_music_panel(m,kind)){
             m.notice="Queue action unavailable";return false;
