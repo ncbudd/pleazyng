@@ -129,8 +129,6 @@ void main() {
   });
 
   testWidgets('desktop AppBar circular Back keeps its name without a nested safe area', (tester) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     await tester.pumpWidget(
       TranslationProvider(
         child: MaterialApp(

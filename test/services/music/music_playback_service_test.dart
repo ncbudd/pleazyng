@@ -1865,7 +1865,12 @@ void main() {
     final resolves = Map<String, int>.of(h.resolver.resolveCounts);
     await HttpOverrides.runWithHttpOverrides(() async {
       await h.service.setNativeMusicGroupAvailable(true, current: () => true);
-      final controller = await WebSocket.connect('ws://${address.address}:${host.boundMeshPort}/');
+      final meshClient = createCalderaLanHttpClient();
+      addTearDown(() => meshClient.close(force: true));
+      final controller = await WebSocket.connect(
+        'ws://${address.address}:${host.boundMeshPort}/',
+        customClient: meshClient,
+      );
       sockets.add(controller);
       var ready = false;
       controller.listen((frame) {

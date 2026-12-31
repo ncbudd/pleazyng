@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart';
+import 'package:drift/isolate.dart' show DriftRemoteException;
+import 'package:drift/native.dart' show SqliteException;
 import 'package:uuid/uuid.dart';
 
 import 'source_database.dart';
@@ -72,12 +74,30 @@ class PodcastWorkLease {
     Future<void>? retireLocal,
     void Function()? check,
   }) async {
-    check?.call();
     final owner = const Uuid().v4();
-    await repository.savePreference(profile, manualRequestKey, {
-      'owner': owner,
-      'until': DateTime.now().add(const Duration(minutes: 2)).millisecondsSinceEpoch,
-    });
+    // Only retry the idempotent request marker. A worker can still be writing
+    // its journal when the foreground engine asks it to retire.
+    final elapsed = Stopwatch()..start();
+    for (var attempt = 0; ; attempt++) {
+      check?.call();
+      try {
+        await repository.savePreference(profile, manualRequestKey, {
+          'owner': owner,
+          'until': DateTime.now().add(const Duration(minutes: 2)).millisecondsSinceEpoch,
+        });
+        break;
+      } on Object catch (error) {
+        final cause = error is DriftRemoteException ? error.remoteCause : error;
+        const sqliteBusy = 5;
+        if (cause is! SqliteException ||
+            cause.resultCode != sqliteBusy ||
+            attempt >= 3 ||
+            elapsed.elapsedMilliseconds >= 1000) {
+          rethrow;
+        }
+        await Future<void>.delayed(Duration(milliseconds: 50 << attempt));
+      }
+    }
     PodcastWorkLease? lease;
     try {
       await retireLocal;

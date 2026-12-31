@@ -556,8 +556,6 @@ void main() {
     });
 
     testWidgets('desktop detail frame exposes a localized, operable Back button', (tester) async {
-      final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
       await tester.pumpWidget(TranslationProvider(child: MaterialApp(home: ngDetailFrame(const SizedBox.expand()))));
 
       final back = find.bySemanticsLabel(t.common.back);

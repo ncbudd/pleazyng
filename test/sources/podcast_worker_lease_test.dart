@@ -6,6 +6,23 @@ import 'package:plezy/sources/podcast_work_lease.dart';
 import 'package:plezy/sources/source_database.dart';
 import 'package:plezy/sources/source_foreground_lease.dart';
 
+class _ContendedRepository extends SourceRepository {
+  _ContendedRepository(super.database, this.writer);
+
+  final SourceDatabase writer;
+  int attempts = 0;
+
+  @override
+  Future<void> savePreference(String profile, String key, Map<String, dynamic> value) async {
+    attempts++;
+    try {
+      await super.savePreference(profile, key, value);
+    } finally {
+      if (attempts == 1) await writer.customStatement('ROLLBACK');
+    }
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late SourceDatabase database;
@@ -15,6 +32,27 @@ void main() {
     repository = SourceRepository(database);
   });
   tearDown(() => database.close());
+
+  test('manual request survives a busy worker connection without repeating the download', () async {
+    final dir = await Directory.systemTemp.createTemp('podcast-lock-');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/shared.sqlite');
+    final writer = SourceDatabase(NativeDatabase(file));
+    addTearDown(writer.close);
+    await writer.customSelect('SELECT 1').getSingle();
+    final reader = SourceDatabase(NativeDatabase.createInBackground(file));
+    addTearDown(reader.close);
+    await reader.customStatement('PRAGMA busy_timeout=0');
+    final foreground = _ContendedRepository(reader, writer);
+    await writer.customStatement('BEGIN IMMEDIATE');
+    var downloads = 0;
+    await PodcastWorkLease.withForegroundPriority(foreground, 'p', () async {
+      downloads++;
+    });
+    expect(foreground.attempts, 2);
+    expect(downloads, 1);
+    expect(await PodcastWorkLease.manualRequested(foreground, 'p'), isFalse);
+  });
 
   test('foreground and headless engines cannot own one podcast journal together', () async {
     final first = await PodcastWorkLease.acquire(repository, 'p', heartbeat: false);
