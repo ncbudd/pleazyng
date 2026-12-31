@@ -5411,3 +5411,42 @@ retained at
 
 All app launches and pointer/keyboard interaction continue on hosted CI or
 emulators; no window was opened on `kspld0`.
+
+## Live execution checkpoint — 2026-12-31 04:02 UTC
+
+Canonical `main` is `4a53d41d8a9b5b3ce5b95451b68369b06c67f51a`. The former
+`qa/headless-build-qualification-20261218` branch has no remote ref; its last
+recorded head `97fdb8c5e096f6f68f750c77da71a62900c69c23` is contained in main.
+The separate `codex/q-private-routes-20261230` branch is also an ancestor of
+main. No new branch or pull request was created for this checkpoint.
+
+Four private interactive runs remain queued without executed steps, all pinned
+to source `9fa5925f7823a1e634f8c81ea7dc8bd7543e6ab5`:
+
+- Android Fold: [`52896291636`](https://github.com/snapetech-org/pleazyng/actions/runs/52896291636).
+  The iOS and CocoaPods jobs in this run are skipped; no iOS simulator is
+  included.
+- Linux x64 and arm64: [`52896302786`](https://github.com/snapetech-org/pleazyng/actions/runs/52896302786).
+- Universal macOS: [`52896312237`](https://github.com/snapetech-org/pleazyng/actions/runs/52896312237).
+- Windows x64 and arm64: [`52896321867`](https://github.com/snapetech-org/pleazyng/actions/runs/52896321867).
+
+No current-source interactive pass is established by these runs. Main has
+advanced to `4a53d41`; changes since `9fa5925` are confined to PS5 and Switch 2
+source and documentation, so any result from the queued runs remains scoped to
+its recorded SHA. Current main still requires its own qualification where the
+artifact or platform changes.
+
+The private broker is running with `NRestarts=0`, but live scans still report
+no safe slot: `kspld0` is blocked by its interactive desktop guard,
+`kspls0` is below its memory reserve (about 4 GiB available and negative
+headroom), and the MacBook Air, Linux ARM64 and Windows ARM64 slots are
+reserved or busy. Preserve the queued runs and active reservations. No
+application or browser window was opened on `kspld0`.
+
+Interactive coverage remains incomplete as described in the matrix above:
+current Linux, Windows, macOS and Android flows do not visit every feature and
+menu; iOS/iPadOS is unrun under the current simulator reservation; Automotive
+has only its parked setup flow; tvOS, Tizen and webOS have no interactive E2E
+workflow; and Switch 2, Xbox and Vega OS have no interactive E2E workflow.
+Physical-device, signed-store, automotive-head-unit and hardware-display
+qualification remain separate evidence requirements.
