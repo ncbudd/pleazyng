@@ -170,8 +170,8 @@ class RommClient {
               ? 'romm.signInAgain'
               : response.statusCode == 403
               ? 'romm.permissionDenied'
-              : response.statusCode == 409
-              ? (path == 'streaming/sessions' ? 'romm.busy' : 'romm.conflict')
+              : response.statusCode == 409 && path == 'streaming/sessions'
+              ? 'romm.busy'
               : response.statusCode == 404
               ? 'romm.notFound'
               : 'romm.serverError',
@@ -226,8 +226,6 @@ class RommClient {
           'platforms.read',
           'collections.read',
           'collections.write',
-          'devices.read',
-          'devices.write',
         ],
       },
     ),

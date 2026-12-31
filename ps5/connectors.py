@@ -3,6 +3,7 @@
 
 def wire(app, replace):
     addons = app / "addons/src"
+    library_views(addons, replace)
     plex = addons / "provider_plex.c"
     data = plex.read_text()
     data = (data[:data.index('static const char *headers[]')] +
@@ -205,3 +206,139 @@ static int emby_p_sign_in(""")
         add("signin", "Sign in with Plex", "Get a four-character code for plex.tv/link",
             "../icons/icon_link.png", false);
     else if (id == "addons" && p->qc_start && !signedIn)''')
+
+
+def library_views(addons, replace):
+    """Install scoped library queries next to the player's authenticated catalog calls."""
+    plex = addons / "provider_plex.c"
+    ms = addons / "addon_emby.c"
+    # The virtual route has a fixed operation, one escaped argument, and
+    # the provider's original library ID. Reject delimiters in untrusted IDs.
+    common = r'''
+static int plz_view_parts(const char *route, char op[24], char arg[400], const char **library) {
+    const char *first = strchr(route, ':');
+    if (!first || first == route || first - route >= 24) return 0;
+    const char *second = strchr(first+1, ':');
+    if (!second || second-first >= 400) return 0;
+    memcpy(op, route, first-route); op[first-route] = 0;
+    memcpy(arg, first+1, second-first-1); arg[second-first-1] = 0;
+    if (arg[strspn(arg, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-.~%")]) return 0;
+    for (const char *p=arg; *p; ++p) if (*p=='%') {
+        if (strspn(p+1,"0123456789abcdefABCDEF")<2) return 0;
+        p+=2;
+    }
+    *library = second+1;
+    return !strncmp(*library, "lib:", 4);
+}
+'''
+    marker = 'static int plex_list_catalog(const char *parent_id, int page,'
+    replace(plex, marker, common + marker)
+    marker = '        if (!strncmp(parent_id, "sim:", 4)) {'
+    replace(plex, marker, r'''        if (!strncmp(parent_id, "plzview:", 8)) {
+            char op[24],arg[400],key[80],path[640];
+            const char *library;
+            int server;
+            if (!plz_view_parts(parent_id+8,op,arg,&library) ||
+                !plex_parse_media_id(library,"lib:",&server,key,sizeof key)) return -1;
+            if (!strcmp(op,"collections"))
+                snprintf(path,sizeof path,"/library/sections/%s/collections",key);
+            else if (!strcmp(op,"playlists"))
+                snprintf(path,sizeof path,"/playlists?playlistType=video&sectionID=%s",key);
+            else if (!strcmp(op,"genres"))
+                snprintf(path,sizeof path,"/library/sections/%s/genre",key);
+            else if (!strcmp(op,"genre") && arg[0] && !arg[strspn(arg,"0123456789")])
+                snprintf(path,sizeof path,"/library/sections/%s/all?genre=%s",key,arg);
+            else if (!strcmp(op,"rated"))
+                snprintf(path,sizeof path,"/library/sections/%s/all?sort=rating:desc",key);
+            else if (!strcmp(op,"recent"))
+                snprintf(path,sizeof path,"/library/sections/%s/all?sort=addedAt:desc",key);
+            else if (!strcmp(op,"search") && arg[0])
+                snprintf(path,sizeof path,"/library/sections/%s/all?title=%s",key,arg);
+            else return -1;
+            return plex_request_media(server,path,page,cb,ud);
+        }
+        if (!strncmp(parent_id,"plzcollection:",14) || !strncmp(parent_id,"plzplaylist:",12)) {
+            int server;
+            char key[80],path[160];
+            if (plex_parse_media_id(parent_id,"plzcollection:",&server,key,sizeof key))
+                snprintf(path,sizeof path,"/library/collections/%s/children",key);
+            else if (plex_parse_media_id(parent_id,"plzplaylist:",&server,key,sizeof key))
+                snprintf(path,sizeof path,"/playlists/%s/items",key);
+            else return -1;
+            return plex_request_media(server,path,page,cb,ud);
+        }
+''' + marker)
+    marker = '        if ((size_t)(end - tag) > 10 &&\n            !memcmp(tag, "<Directory", 10)) {'
+    replace(plex, marker, '''        if ((size_t)(end - tag) > 9 && !memcmp(tag, "<Playlist", 9)) {
+            prefix_len = 9;
+            directory = 1;
+        } else ''' + marker.lstrip())
+    marker = "        int numeric_key = key[0] != '\\0';"
+    replace(plex, marker, '''        if (directory && !key[0] && !type[0]) {
+            plex_xml_attribute(tag + prefix_len, tag_end, "key", key, sizeof key);
+            snprintf(type,sizeof type,"plzgenre");
+        }
+''' + marker)
+    marker = '                !strcmp(type, "show") ? "show" :'
+    replace(plex, marker, '''                !strcmp(type, "collection") ? "plzcollection" :
+                !strcmp(type, "playlist") || prefix_len==9 ? "plzplaylist" :
+                !strcmp(type, "plzgenre") ? "plzgenre" :
+''' + marker)
+    marker = "int ms_list_catalog(ms_client_t *c, const char *parent_id, int page,"
+    replace(ms, marker, common + marker)
+    marker = '    if (!strcmp(parent_id, "v:resume")) {'
+    replace(ms, marker, r'''    if (!strncmp(parent_id,"plzview:",8)) {
+        const char *library;
+        char op[24],arg[400];
+        if (!plz_view_parts(parent_id+8,op,arg,&library)) return -1;
+        const char *id = strchr(library+4,':');
+        const char *valid="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-";
+        if (!id) return -1;
+        ++id;
+        if (!*id || id[strspn(id,valid)]) return -1;
+        const char *type = !strncmp(library,"lib:tvshows:",12) ? "Series" :
+                           !strncmp(library,"lib:movies:",11) ? "Movie" : NULL;
+        if (!type) return -1;
+        int ctx = CTX_MIXED, written;
+        if (!strcmp(op,"genres")) {
+            written=snprintf(path,sizeof path,"/Genres?UserId=%s&ParentId=%s&Recursive=true&IncludeItemTypes=%s&StartIndex=%d&Limit=%d",
+                             uid,id,type,start,limit);
+            ctx=CTX_PLZ_GENRE;
+        } else if (!strcmp(op,"playlists")) {
+            written=snprintf(path,sizeof path,
+                "/Items?UserId=%s&IncludeItemTypes=Playlist&Recursive=true%s&StartIndex=%d&Limit=%d&%s",
+                uid,c->kind==MS_JELLYFIN?"&MediaTypes=Video":"",start,limit,MS_FIELDS);
+        } else {
+            const char *filter="";
+            if (!strcmp(op,"collections")) type="BoxSet";
+            else if (!strcmp(op,"genre") && arg[0] && !arg[strspn(arg,valid)]) filter="&GenreIds=";
+            else if (!strcmp(op,"search") && arg[0]) filter="&SearchTerm=";
+            else if (!strcmp(op,"rated")) filter="&SortBy=CommunityRating,SortName&SortOrder=Descending";
+            else if (!strcmp(op,"recent")) filter="&SortBy=DateCreated,SortName&SortOrder=Descending";
+            else return -1;
+            written=snprintf(path,sizeof path,
+                "/Users/%s/Items?ParentId=%s&Recursive=true&IncludeItemTypes=%s%s%s&StartIndex=%d&Limit=%d&%s",
+                uid,id,type,filter,(!strcmp(op,"genre")||!strcmp(op,"search"))?arg:"",start,limit,MS_FIELDS);
+        }
+        if (written<0 || (size_t)written>=sizeof path) return -1;
+        return items_request(c,path,ctx,start,0,cb,ud);
+    }
+    if (!strncmp(parent_id,"plzplaylist:",12)) {
+        const char *id=parent_id+12;
+        if (!*id || id[strspn(id,"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-")]) return -1;
+        int written=snprintf(path,sizeof path,"/Playlists/%s/Items?UserId=%s&StartIndex=%d&Limit=%d&%s",
+            id,uid,start,limit,MS_FIELDS);
+        if (written<0 || (size_t)written>=sizeof path) return -1;
+        return items_request(c,path,CTX_MIXED,start,0,cb,ud);
+    }
+''' + marker)
+    replace(ms, 'CTX_MIXED = 2 };', 'CTX_MIXED = 2, CTX_PLZ_GENRE = 3 };')
+    marker = '    if (!strcmp(type, "Series")) {\n        snprintf(it->id, sizeof it->id, "ser:%s", id);'
+    replace(ms, marker, '''    if (ctx==CTX_PLZ_GENRE || !strcmp(type,"BoxSet") || !strcmp(type,"Playlist")) {
+        const char *prefix=ctx==CTX_PLZ_GENRE?"plzgenre":!strcmp(type,"Playlist")?"plzplaylist":"fol";
+        if (!*id || id[strspn(id,"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-")]) return;
+        snprintf(it->id,sizeof it->id,"%s:%s",prefix,id);
+        it->kind=EVO_MEDIA_FOLDER;
+        it->is_folder=1;
+        if (has_primary) art_url(c,id,it->art_url,sizeof it->art_url);
+    } else ''' + marker.lstrip())

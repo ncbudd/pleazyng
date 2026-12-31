@@ -172,9 +172,8 @@ existing CI/release workflows remain opt-in. No workflow trigger was changed
 to bypass that boundary, and no full application package or device qualification
 is claimed.
 
-Remaining source/product scope includes the explicit translation backlog,
-karaoke licensed catalog/hosted-sharing/proprietary-format/live-monitor scope,
-and platform emulator-core package/signing qualification. Multiview now has
+Remaining work includes the translation backlog and karaoke licensing,
+hosted sharing, proprietary formats and live monitoring. Multiview now has
 profile-local checkpoint recovery with explicit user resume; automatic media
 startup after a crash is deliberately not part of that contract. Production catalog root provisioning
 requires reviewed public keys and real signing custody. The current public-release availability gap and historical v3.0.0 webOS

@@ -417,6 +417,7 @@ static void discoveryChecks(){
     assert(h.setPick("evo://jellyfin/i:34","On the coast",true));
     assert(h.setPick("evo://jellyfin/a:44","Summer",true));
     h.savedPicks();
+    assert(h.page.gallery && h.page.rows.size()==2);h.input(Options);
     click("Compare picks");click("On the coast");click("Summer");click("Compare");
     assert(h.page.rows.size()==3);click("Choose together");click("2 people");
     assert(h.page.title=="Summer");
@@ -424,7 +425,7 @@ static void discoveryChecks(){
     click("Ready");click("Not tonight");click("Yes");
     assert(h.page.rows.front().label=="On the coast" && !h.sensitive);
     h.back();h.back();h.back();
-    assert(h.page.title=="Saved picks");click("Summer");click("Remove from picks");click("Undo removal");
+    assert(h.page.title=="Saved picks");click("Summer");click("Remove from picks");h.input(Options);click("Undo removal");
     assert(h.picks.size()==2);
     plz::Hub::Ballot tie(h.picks,2);
     tie.cast(2);tie.cast(1);tie.cast(1);assert(tie.winner()<0);tie.cast(2);assert(tie.winner()==0);
@@ -500,8 +501,29 @@ static void dashboardChecks(){
     assert(h.drawerRow(h.drawerCount()-1).label=="Settings");
     h.input(Down);assert(h.drawerRow(h.railCursor).label=="Watchlist");
     h.input(Down);h.input(Down);h.input(Cross);
-    assert(h.page.title=="Cinema 0" && jobs.back().parent=="lib:movies:0");
-    answer(5,episodes,2);h.back();assert(h.page.homeFeed && h.section==h.tabIndex("discover"));
+    assert(h.page.title=="Cinema 0" && jobs[5].parent=="plzview:recent::lib:movies:0");
+    assert(jobs[6].parent=="plzview:rated::lib:movies:0" && jobs[5].limit==24 && rowLimit==37);
+    answer(6,episodes+1,1);assert(h.busy);
+    answer(5,episodes,2);h.syncGallery();
+    assert(h.gallery.second==2 && h.gallery.cards.size()==3 && h.gallery.control==0);
+    assert(h.gallery.cards[0]->title=="Summit" && h.gallery.cards[2]->title=="Glacier");
+    h.input(Down);h.input(Right);h.input(Down);h.syncGallery();
+    assert(h.gallery.focus==2 && h.gallery.slot==2);
+    h.input(Circle);h.input(Right);h.input(Cross);assert(jobs[7].parent=="lib:movies:0");
+    answer(7,episodes,2);h.input(Down);h.input(Right);assert(h.page.pos==1);
+    h.input(Cross);assert(h.page.details && h.page.title=="Glacier");h.input(Circle);
+    assert(h.page.browse && h.page.pos==1 && h.page.browse->control==-1);
+    h.input(Up);h.input(Right);h.input(Cross);assert(jobs[8].parent=="plzview:collections::lib:movies:0");
+    answer(8,nullptr,0);assert(h.page.rows.empty());h.input(Up);assert(h.page.title=="Library");
+    h.page.pos=4;h.input(Cross);assert(jobs[9].parent=="plzview:genres::lib:movies:0");
+    evo_provider_item_t genre{};
+    std::strcpy(genre.id,"plzgenre:45");std::strcpy(genre.title,"Drama");genre.is_folder=1;
+    answer(9,&genre,1);h.input(Down);h.input(Cross);assert(jobs[10].parent=="plzview:genre:45:lib:movies:0");
+    answer(10,episodes,2);h.back();assert(h.page.browse->tab==4);
+    h.input(TouchPad);assert(kb);kb("A & B",context);kb=nullptr;h.update();
+    assert(jobs[11].parent=="plzview:search:A%20%26%20B:lib:movies:0");
+    answer(11,episodes,2);h.input(Circle);assert(h.overlay);h.input(Right);
+    h.back();assert(h.page.homeFeed && h.section==h.tabIndex("discover"));
     h.input(Cross);assert(h.page.details && h.page.title=="Summit");h.back();
     h.input(L3);assert(h.panes.size()==1 && h.panes[0]=="evo://jellyfin/i:7");h.back();
     h.input(Options);h.input(Down);h.input(Cross);assert(h.page.title=="Home layout");
@@ -533,8 +555,8 @@ static void dashboardChecks(){
     h.railCursor=h.firstLibrary();h.input(Cross);
     assert(h.overlay && h.libraryLinks.size()==5 && h.libraryLinks[1].label.find("Upstairs")==0);
     h.input(Cross);assert(h.libraryLinks.size()==7);h.input(Right);
-    h.input(Options);h.input(Cross);assert(jobs.size()==7);
-    h.home();answer(6,episodes,2);
+    h.input(Options);h.input(Cross);assert(jobs.size()==13);
+    h.home();answer(12,episodes,2);
     assert(!h.dashboard && h.rail());
     server=original;rowLimit=0;
 }
@@ -1791,12 +1813,17 @@ int main(int argc,char** argv){
     assert(plz::readSmall("pleazyng-library.json",512*1024).find("neverPersist")==std::string::npos);
     {plz::Hub again;again.home();assert(again.picked("evo://plex/video:0:512"));}
     {plz::Hub again;again.home();assert(again.bookmarked("evo://plex/video:0:512"));}
-    h.back();click("Watchlist");click("Filter Watchlist");click("TV shows");
+    h.back();click("Watchlist");h.syncGallery();
+    assert(h.page.gallery && h.gallery.cards.size()==1 && h.page.rows.front().cover==candidate->art);
+    h.input(PadButtons::Options);click("Filter Watchlist");click("TV shows");
     assert(h.watchlistType==2 && h.page.rows.front().label!="Remember me");
     click("Filter Watchlist");click("All titles");click("Remember me");click("Remove from Watchlist");
     assert(h.watchlist.empty() && h.picks.size()==1 && h.page.title=="Watchlist");
     click("Undo removal");assert(h.watchlist.size()==1);
-    click("Remember me");click("Remove from Watchlist");
+    h.controller(PadButtons::Cross,PadButtons::Cross,0,2100);
+    h.controller(0,PadButtons::Cross,0,2650);
+    assert(h.page.title=="Remove from Watchlist" && h.page.rows[0].label=="Cancel");
+    click("Remove");assert(h.watchlist.empty());
     h.back();click("Saved picks");click("Remember me");click("Remove from picks");
     assert(h.picks.empty() && h.page.title=="Saved picks");h.back();
     click("Search");assert(h.page.route==plz::Route::Search);h.input(PadButtons::Triangle);enter("series");assert(h.busy && !h.rail());
@@ -2060,6 +2087,36 @@ int main(int argc,char** argv){
     click("Requests");click("Set server");enter("http://bad");assert(!kb && !callback);
     click("Set server");enter("https://example.org/base/");assert(kb && secret);
     enter("example-secret");assert(header=="X-Api-Key: example-secret");reply(R"({"id":1,"permissions":32})");
+    click("Requests");click("TV shows");
+    assert(url.find("take=20&skip=0&requestedBy=1&mediaType=tv")!=std::string::npos);
+    const std::string own=R"({"id":999,"type":"tv","status":1,"is4k":true,"requestedBy":{"id":1},"media":{"tmdbId":51,"status":5,"status4k":2}})";
+    reply("{\"pageInfo\":{\"pages\":2},\"results\":["+own+
+        R"(,{"id":1000,"type":"tv","requestedBy":{"id":2},"media":{"tmdbId":4,"name":"Private"}},
+            {"id":1001,"type":"movie","requestedBy":{"id":1},"media":{"tmdbId":3}},
+            {"id":1002,"type":"tv","status":2,"requestedBy":{"id":1},"media":{"tmdbId":12,"name":"Other","status":4}}]})");
+    assert(url=="https://example.org/base/api/v1/tv/51" && !h.busy);
+    reply(R"({"name":"A show","overview":"Description","posterPath":"/poster.jpg"})");
+    assert(h.page.rows.size()==2 && h.page.rows[0].label=="A show" && h.page.rows[0].badge=="Pending");
+    assert(h.page.rows[1].badge=="Partially available" && !h.page.rows[0].cover.empty());
+    h.input(PadButtons::Options);click("4K");assert(h.page.rows.size()==1);
+    h.input(PadButtons::Options);click("Next page");assert(url.find("skip=20")!=std::string::npos);
+    reply(R"({"results":[]})");click("Request options");click("Previous page");
+    reply("{\"results\":["+own+"]}");assert(!callback && h.page.rows[0].label=="A show");
+    click("A show");click("Withdraw request");assert(h.page.rows.front().label=="Cancel");
+    click("Withdraw");assert(verb=="GET" && url=="https://example.org/base/api/v1/request/999");
+    reply(R"({"id":999,"type":"tv","status":1,"is4k":true,"requestedBy":{"id":2},"media":{"tmdbId":51}})");
+    assert(!callback && h.page.hint.find("changed")!=std::string::npos);
+    click("Withdraw");reply(own);assert(verb=="DELETE" && url=="https://example.org/base/api/v1/request/999");
+    reply("",204);assert(!callback && h.page.hint=="Request withdrawn");h.back();
+    click("Audiobooks");assert(url.find("request/status?")!=std::string::npos && url.find("&bookFormat=audiobook")!=std::string::npos);
+    reply(R"({"results":[{"request":{"id":3,"type":"book","bookFormat":"both","status":2,"requestedBy":{"id":1},"media":{"status":5,"externalServiceId":"book","identifiers":[{"provider":"openlibrary","value":"OL1W"}]}}}]})");
+    assert(url=="https://example.org/base/api/v1/book/OL1W");
+    reply("{}",503);assert(h.page.rows.size()==1 && h.page.rows[0].badge!="Available");h.back();
+    click("Find ebooks");enter("Library");assert(url.find("type=book&format=ebook")!=std::string::npos);
+    reply(R"({"results":[{"id":"OL12W","mediaType":"book","title":"The library"}]})");
+    click("The library");click("Request ebook");click("Send request");
+    assert(post==R"({"mediaType":"book","mediaId":"OL12W","format":"ebook"})");
+    reply("{}",201);h.back();h.back();
     click("Search");enter("a & b");assert(url.find("a%20%26%20b")!=std::string::npos);
     reply(R"({"results":[{"id":51,"mediaType":"tv","name":"Sample show","mediaInfo":{"status":4}}]})");
     const std::string partial=R"({"id":51,"seasons":[{"seasonNumber":0,"episodeCount":1},{"seasonNumber":1,"episodeCount":10},{"seasonNumber":2,"episodeCount":12},{"seasonNumber":3,"episodeCount":2},{"seasonNumber":4,"episodeCount":0}],"mediaInfo":{"status":4,"seasons":[{"seasonNumber":1,"status":5},{"seasonNumber":2,"status":2}],"requests":[{"status":4,"seasons":[{"seasonNumber":2}]},{"status":1,"seasons":[{"seasonNumber":3}]}]}})";

@@ -25,7 +25,7 @@ class AppleListingCopyTests(unittest.TestCase):
                 self.assertIn("Stremio", notes)
                 self.assertIn("debrid", notes.casefold())
                 self.assertIn("torrent", notes.casefold())
-                self.assertIn("emulator", notes.casefold())
+                self.assertIn("RomM streaming", notes)
                 self.assertIn("cannot be enabled by reviewer accounts, remote flags or hidden routes", notes)
                 self.assertIn("no preset, catalog or suggested source", notes)
                 self.assertIn("recording, scheduled recording, time-shift and downloads are disabled", notes)

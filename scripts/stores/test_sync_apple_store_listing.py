@@ -9,7 +9,7 @@ from stores import sync_apple_store_listing as listing
 
 class SyncAppleStoreListingTests(unittest.TestCase):
     def setUp(self):
-        self.description = 'Pleazyng supports EPUB, audiobook playback and excludes Steam, Moonlight, Stremio, debrid, torrent and emulator features.'
+        self.description = 'Pleazyng supports EPUB, audiobook playback and excludes Steam, Moonlight, RomM streaming, Stremio, debrid and torrent features.'
         self.notes = 'Steam and Moonlight are excluded. EPUB and audiobook playback are included.'
         self.api = Mock()
         self.localization = {
@@ -70,7 +70,7 @@ class SyncAppleStoreListingTests(unittest.TestCase):
                 self.assertIn('offline use', description.casefold())
             self.assertIn('Steam Remote Play', notes)
             self.assertIn('cloud saves', notes.casefold())
-            for excluded in ('Steam', 'Moonlight/GameStream', 'Stremio', 'debrid',
+            for excluded in ('RomM', 'Steam', 'Moonlight/GameStream', 'Stremio', 'debrid',
                              'torrent and magnet features'):
                 self.assertIn(excluded.casefold(), description.casefold())
             self.assertIn('Media types', notes)
@@ -80,7 +80,7 @@ class SyncAppleStoreListingTests(unittest.TestCase):
             self.assertIn('manifest.json', notes)
             for term in ('Settings → Pleazyng lifetime access', 'free 31-day trial', 'no subscription',
                          'one-time lifetime purchase', 'Restore lifetime purchase', 'Steam',
-                         'Moonlight', 'Stremio', 'debrid', 'torrent', 'emulator'):
+                         'Moonlight', 'Stremio', 'debrid', 'torrent', 'RomM streaming'):
                 self.assertIn(term.casefold(), notes.casefold())
 
     def test_listing_copy_rejects_missing_required_disclosure(self):

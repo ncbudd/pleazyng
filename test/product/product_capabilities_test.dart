@@ -40,8 +40,7 @@ void main() {
       final edition = ProductEdition(platform: platform, channel: 'direct');
       final games = ProductCapabilities.evaluate(ProductFeature.gameLibrary, edition);
       expect(games.availability, ProductAvailability.limited);
-      expect(games.limits['maxGames'], 256);
-      expect(games.limits['emulators'], isFalse);
+      expect(games.limits, {'maxGames': 256, 'maxRecent': 30});
       final recording = ProductCapabilities.evaluate(ProductFeature.localIptvRecording, edition);
       expect(recording.backend, 'console-mpegts');
       expect(recording.limits['timeShift'], isFalse);

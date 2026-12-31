@@ -5,7 +5,78 @@
     vector<Pick> picks,watchlist;
     Pick removedBookmark;
     string watchlistQuery;
-    bool watchlistByTitle=false;
+    int watchlistSort=0;
+    struct SavedArt {string cover;int year;};
+    std::map<string,SavedArt> savedArt;
+    void rememberArt(const TitlePtr& title,const string& cover){
+        if(!title || title->live)return;
+        auto ref=pickRef(title);
+        if(!validPick(ref,title->title))return;
+        // Never persist image locations or share them between profiles.
+        if(!savedArt.count(ref) && savedArt.size()>=512){
+            auto it=std::find_if(savedArt.begin(),savedArt.end(),[this](const auto& pair){
+                return !picked(pair.first) && !bookmarked(pair.first);
+            });
+            if(it==savedArt.end())return;
+            savedArt.erase(it);
+        }
+        auto& item=savedArt[ref];
+        if(!cover.empty() && cover.size()<=2048)item.cover=cover;
+        if(title->year>0 && title->year<10000)item.year=title->year;
+    }
+    int savedYear(const Pick& p)const{
+        auto it=savedArt.find(p.ref);return it==savedArt.end()?0:it->second.year;
+    }
+    void savedCard(const Pick& p,bool listed){
+        string source=pickSource(p),provider,id;
+        bool connected=true;
+        if(splitSource(p.ref,provider,id)){
+            auto *src=evo_provider_find(provider.c_str());
+            connected=src && src->is_configured && src->is_configured() &&
+                (!src->needs_sign_in || !src->needs_sign_in());
+        }
+        auto it=savedArt.find(p.ref);
+        string cover=connected && it!=savedArt.end()?it->second.cover:"";
+        add(p.title,source,connected?"":"Reconnect",[this,p,listed]{openPick(p,listed);},cover,nullptr,
+            listed?"Watchlist":"Saved pick",savedYear(p),knownFinished(p.ref));
+        page.rows.back().plexArt=provider=="plex";
+    }
+    void savedControls(const vector<Pick>& matches,bool listed){
+        if(matches.empty())return;
+        vector<Row> controls(page.rows.begin()+matches.size(),page.rows.end());
+        page.rows.resize(matches.size());
+        page.gallery=true;
+        page.galleryHelp=listed?
+            "Cross  Open     Hold Cross  Remove     Options  Filter, sort & undo     Touchpad  Search     Triangle  List":
+            "Cross  Open     Hold Cross  Remove     Options  Compare, vote & undo     Touchpad  Search     Triangle  List";
+        page.hint+="   ·   Options for actions";
+        page.options=[this,controls=std::move(controls)]{
+            show(page.title,page.hint);
+            for(auto r:controls){
+                auto fn=r.choose;r.choose=[this,fn]{back();fn();};
+                page.rows.push_back(std::move(r));
+            }
+        };
+        page.find=[this,listed]{
+            prompt(listed?"Search Watchlist":"Search saved picks",[this,listed](string q){
+                if(listed){watchlistQuery=q;showWatchlist(false);}
+                else savedPicks(false,q);
+            });
+        };
+        page.hold=[this,matches,listed]{
+            if(size_t(page.pos)>=matches.size())return;
+            auto p=matches[page.pos];
+            show(listed?"Remove from Watchlist":"Remove from picks",p.title);
+            add("Cancel","Keep this title","",[this]{back();});
+            add("Remove","Keep the original in your library","",[this,p,listed]{
+                if(listed?!setBookmark(p,false):!setPick(p.ref,p.title,false))return;
+                back();int cursor=page.pos;
+                if(listed)showWatchlist(false);
+                else{lastRemoval=p;removalOwner=profileStore.activeId();savedPicks(false);}
+                if(page.gallery)page.pos=std::min(cursor,int(page.rows.size())-1);
+            });
+        };
+    }
     int watchlistType=0;
     static string pickRef(const TitlePtr& t){return "evo://"+t->provider+"/"+t->id;}
     bool picked(const string& ref)const{
@@ -117,9 +188,13 @@
         }
         if(!watchlist.empty())page.hint=std::to_string(matches.size())+" of "+std::to_string(watchlist.size())+
             " saved titles"+(watchlistQuery.empty()?"":"   ·   "+watchlistQuery);
-        if(watchlistByTitle)std::stable_sort(matches.begin(),matches.end(),
-            [](const Pick& a,const Pick& b){return a.title<b.title;});
-        for(const auto& p:matches)add(p.title,pickSource(p),"",[this,p]{openPick(p,true);},{},nullptr,"Watchlist",0,knownFinished(p.ref));
+        if(watchlistSort)std::stable_sort(matches.begin(),matches.end(),[this](const Pick& a,const Pick& b){
+            if(watchlistSort==1)return natural(a.title,b.title);
+            int x=savedYear(a),y=savedYear(b);
+            if(!x || !y)return x>y;
+            return watchlistSort==2?x>y:x<y;
+        });
+        for(const auto& p:matches)savedCard(p,true);
         if(!removedBookmark.ref.empty())add("Undo removal",removedBookmark.title,"",[this]{
             if(setBookmark(removedBookmark,true))showWatchlist(false);
         });
@@ -139,10 +214,18 @@
             add("Search Watchlist","Find a saved title","",[this]{prompt("Search Watchlist",[this](string q){
                 watchlistQuery=q;showWatchlist(false);
             });});
-            if(watchlist.size()>1)add(watchlistByTitle?"Newest first":"Sort by title","Change Watchlist order","",[this]{
-                watchlistByTitle=!watchlistByTitle;showWatchlist(false);
-            });
+            if(watchlist.size()>1){
+                static const char* orders[]={"Newest saved","Title A–Z","Newest release","Oldest release"};
+                add("Sort Watchlist","Titles without a known year appear last",orders[watchlistSort],[this]{
+                    show("Sort Watchlist","Choose an order.");
+                    for(int i=0;i<4;++i)add(orders[i],"",i==watchlistSort?"Selected":"",[this,i]{
+                        watchlistSort=i;back();showWatchlist(false);
+                    });
+                    page.pos=watchlistSort;
+                });
+            }
         }
+        savedControls(matches,true);
     }
     bool setPick(const string& ref,const string& title,bool keep){
         if(!validPick(ref,title))return false;
@@ -196,7 +279,7 @@
             if(!splitSource(p.ref,provider,id))return;
             auto *src=evo_provider_find(provider.c_str());
             show(p.title,pickSource(p));
-            if(src && src->is_configured && src->is_configured()){
+            if(src && src->is_configured && src->is_configured() && (!src->needs_sign_in || !src->needs_sign_in())){
                 if(seriesPick(p.ref)){
                     add("Browse episodes",provider,"",[this,p,provider,id]{singleCatalog(p.title,provider,"",id,0);});
                 }else{
@@ -248,7 +331,7 @@
             auto same=[](unsigned char a,unsigned char b){return std::tolower(a)==std::tolower(b);};
             if(!filter.empty() && std::search(p.title.begin(),p.title.end(),filter.begin(),filter.end(),same)==p.title.end())continue;
             matches.push_back(p);
-            add(p.title,pickSource(p),"",[this,p]{openPick(p);},{},nullptr,"Saved pick",0,knownFinished(p.ref));
+            savedCard(p,false);
         }
         if(removalOwner==profileStore.activeId() && !lastRemoval.ref.empty() && !picked(lastRemoval.ref)){
             add("Undo removal",lastRemoval.title,"",[this]{
@@ -262,6 +345,7 @@
         }
         if(picks.empty())add("Explore","Browse your libraries","",[this]{explore();});
         else add("Search picks","Find a saved title","",[this]{prompt("Search saved picks",[this](string q){savedPicks(false,q);});});
+        savedControls(matches,false);
     }
 
     struct Ballot {

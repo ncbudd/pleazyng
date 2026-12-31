@@ -147,30 +147,15 @@ void method(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     surface->fixed = gtk_fixed_new();
     gtk_overlay_add_overlay(surface->overlay, surface->fixed);
     gtk_overlay_set_overlay_pass_through(surface->overlay, surface->fixed, FALSE);
-    const std::string partition = text(args, "partition");
-    if (partition.size() != 64 || partition.find_first_not_of("0123456789abcdef") != std::string::npos) {
-      close(surface);
-      fail(call);
-      return;
-    }
-    WebKitWebContext* context;
-    if (remotePlayer || surface->publication) {
-      context = webkit_web_context_new_ephemeral();
-    } else {
-      g_autofree gchar* directory =
-          g_build_filename(g_get_user_data_dir(), "plezyng", "romm-web", partition.c_str(), nullptr);
-      auto* manager =
-          webkit_website_data_manager_new("base-data-directory", directory, "base-cache-directory", directory, nullptr);
-      context = webkit_web_context_new_with_website_data_manager(manager);
-      g_object_unref(manager);
-    }
+    // Rooms, direct invites and publications each get an ephemeral context.
+    auto* context = webkit_web_context_new_ephemeral();
     surface->web = WEBKIT_WEB_VIEW(webkit_web_view_new_with_context(context));
     g_object_unref(context);
     auto* settings = webkit_web_view_get_settings(surface->web);
     webkit_settings_set_enable_javascript(settings, TRUE);
     webkit_settings_set_enable_developer_extras(settings, FALSE);
     webkit_settings_set_javascript_can_open_windows_automatically(settings, FALSE);
-    if (remotePlayer) webkit_settings_set_enable_webrtc(settings, TRUE);
+    if (!surface->publication) webkit_settings_set_enable_webrtc(settings, TRUE);
     webkit_settings_set_media_playback_requires_user_gesture(settings, FALSE);
     webkit_settings_set_allow_file_access_from_file_urls(settings, FALSE);
     webkit_settings_set_allow_universal_access_from_file_urls(settings, FALSE);
@@ -222,6 +207,26 @@ void method(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   if (g_strcmp0(name, "resize") == 0) {
     layout(surface, args);
     respond(call);
+    return;
+  }
+  if (g_strcmp0(name, "signalLeave") == 0 && !surface->publication && remoteOrigin(surface->origin)) {
+    g_object_ref(call);
+    webkit_web_view_evaluate_javascript(
+        surface->web, text(args, "script"), -1, nullptr, nullptr, nullptr,
+        +[](GObject* object, GAsyncResult* result, gpointer value) {
+          auto* call = FL_METHOD_CALL(value);
+          GError* error = nullptr;
+          auto* js = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(object), result, &error);
+          if (error) {
+            g_error_free(error);
+            fail(call);
+          } else {
+            respond(call);
+          }
+          if (js) g_object_unref(js);
+          g_object_unref(call);
+        },
+        call);
     return;
   }
   fl_method_call_respond_not_implemented(call, nullptr);

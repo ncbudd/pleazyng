@@ -105,6 +105,13 @@ int main(void){
     assert(pleazyng_plex_album("first",base,sizeof base,auth,sizeof auth));
     assert(!strcmp(base,"https://plex.example") && !strcmp(auth,"X-Plex-Token: example"));
     assert(!pleazyng_plex_album("other",base,sizeof base,auth,sizeof auth));
+    const char *groups="<MediaContainer><Directory type=\"collection\" ratingKey=\"145\" title=\"Films\"/>"
+        "<Playlist ratingKey=\"367\" title=\"TV\"/><Directory key=\"12\" title=\"Action\"/></MediaContainer>";
+    evo_provider_item_t library[3];
+    assert(plex_parse_xml_media(groups,strlen(groups),0,library,3)==3);
+    assert(library[0].is_folder && !strcmp(library[0].id,"plzcollection:@first:145"));
+    assert(library[1].is_folder && !strcmp(library[1].id,"plzplaylist:@first:367"));
+    assert(library[2].is_folder && !strcmp(library[2].id,"plzgenre:@first:12"));
     const char *ep="<Video type=\"episode\" grandparentTitle=\"City Limits\" title=\"Opening night\" "
         "ratingKey=\"67\" duration=\"1800000\" index=\"3\" parentIndex=\"0\"/>";
     evo_provider_item_t special;
@@ -119,6 +126,16 @@ int main(void){
     expected="/library/metadata/777";
     assert(!p->resolve(songs[0].id,track,NULL) && finished==11);
     assert(pleazyng_plex_download(songs[0].id,"https://plex.example/library/parts/77/file"));
+    expected="/library/sections/2/all?title=One%20Two";
+    assert(!p->list_catalog("plzview:search:One%20Two:lib:@first:2",0,items,NULL));
+    expected="/library/sections/2/all?genre=12";
+    assert(!p->list_catalog("plzview:genre:12:lib:@first:2",0,items,NULL));
+    expected="/library/collections/145/children";
+    assert(!p->list_catalog(library[0].id,0,items,NULL));
+    expected="/playlists/367/items";
+    assert(!p->list_catalog(library[1].id,0,items,NULL) && finished==15);
+    assert(p->list_catalog("plzview:search:bad&value:lib:@first:2",0,items,NULL)<0);
+    assert(p->list_catalog("plzview:rated::lib:@unknown:2",0,items,NULL)<0);
     plex_servers[0].allow_download=0;
     assert(!pleazyng_plex_download(songs[0].id,NULL));
     assert(!pleazyng_plex_download("video:@first:42",NULL));

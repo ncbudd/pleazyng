@@ -75,7 +75,7 @@
     }
     bool letterInput(uint32_t keys){
         using namespace PadButtons;
-        if(!hasGallery() || overlay || !page.albumSource.empty())return false;
+        if(!hasGallery() || overlay || libraryShelves() || !page.albumSource.empty())return false;
         int columns=plztv::GridLayout(appearance.scale()).columns;
         const bool atRightEdge=page.browse && page.browse->query.empty() && (keys&Right) &&
             (page.pos%columns==columns-1 || page.pos==int(page.rows.size())-1);
@@ -108,12 +108,33 @@
     void syncGallery(){
         if(!hasGallery()){gallery={};return;}
         plztv::GridLayout grid(appearance.scale(),!page.albumSource.empty());
-        int window=2*grid.columns;
-        const int n=int(page.rows.size()),start=(page.pos/window)*window;
-        if(galleryGeneration!=generation || gallery.first!=start || gallery.total!=n || grid.width!=gallery.grid.width){
+        const bool shelves=libraryShelves();
+        if(shelves){
+            grid=plztv::GridLayout(.9f);
+            grid.top=210;grid.pitch=400;
+        }
+        const int n=int(page.rows.size()),window=2*grid.columns;
+        const int start=(page.pos/window)*window;
+        vector<int> indices;
+        int second=-1;
+        if(shelves){
+            auto append=[&](int first,int end){
+                if(page.pos>=first && page.pos<end)first+=((page.pos-first)/grid.columns)*grid.columns;
+                for(int i=first;i<std::min(end,first+grid.columns);++i)indices.push_back(i);
+            };
+            append(0,page.browse->split);
+            second=int(indices.size());
+            append(page.browse->split,n);
+        }else for(int i=start;i<std::min(n,start+window);++i)indices.push_back(i);
+        if(galleryGeneration!=generation || gallery.indices!=indices || gallery.total!=n || grid.width!=gallery.grid.width){
             gallery={};galleryGeneration=generation;
             gallery.album=!page.albumSource.empty();gallery.grid=grid;
-            if(!gallery.album && n>grid.columns){
+            gallery.indices=std::move(indices);gallery.second=second;
+            if(shelves){
+                gallery.recentTitle=i18n::text("Recently added",appLanguage);
+                gallery.ratedTitle=i18n::text("Top rated",appLanguage);
+            }
+            if(!shelves && !gallery.album && n>grid.columns){
                 std::array<int,27> jump;
                 jump.fill(-1);
                 for(int i=0;i<n;i++){
@@ -128,9 +149,13 @@
                     gallery.letters+=i==0?'#':char('A'+i-1);
                 }
             }
-            gallery.total=n;gallery.first=start;gallery.title=page.title;
+            gallery.total=n;gallery.first=gallery.indices.front();gallery.title=page.title;
             if(page.browse){
                 if(!page.browse->summary.empty())gallery.title+="   ·   "+page.browse->summary;
+                if(!page.browse->library.empty()){
+                    for(const auto *name:libraryTabs)gallery.tabs.push_back(i18n::text(name,appLanguage));
+                    gallery.tab=page.browse->tab;
+                }
                 gallery.kinds=browseKinds(*page.browse);
                 for(const auto& r:page.browse->original)if(r.kind!="Next page" && r.kind!="Retry"){
                     ++gallery.typeTotals[""];
@@ -138,7 +163,7 @@
                 }
                 gallery.currentKind=page.browse->kind;
             }
-            for(int i=start;i<std::min(start+window,n);i++){
+            for(int i:gallery.indices){
                 auto &row=page.rows[i];
                 auto card=std::make_shared<plztv::Poster>();
                 card->title=row.label;card->provider=row.badge;card->subtitle=row.detail;
@@ -151,31 +176,33 @@
         }
         // A watched toggle can change the existing item without replacing its art.
         for(size_t i=0;i<gallery.cards.size();++i){
-            if(auto v=page.rows[start+i].item){
+            if(page.pos==gallery.indices[i])gallery.slot=int(i);
+            if(auto v=page.rows[gallery.indices[i]].item){
                 auto &card=*gallery.cards[i];
-                card.favorite=v->favorite;card.watched=page.rows[start+i].watched();
+                card.favorite=v->favorite;card.watched=page.rows[gallery.indices[i]].watched();
                 card.progress=v->duration>0 && v->resume>0?std::min(1.f,float(v->resume)/v->duration):-1.f;
             }
         }
-        gallery.focus=page.pos;gallery.hint=page.hint;
+        gallery.focus=page.pos;gallery.hint=page.hint;gallery.help=page.galleryHelp;
+        gallery.control=page.browse?page.browse->control:-1;
     }
     void updateGallery(){
         syncGallery();
         if(gallery.cards.empty() || overlay || *pendingPosters>=2)return;
         int n=int(gallery.cards.size());
         for(int i=0;i<n;i++){
-            int slot=(gallery.focus-gallery.first+i)%n;
+            int slot=(gallery.slot+i)%n;
             auto &card=gallery.cards[slot];
             if(card->requested)continue;
             card->requested=true;
-            auto &row=page.rows[gallery.first+slot];
+            auto &row=page.rows[gallery.indices[slot]];
             // One new request per frame. Keep space in the network queue for
             // activation, playback and controller actions.
             if(gallery.album){
                 if(row.cover.empty())continue;
                 albumPreview(row,card);break;
             }
-            if(artwork(row.cover,card,pendingPosters,row.item && row.item->provider=="plex"))break;
+            if(artwork(row.cover,card,pendingPosters,row.plexArt || (row.item && row.item->provider=="plex")))break;
         }
     }
     bool galleryInput(uint32_t keys){

@@ -125,6 +125,10 @@ static void rendition(int ok,const evo_stream_choice_t *ch,int n,void *arg){
     }else assert(!ok && !n);
     ++tested_sources;
 }
+static void library_items(int ok,const evo_provider_item_t *items,int n,int more,void *expected){
+    assert(ok && n==1 && !more && !strcmp(items[0].id,(const char*)expected));
+    assert(items[0].is_folder == (strncmp(expected,"i:",2)!=0));
+}
 static void room_titles(int ok,const evo_provider_item_t *items,int n,int more,void *done){
     assert(ok && n==3 && items[0].plz_movie && items[0].plz_year==2010);
     assert(!items[1].plz_movie && !strcmp(items[1].plz_series,"Series") &&
@@ -162,6 +166,26 @@ static void media(void){
         assert(!p->sign_in("user","sample",finish,NULL));
         reply(200,"{\"AccessToken\":\"session\",\"User\":{\"Id\":\"1\"}}");assert(result && p->is_signed_in());
         assert(!p->init() && p->is_signed_in());
+        assert(!p->list_catalog("plzview:genres::lib:movies:abc",0,library_items,"plzgenre:7"));
+        assert(strstr(path,"/Genres?") && strstr(path,"ParentId=abc") && strstr(path,"IncludeItemTypes=Movie"));
+        reply(200,"{\"Items\":[{\"Id\":\"7\",\"Name\":\"Drama\",\"Type\":\"Genre\"}]}");
+        const char *film="{\"Items\":[{\"Id\":\"8\",\"Name\":\"Film\",\"Type\":\"Movie\"}]}";
+        assert(!p->list_catalog("plzview:genre:7:lib:movies:abc",0,library_items,"i:8"));
+        assert(strstr(path,"GenreIds=7"));reply(200,film);
+        assert(!p->list_catalog("plzview:playlists::lib:tvshows:def",0,library_items,"plzplaylist:46"));
+        assert(strstr(path,"IncludeItemTypes=Playlist") && !strstr(path,"ParentId="));
+        assert((strstr(path,"MediaTypes=Video")!=NULL)==!i);
+        reply(200,"{\"Items\":[{\"Id\":\"46\",\"Name\":\"My list\",\"Type\":\"Playlist\"}]}");
+        assert(!p->list_catalog("plzplaylist:46",0,library_items,"i:8"));
+        assert(strstr(path,"/Playlists/46/Items?UserId=1"));reply(200,film);
+        assert(!p->list_catalog("plzview:collections::lib:movies:abc",0,library_items,"fol:abc2"));
+        assert(strstr(path,"IncludeItemTypes=BoxSet"));
+        reply(200,"{\"Items\":[{\"Id\":\"abc2\",\"Name\":\"Set\",\"Type\":\"BoxSet\"}]}");
+        assert(!p->list_catalog("plzview:search:One%20Two:lib:movies:abc",0,library_items,"i:8"));
+        assert(strstr(path,"ParentId=abc") && strstr(path,"SearchTerm=One%20Two"));reply(200,film);
+        assert(p->list_catalog("plzview:search:bad%xx:lib:movies:abc",0,library_items,"")<0);
+        assert(p->list_catalog("plzview:genre:7:lib:movies:abc&hack=1",0,library_items,"")<0);
+        assert(p->list_catalog("plzplaylist:../1",0,library_items,"")<0);
         int checked=0;
         assert(!p->list_catalog("v:resume",0,room_titles,&checked));
         reply(200,"{\"Items\":[{\"Id\":\"7\",\"Name\":\"One\",\"Type\":\"Movie\",\"ProductionYear\":2010},"

@@ -355,10 +355,10 @@ extern "C" const plztv::Gallery *pleazyng_gallery();
 static bool pleazyngGallery(DrawList &list,const Context &ctx){
     using namespace plztv;
     auto g=pleazyng_gallery();
-    if(!g || g->cards.empty() || g->focus<g->first || g->focus>=g->first+int(g->cards.size()))return false;
+    if(!g || g->cards.empty() || g->slot<0 || g->slot>=int(g->cards.size()))return false;
     const auto &f=ctx.fonts;
     const auto &p=ctx.palette;
-    const auto &choice=*g->cards[g->focus-g->first];
+    const auto &choice=*g->cards[g->slot];
     const Color accent=Color::rgb(choice.accent);
     constexpr float right=1920-contentRightInset;
     const auto& grid=g->grid;
@@ -366,13 +366,35 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
     const float width=grid.width,height=grid.height;
     list.rounded_rect({0,0,1920,1080},0,p.bg_top);
     list.glow({1020,-380,700,435},168,400,accent.with_alpha(.23f));
-    ui::text(list,f.display,fit(f.display,g->title,49,1270),contentLeft-2,grid.headerBaseline(),49,kWhite);
+    const bool compactTabs=!g->tabs.empty() && grid.top<166;
+    if(!compactTabs)ui::text(list,f.display,fit(f.display,g->title,49,1270),contentLeft-2,
+                            g->tabs.empty()?grid.headerBaseline():66,49,kWhite);
     ui::text(list,f.semibold,std::to_string(g->focus+1)+" / "+std::to_string(g->total),
              right,grid.headerBaseline()-2,24,p.text_muted,Align::right);
     std::string caption=choice.title;
     if(!choice.subtitle.empty())caption+="     "+choice.subtitle;
     if(!choice.provider.empty())caption+="     "+choice.provider;
-    if(grid.top>=174)
+    if(!g->tabs.empty()){
+        const float y=compactTabs?grid.headerBaseline()-36:89;
+        float x=contentLeft;
+        const float room=right-x-(compactTabs?170:0);
+        float used=0;
+        for(const auto& name:g->tabs)used+=f.semibold.font->measure(name,23)+46;
+        const float scale=std::min(1.f,room/used);
+        for(int i=0;i<int(g->tabs.size());++i){
+            const auto& name=g->tabs[i];
+            const bool focus=i==g->control,active=i==g->tab;
+            const float width=(f.semibold.font->measure(name,23)+38)*scale;
+            list.rounded_rect({x,y,width,49},24,focus?kWhite:active?accent.with_alpha(.48f):p.surface_sel);
+            ui::text(list,f.semibold,name,x+.5f*width,y+32,23*scale,focus?p.bg_top:active?kWhite:p.text_muted,Align::center);
+            x+=width+8*scale;
+        }
+        if(g->second>=0){
+            if(g->second)ui::text(list,f.semibold,g->recentTitle,contentLeft,grid.top-24,25,kWhite);
+            if(g->second<int(g->cards.size()))ui::text(list,f.semibold,g->ratedTitle,contentLeft,
+                grid.top+(g->second?grid.pitch:0)-24,25,kWhite);
+        }
+    }else if(grid.top>=174)
         ui::text(list,f.regular,fit(f.regular,caption,23,right-contentLeft),contentLeft,144,23,p.text_muted);
     if(!g->letters.empty()){
         float y=177;
@@ -384,13 +406,16 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
     }
     for(int i=0;i<int(g->cards.size());i++){
         const auto &card=*g->cards[i];
-        bool focused=g->letter<0 && g->first+i==g->focus;
-        float x=grid.x+(width+grid.gap)*(i%columns);
-        float y=grid.top+grid.pitch*(i/columns);
+        bool focused=g->letter<0 && g->control<0 && i==g->slot;
+        const bool lower=g->second>0 && i>=g->second;
+        float x=grid.x+(width+grid.gap)*(g->second<0?i%columns:lower?i-g->second:i);
+        float y=grid.top+grid.pitch*(g->second<0?i/columns:lower?1:0);
         pleazyngCard(list,ctx,card,x,y,width,height,focused,accent,g->album?nullptr:&grid);
     }
     float left=contentLeft;
-    if(g->kinds.size()>2)for(const auto &kind:g->kinds){
+    if(!g->tabs.empty())
+        ui::text(list,f.regular,fit(f.regular,(compactTabs?g->title+"   ·   ":"")+caption,22,right-left),left,951,22,p.text_muted);
+    else if(g->kinds.size()>2)for(const auto &kind:g->kinds){
         std::string label=kind.empty()?"All types":kind;
         if(auto n=g->typeTotals.find(kind);n!=g->typeTotals.end())label+="  "+std::to_string(n->second);
         float w=f.semibold.font->measure(label,20)+32;
@@ -402,6 +427,10 @@ static bool pleazyngGallery(DrawList &list,const Context &ctx){
     }
     const char *help="Cross  Open     Options  Filter & sort     L2 / R2  Type     L1 / R1  Page     Triangle  List     Touchpad  Search     Square  Menu";
     if(!g->letters.empty())help="Cross  Open     R3  A–Z     Options  Filter & sort     L2 / R2  Type     L1 / R1  Page     Triangle  List     Touchpad  Search     Square  Menu";
+    if(!g->tabs.empty())help=g->control>=0?
+        "Left / Right  Choose tab     Cross  Select     Down  Titles     Touchpad  Search this library     Circle  Sidebar":
+        "Cross  Open     Up / Circle  Tabs     Options  Filter & sort     Triangle  List     Touchpad  Search this library";
+    if(!g->help.empty())help=g->help.c_str();
     if(g->letter>=0)help="Up / Down   Choose letter          Cross   Jump to title          Circle   Cancel";
     if(g->album)help="Cross  Open     Options  Slideshow     L1 / R1  Page     Triangle  List     Circle  Back";
     ui::text(list,f.regular,fit(f.regular,help,21,right-contentLeft),contentLeft,1010,21,p.text_faint);

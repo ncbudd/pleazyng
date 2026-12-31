@@ -232,8 +232,6 @@ class _RommPairDialogState extends State<RommPairDialog> {
         name: _name.text,
         base: _pairClient!.base,
         token: rommString(grant['access_token'], 4096),
-        deviceId: rommString(grant['device_id'], 128),
-        scopes: rommStrings(grant['scopes']),
         replaceId: widget.source?.id,
         allowed: () => _live(epoch),
       );

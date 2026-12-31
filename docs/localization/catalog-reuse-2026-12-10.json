@@ -6,7 +6,7 @@
   "method": "Reviewed equivalent UI labels; case/punctuation variants, existing translated frame-rate units and exact international identifiers are distinguished by kind. Existing translations retain their original language quality.",
   "counts": {
     "existing-translation-reuse": 1983,
-    "nonlinguistic-shared-term": 840,
+    "nonlinguistic-shared-term": 808,
     "existing-frame-rate-unit": 256
   },
   "changes": [
@@ -450,13 +450,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "ar",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "ar",
@@ -1111,13 +1104,6 @@
     },
     {
       "locale": "az",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "az",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -1766,13 +1752,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "bg",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "bg",
@@ -2427,13 +2406,6 @@
     },
     {
       "locale": "bn",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "bn",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -3082,13 +3054,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "cs",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "cs",
@@ -3743,13 +3708,6 @@
     },
     {
       "locale": "da",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "da",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -4401,13 +4359,6 @@
     },
     {
       "locale": "de",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "de",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -4986,13 +4937,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "es",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "es",
@@ -5647,13 +5591,6 @@
     },
     {
       "locale": "fa",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "fa",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -6302,13 +6239,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "fr",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "fr",
@@ -6963,13 +6893,6 @@
     },
     {
       "locale": "he",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "he",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -7618,13 +7541,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "hi",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "hi",
@@ -8279,13 +8195,6 @@
     },
     {
       "locale": "hu",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "hu",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -8934,13 +8843,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "id",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "id",
@@ -9595,13 +9497,6 @@
     },
     {
       "locale": "it",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "it",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -10250,13 +10145,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "ja",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "ja",
@@ -10911,13 +10799,6 @@
     },
     {
       "locale": "kk",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "kk",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -11566,13 +11447,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "ko",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "ko",
@@ -12227,13 +12101,6 @@
     },
     {
       "locale": "ms",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "ms",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -12882,13 +12749,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "nb",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "nb",
@@ -13543,13 +13403,6 @@
     },
     {
       "locale": "nl",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "nl",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -14198,13 +14051,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "pl",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "pl",
@@ -14859,13 +14705,6 @@
     },
     {
       "locale": "pt",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "pt",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -15514,13 +15353,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "ru",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "ru",
@@ -16175,13 +16007,6 @@
     },
     {
       "locale": "sv",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "sv",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -16830,13 +16655,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "th",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "th",
@@ -17491,13 +17309,6 @@
     },
     {
       "locale": "tr",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "tr",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -18146,13 +17957,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "uk",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "uk",
@@ -18807,13 +18611,6 @@
     },
     {
       "locale": "uz",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "uz",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -19462,13 +19259,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "vi",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "vi",
@@ -20123,13 +19913,6 @@
     },
     {
       "locale": "zh",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
-    },
-    {
-      "locale": "zh",
       "destination": "games.moonlightWeb",
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
@@ -20778,13 +20561,6 @@
       "source": "international-name-or-unit",
       "kind": "nonlinguistic-shared-term",
       "translationSha256": "bbf8b8ff1a78e5d2588480e0293cddbcfcd351548e66737bc467cdf971fbd255"
-    },
-    {
-      "locale": "zh-Hant",
-      "destination": "games.mib",
-      "source": "international-name-or-unit",
-      "kind": "nonlinguistic-shared-term",
-      "translationSha256": "cd6c31df35db6677a7d632972243feaf5c721613175223bb40c83afdb9a4620b"
     },
     {
       "locale": "zh-Hant",
@@ -21687,9 +21463,6 @@
       "games.audioStereo",
       "games.disconnected",
       "games.familySteamId",
-      "games.gib",
-      "games.gib_da17b9f0",
-      "games.mib",
       "games.moonlightWeb",
       "games.recent",
       "games.reconnect",

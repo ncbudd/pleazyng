@@ -41,14 +41,11 @@ class RommConnection {
     required this.baseUrl,
     required this.userId,
     required this.username,
-    required this.deviceId,
     this.credential = '',
     this.version = '',
-    this.scopes = const [],
   });
-  final String id, name, baseUrl, username, deviceId, credential, version;
+  final String id, name, baseUrl, username, credential, version;
   final int userId;
-  final List<String> scopes;
   Uri get base => rommBaseUri(baseUrl);
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -56,10 +53,8 @@ class RommConnection {
     'baseUrl': baseUrl,
     'userId': userId,
     'username': username,
-    'deviceId': deviceId,
     'credential': credential,
     'version': version,
-    'scopes': scopes,
   };
   factory RommConnection.fromJson(Map<String, dynamic> j) {
     final id = rommString(j['id'], 128);
@@ -72,41 +67,18 @@ class RommConnection {
       baseUrl: rommBaseUri(rommString(j['baseUrl'], 2048)).toString(),
       userId: rommInt(j['userId']),
       username: rommString(j['username'], 128),
-      deviceId: rommString(j['deviceId'], 128),
       credential: rommString(j['credential'], 16384),
       version: rommString(j['version'], 64),
-      scopes: rommStrings(j['scopes']),
     );
   }
 }
 
-class RommFile {
-  const RommFile({
-    required this.id,
-    required this.name,
-    required this.size,
-    this.sha1 = '',
-    this.md5 = '',
-    this.category = '',
-  });
-  final int id, size;
-  final String name, sha1, md5, category;
-  factory RommFile.fromJson(Map<String, dynamic> j) => RommFile(
-    id: rommInt(j['id']),
-    name: rommString(j['file_name'], 1024),
-    size: rommInt(j['file_size_bytes']),
-    sha1: rommHash(j['sha1_hash'], 40),
-    md5: rommHash(j['md5_hash'], 32),
-    category: rommString(j['category'], 64),
-  );
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'file_name': name,
-    'file_size_bytes': size,
-    'sha1_hash': sha1,
-    'md5_hash': md5,
-    'category': category,
-  };
+/// A server-side disc target used by the running session.
+class RommDisc {
+  const RommDisc(this.id, this.name);
+  final int id;
+  final String name;
+  factory RommDisc.fromJson(Map<String, dynamic> j) => RommDisc(rommInt(j['id']), rommString(j['file_name'], 1024));
 }
 
 class RommGame {
@@ -117,9 +89,6 @@ class RommGame {
     required this.name,
     required this.platform,
     required this.platformName,
-    required this.fileName,
-    required this.extension,
-    required this.size,
     this.summary = '',
     this.cover = '',
     this.revision = '',
@@ -142,21 +111,10 @@ class RommGame {
     this.saves = const [],
     this.states = const [],
   });
-  final String connectionId,
-      name,
-      platform,
-      platformName,
-      fileName,
-      extension,
-      summary,
-      cover,
-      revision,
-      sha1,
-      md5,
-      manual;
-  final int id, platformId, size, igdbId, achievementId;
+  final String connectionId, name, platform, platformName, summary, cover, revision, sha1, md5, manual;
+  final int id, platformId, igdbId, achievementId;
   final List<String> regions, languages, tags, screenshots;
-  final List<RommFile> files;
+  final List<RommDisc> files;
   final List<int> siblingIds;
   final bool missing, physical;
   final DateTime? lastPlayed;
@@ -164,12 +122,12 @@ class RommGame {
   final List<RommSave> saves, states;
   String get key => 'romm:$connectionId:$id';
   String get variant => [platformName, ...regions, ...languages, revision].where((s) => s.isNotEmpty).join(' · ');
-  bool get hasBytes => !missing && !physical;
+  bool get onServer => !missing && !physical;
 
   /// Keep disc controls aligned with RomM's utils.m3u.playlist_files: the
   /// playlist and a descriptor's raw/audio companions are not swappable discs.
-  List<RommFile> get discFiles {
-    String extension(RommFile file) => file.name.split('.').last.toLowerCase();
+  List<RommDisc> get discFiles {
+    String extension(RommDisc file) => file.name.split('.').last.toLowerCase();
     const descriptors = {'cue', 'gdi', 'ccd', 'mds'};
     const companions = {'bin', 'raw', 'img', 'sub', 'mdf', 'wav', 'ogg', 'flac', 'mp3'};
     final discs = files.where((file) => file.id > 0 && extension(file) != 'm3u').toList();
@@ -180,7 +138,7 @@ class RommGame {
       r'\((?:disc|disk|cd|disque)(?:\s*([0-9]+)[a-z]?|\s+([a-z]))(?:\s+of\s+[0-9]+)?\)',
       caseSensitive: false,
     );
-    int? number(RommFile file) {
+    int? number(RommDisc file) {
       final match = tag.firstMatch(file.name);
       if (match == null) {
         return null;
@@ -202,11 +160,6 @@ class RommGame {
     return discs;
   }
 
-  String get identity => sha1.isNotEmpty
-      ? 'sha1:$sha1'
-      : md5.isNotEmpty
-      ? 'md5:$md5'
-      : '$key:$size:$fileName';
   factory RommGame.fromJson(String connectionId, Map<String, dynamic> j) {
     final user = rommMap(j['rom_user']);
     return RommGame(
@@ -216,9 +169,6 @@ class RommGame {
       name: rommString(j['name'], 512).trim().isNotEmpty ? rommString(j['name'], 512) : rommString(j['fs_name'], 512),
       platform: rommString(j['platform_slug'], 128),
       platformName: rommString(j['platform_display_name'] ?? j['platform_slug'], 256),
-      fileName: rommString(j['fs_name'], 1024),
-      extension: rommString(j['fs_extension'], 32).toLowerCase(),
-      size: rommInt(j['fs_size_bytes']),
       summary: rommString(j['summary'], 16384),
       cover: rommString(j['path_cover_large'], 2048).isNotEmpty
           ? rommString(j['path_cover_large'], 2048)
@@ -229,7 +179,7 @@ class RommGame {
       regions: rommStrings(j['regions']),
       languages: rommStrings(j['languages']),
       tags: rommStrings(j['tags']),
-      files: rommList(j['files']).take(8192).map((e) => RommFile.fromJson(rommMap(e))).where((e) => e.id > 0).toList(),
+      files: rommList(j['files']).take(8192).map((e) => RommDisc.fromJson(rommMap(e))).where((e) => e.id > 0).toList(),
       siblingIds: rommList(
         j['sibling_roms'],
       ).take(200).map((e) => rommInt(rommMap(e)['id'])).where((id) => id > 0).toList(),
@@ -252,9 +202,6 @@ class RommGame {
     'name': name,
     'platform_slug': platform,
     'platform_display_name': platformName,
-    'fs_name': fileName,
-    'fs_extension': extension,
-    'fs_size_bytes': size,
     'summary': summary,
     'path_cover_large': cover,
     'revision': revision,
@@ -263,7 +210,6 @@ class RommGame {
     'regions': regions,
     'languages': languages,
     'tags': tags,
-    'files': files.map((e) => e.toJson()).toList(),
     'sibling_roms': siblingIds.map((id) => {'id': id}).toList(),
     'merged_screenshots': screenshots,
     'missing_from_fs': missing,
@@ -330,11 +276,11 @@ class RommPage {
   final int? nextOffset;
 }
 
-class RommRoute {
-  const RommRoute({this.core = '', this.reason = '', this.available = true});
+class RommStreamRoute {
+  const RommStreamRoute({required this.serverEmulator, required this.reason});
 
-  final String core, reason;
-  final bool available;
+  final String serverEmulator, reason;
+  bool get available => reason.isEmpty;
 }
 
 class RommFailure implements Exception {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "2026-12-30.26",
+  "revision": "2026-12-30.27",
   "platforms": [
     "android",
     "androidTv",
@@ -358,7 +358,7 @@
       "restrictedChannels": [
         "appleStore"
       ],
-      "note": "Games is visible by default on supported builds and can be hidden per profile. Browsing and connecting a game library do not establish receiver or emulator availability.",
+      "note": "Games is visible by default on supported builds and can be hidden per profile. Streaming requires a compatible receiver and a host that can run the selected game.",
       "evidence": [
         "lib/screens/settings/services_settings_screen.dart",
         "lib/screens/games/games_screen.dart"
@@ -367,7 +367,7 @@
         "harmonyos": {
           "availability": "limited",
           "backend": "harmony-native",
-          "note": "Separate client with a native Steam account view. Its account grant is session scoped; Flutter catalog, downloads and emulator coverage do not carry over.",
+          "note": "The native Steam account view keeps its account grant for the current session. It is separate from the Flutter game library.",
           "evidence": [
             "harmonyos/README.md"
           ]
@@ -378,8 +378,7 @@
           "requirement": "source",
           "limits": {
             "maxGames": 256,
-            "maxRecent": 30,
-            "emulators": false
+            "maxRecent": 30
           },
           "note": "Import Moonlight apps or add individual Steam game IDs. Search, favorite and relaunch through a paired PC. The active local profile keeps the list. Select the Steam computer at launch.",
           "evidence": [
@@ -395,8 +394,7 @@
           "requirement": "source",
           "limits": {
             "maxGames": 256,
-            "maxRecent": 30,
-            "emulators": false
+            "maxRecent": 30
           },
           "note": "Import Moonlight apps or add individual Steam game IDs. Search, favorite and relaunch through a paired PC. The list lives on the SD card. Steam games are associated with a PC address.",
           "evidence": [
@@ -411,8 +409,7 @@
           "requirement": "source",
           "limits": {
             "maxGames": 256,
-            "maxRecent": 30,
-            "emulators": false
+            "maxRecent": 30
           },
           "note": "Import Moonlight apps or add individual Steam game IDs. Search, favorite and relaunch through a paired PC. The app keeps the list in local Xbox settings. Steam games are associated with a PC address.",
           "evidence": [
@@ -427,8 +424,7 @@
           "requirement": "source",
           "limits": {
             "maxGames": 256,
-            "maxRecent": 30,
-            "emulators": false
+            "maxRecent": 30
           },
           "note": "Import Moonlight apps or add individual Steam game IDs. Search, favorite and relaunch through a paired PC. The app keeps the list in local Xbox settings. Steam games are associated with a PC address.",
           "evidence": [
@@ -443,7 +439,6 @@
           "requirement": "source",
           "limits": {
             "maxGames": 48,
-            "emulators": false,
             "directPairing": false
           },
           "note": "Save a game name and service, search, favorite and relaunch with a gateway invitation. Invitations stay in memory for this session. Reconnect after restarting.",
@@ -459,7 +454,6 @@
           "requirement": "source",
           "limits": {
             "maxGames": 48,
-            "emulators": false,
             "directPairing": false
           },
           "note": "Save a game name and service, search, favorite and relaunch with a gateway invitation. Invitations stay in memory for this session. Reconnect after restarting.",
@@ -475,7 +469,6 @@
           "requirement": "source",
           "limits": {
             "maxGames": 16,
-            "emulators": false,
             "directPairing": false
           },
           "note": "Save a game name and service, search, favorite and relaunch with a gateway invitation. Invitations stay in memory for this session. Reconnect after restarting.",

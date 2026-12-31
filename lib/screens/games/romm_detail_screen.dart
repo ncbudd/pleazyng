@@ -1,7 +1,6 @@
 import 'package:plezy/widgets/visibility_aware_image.dart';
 import '../../widgets/app_icon.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import '../../i18n/strings.g.dart' as l10n;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,7 +27,7 @@ class RommDetailScreen extends StatefulWidget {
 
 class _RommDetailScreenState extends State<RommDetailScreen> {
   late RommGame _game = widget.game;
-  bool _loading = false, _browser = false, _launching = false;
+  bool _loading = false, _receiverAvailable = false, _launching = false;
   String _error = '';
   bool get live => mounted && widget.controller.current && widget.controller.hasConnection(_game.connectionId);
   @override
@@ -59,14 +58,14 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
   }
 
   Future<void> _refresh() => _run(() async {
-    _browser = await RommWebSurface.available();
+    _receiverAvailable = await RommWebSurface.available();
     final game = await widget.controller.detail(_game);
     await widget.controller.refreshCapabilities(_game.connectionId);
     if (mounted && context.mounted && live) {
       setState(() => _game = game);
     }
   });
-  Future<void> _play(RommRoute route) async {
+  Future<void> _play(RommStreamRoute route) async {
     if (!mounted || !live || !route.available || _launching) {
       return;
     }
@@ -85,14 +84,17 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
         final capabilities = widget.controller.capabilities[_game.connectionId];
         final platform = capabilities?.slug(_game);
         final config = capabilities?.streams
-            .where((c) => c['emulator'] == route.core && c['platform'] == platform)
+            .where((c) => c['emulator'] == route.serverEmulator && c['platform'] == platform)
             .firstOrNull;
         final userId = widget.controller.connection(_game.connectionId).userId;
         final cards = config?['supports_memory_cards'] == true
-            ? (await api.getList('memory-cards', query: {'emulator': route.core}))
+            ? (await api.getList('memory-cards', query: {'emulator': route.serverEmulator}))
                   .map(rommMap)
                   .where(
-                    (card) => rommInt(card['id']) > 0 && card['user_id'] == userId && card['emulator'] == route.core,
+                    (card) =>
+                        rommInt(card['id']) > 0 &&
+                        card['user_id'] == userId &&
+                        card['emulator'] == route.serverEmulator,
                   )
                   .toList()
             : <Map<String, dynamic>>[];
@@ -139,7 +141,7 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
                                 s.userId == userId &&
                                 s.romId == _game.id &&
                                 !s.missing &&
-                                s.emulator == route.core,
+                                s.emulator == route.serverEmulator,
                           ))
                             DropdownMenuItem(
                               value: save.id,
@@ -283,7 +285,9 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
       if (!c.current || !c.hasConnection(_game.connectionId)) {
         return const SizedBox.shrink();
       }
-      final routes = c.capabilities[_game.connectionId]?.routes(_game, browserAvailable: _browser) ?? <RommRoute>[];
+      final routes =
+          c.capabilities[_game.connectionId]?.routes(_game, receiverAvailable: _receiverAvailable) ??
+          <RommStreamRoute>[];
       final achievements = rommList(_game.achievements['achievements']).map(rommMap).toList();
       final earned = rommList(
         c.achievementProgress[_game.connectionId]?['results'],
@@ -354,7 +358,7 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
                         },
                         child: Text(rommText(context, 'copyLink')),
                       ),
-                      if (_browser)
+                      if (_receiverAvailable)
                         OutlinedButton(
                           onPressed: _loading ? null : () => _run(_join),
                           child: Text(rommText(context, 'join')),
@@ -416,24 +420,15 @@ class _RommDetailScreenState extends State<RommDetailScreen> {
                           }),
                   ),
                   const SizedBox(height: 20),
-                  Text(rommText(context, 'playWith'), style: Theme.of(context).textTheme.titleLarge),
-                  if (routes.isEmpty) Text(rommText(context, _game.hasBytes ? 'noRoute' : 'missing')),
+                  if (routes.isEmpty) Text(rommText(context, _game.onServer ? 'noRoute' : 'missing')),
                   for (final route in routes)
                     ListTile(
-                      title: Text('${rommText(context, 'stream')}${route.core.isEmpty ? '' : ' · ${route.core}'}'),
+                      title: Text(
+                        '${rommText(context, 'stream')}${route.serverEmulator.isEmpty ? '' : ' · ${route.serverEmulator}'}',
+                      ),
                       subtitle: route.available ? null : Text(rommText(context, route.reason)),
                       leading: const AppIcon(Symbols.play_circle_rounded),
                       onTap: !route.available || _loading || _launching ? null : () => _play(route),
-                    ),
-                  const SizedBox(height: 16),
-                  const SizedBox(height: 20),
-                  Text(rommText(context, 'files'), style: Theme.of(context).textTheme.titleLarge),
-                  for (final file in _game.files)
-                    Text(
-                      l10n.t.games.mib(
-                        value1: (isolateDisplayText(file.name)).toString(),
-                        value2: ((file.size / 1048576).toStringAsFixed(1)).toString(),
-                      ),
                     ),
                   if (_game.achievementId > 0) ...[
                     const SizedBox(height: 20),

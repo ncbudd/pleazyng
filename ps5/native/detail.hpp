@@ -167,6 +167,7 @@
         });
     }
     void titleScreen(const TitlePtr& item){
+        if(!savedArt.count(pickRef(item)))rememberArt(item,item->art);
         auto *src=evo_provider_find(item->provider.c_str());
         show(item->title,item->name);
         page.title=item->title;

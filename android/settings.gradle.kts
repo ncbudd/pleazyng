@@ -35,7 +35,7 @@ if (providers.gradleProperty("pleazyngPlayAiPacks").orNull == "true") {
   include(":ai_packs:motion_tensor")
 }
 
-// Set -PplezyGamesEmbedded=false for a build without the native game engine.
+// Set -PplezyGamesEmbedded=false for a build without the native Moonlight and Steam receivers.
 if (providers.gradleProperty("plezyGamesEmbedded").orNull != "false" &&
   providers.gradleProperty("pleazyngAutomotiveMedia").orNull != "true"
 ) {
