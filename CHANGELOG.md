@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Windows checks now provision a pinned GnuPG verifier before downloading Java and checking its signature.
+- Windows checks now provision a pinned GnuPG verifier before downloading Java and checking its signature, with the pinned installer available from additional official HTTPS mirrors when the primary endpoints are blocked.
 
 - OpenSubsonic music now includes playlists, starred artists/albums/tracks and most-played albums in Flutter, Roku and Vega, alongside artist/album browsing and search. Roku and Vega keep the API key in the active connection session.
 

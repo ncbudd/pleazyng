@@ -73,18 +73,22 @@ try {
         version = '2.5.24'
         filename = 'gnupg-test.exe'
         url = 'https://gnupg.org/ftp/gcrypt/binary/gnupg-test.exe'
-        fallbackUrls = @('https://mirror.diyarciftci.xyz/gnupg/binary/gnupg-test.exe')
+        fallbackUrls = @(
+            'https://mirror.diyarciftci.xyz/gnupg/binary/gnupg-test.exe',
+            'https://mirrors.dotsrc.org/gcrypt/binary/gnupg-test.exe',
+            'https://www.mirrorservice.org/sites/ftp.gnupg.org/gcrypt/binary/gnupg-test.exe'
+        )
         sha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
     }
     function Invoke-WebRequest {
         param([string]$Uri, [string]$OutFile)
         $script:downloadRequests.Add($Uri)
-        if ($Uri -eq $script:downloadPin.url) { throw 'fixture primary endpoint is unavailable' }
+        if ($Uri -cne $script:downloadPin.fallbackUrls[-1]) { throw 'fixture download endpoint is unavailable' }
         [IO.File]::WriteAllText($OutFile, 'reviewed fixture')
     }
     $downloaded = Get-PinnedDownload $script:downloadPin
-    if ($script:downloadRequests.Count -ne 2 -or $script:downloadRequests[1] -cne $script:downloadPin.fallbackUrls[0]) {
-        throw 'Pinned downloader did not fall back to the configured HTTPS mirror.'
+    if ($script:downloadRequests.Count -ne 4 -or $script:downloadRequests[-1] -cne $script:downloadPin.fallbackUrls[-1]) {
+        throw 'Pinned downloader did not continue through all configured HTTPS mirrors.'
     }
     if ((Get-FileHash -LiteralPath $downloaded -Algorithm SHA256).Hash.ToLowerInvariant() -cne $script:downloadPin.sha256) {
         throw 'Pinned downloader accepted unexpected mirror bytes.'

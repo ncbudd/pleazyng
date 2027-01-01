@@ -541,7 +541,11 @@ require(
     and windows_gnupg_pin.get("url")
     == "https://gnupg.org/ftp/gcrypt/binary/gnupg-w32-2.5.24_20260923.exe"
     and windows_gnupg_pin.get("fallbackUrls")
-    == ["https://mirror.diyarciftci.xyz/gnupg/binary/gnupg-w32-2.5.24_20260923.exe"]
+    == [
+        "https://mirror.diyarciftci.xyz/gnupg/binary/gnupg-w32-2.5.24_20260923.exe",
+        "https://mirrors.dotsrc.org/gcrypt/binary/gnupg-w32-2.5.24_20260923.exe",
+        "https://www.mirrorservice.org/sites/ftp.gnupg.org/gcrypt/binary/gnupg-w32-2.5.24_20260923.exe",
+    ]
     and windows_gnupg_pin.get("sha256")
     == "ea6f9dee2cccd83287432625b8b399173805add81d27067fcaf019c0c4da1ad8"
     and "Assert-GnuPGVersion" in windows_toolchain_helper

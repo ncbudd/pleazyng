@@ -1682,7 +1682,7 @@ sys.exit(1 if len(calls) <= int(os.environ['FAIL_UNTIL']) else 0)
             "github.event_name == 'workflow_dispatch'",
             "github.actor == 'snapetech'",
             "startsWith(github.ref, 'refs/heads/qa/')",
-            "inputs.runner_pool == 'public'",
+            "inputs.runner_pool == 'private'",
             "inputs.action == 'tizen'",
             "inputs.build_package",
             "inputs.tester_build",

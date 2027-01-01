@@ -5,7 +5,9 @@
     "filename": "gnupg-w32-2.5.24_20260923.exe",
     "url": "https://gnupg.org/ftp/gcrypt/binary/gnupg-w32-2.5.24_20260923.exe",
     "fallbackUrls": [
-      "https://mirror.diyarciftci.xyz/gnupg/binary/gnupg-w32-2.5.24_20260923.exe"
+      "https://mirror.diyarciftci.xyz/gnupg/binary/gnupg-w32-2.5.24_20260923.exe",
+      "https://mirrors.dotsrc.org/gcrypt/binary/gnupg-w32-2.5.24_20260923.exe",
+      "https://www.mirrorservice.org/sites/ftp.gnupg.org/gcrypt/binary/gnupg-w32-2.5.24_20260923.exe"
     ],
     "sha256": "ea6f9dee2cccd83287432625b8b399173805add81d27067fcaf019c0c4da1ad8",
     "provenance": "https://www.gnupg.org/download/integrity_check.html",
