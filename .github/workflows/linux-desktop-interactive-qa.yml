@@ -148,7 +148,7 @@ jobs:
           app="build/linux/${{ matrix.arch }}/debug/bundle/pleazyng"
           test -x "$app"
 
-      - name: Prepare the unprivileged Jellyfin UI fixture
+      - name: Prepare the pinned Jellyfin container and media fixture
         shell: bash
         run: |
           set -euo pipefail
@@ -158,37 +158,18 @@ jobs:
             *) echo "Unsupported Jellyfin fixture architecture: ${{ matrix.arch }}" >&2; exit 1 ;;
           esac
           case "$jellyfin_arch" in
-            amd64) jellyfin_sha256=9f7f194a7e37777cfde0d107c088fc47e81c7904440046ac0ceb7a289546cf79 ;;
-            arm64) jellyfin_sha256=31f86f51f72f006dfe2d9daabc25e75a9bbbfdad8dc1cbac7d14ea616de1fa40 ;;
+            amd64) jellyfin_digest=ddf59965ae63fccc66dfe72384495df355c67ea5abd9cc04eb65988f9a6010d1 ;;
+            arm64) jellyfin_digest=2961aa1e97515b4e3bca9149ad3fce1599bdd67df970e50bb28aaff1731def01 ;;
           esac
-          archive="$RUNNER_TEMP/jellyfin-${jellyfin_arch}.tar.gz"
-          server_root="$RUNNER_TEMP/pleazyng-jellyfin-server"
+          image="ghcr.io/jellyfin/jellyfin:10.11.11-${jellyfin_arch}.20260606-153911@sha256:${jellyfin_digest}"
           media_root="$RUNNER_TEMP/pleazyng-jellyfin-media"
-          archive_name="jellyfin_10.11.11-${jellyfin_arch}.tar.gz"
-          download_urls=(
-            "https://repo.jellyfin.org/files/server/linux/stable/v10.11.11/${jellyfin_arch}/${archive_name}"
-            "https://syd1.mirror.jellyfin.org/main/files/files/server/linux/stable/v10.11.11/${jellyfin_arch}/${archive_name}"
-            "https://ams1.mirror.jellyfin.org/main/files/server/linux/stable/v10.11.11/${jellyfin_arch}/${archive_name}"
-          )
-          downloaded=false
-          for url in "${download_urls[@]}"; do
-            echo "Downloading the pinned Jellyfin fixture from $url"
-            if curl --fail --show-error --location --retry 2 \
-              --connect-timeout 20 --max-time 240 \
-              --output "$archive" "$url"; then
-              downloaded=true
-              break
-            fi
-            echo "Jellyfin fixture source failed; trying the next official mirror." >&2
-          done
-          if [[ "$downloaded" != true ]]; then
-            echo "Unable to download the pinned Jellyfin fixture from the official sources." >&2
-            exit 1
-          fi
-          printf '%s  %s\n' "$jellyfin_sha256" "$archive" | sha256sum --check --status
-          mkdir -p "$server_root"
-          tar --extract --gzip --file "$archive" --directory "$server_root" --no-same-owner
-          test -x "$server_root/jellyfin/jellyfin"
+          expected_platform="linux/${jellyfin_arch}"
+          docker pull --platform "$expected_platform" "$image"
+          actual_platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
+          [[ "$actual_platform" == "$expected_platform" ]]
+          version="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$image")"
+          [[ "$version" == "10.11.11" ]]
+          printf 'PLEAZYNG_JELLYFIN_IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
           python3 scripts/maestro/maestro_real_jellyfin.py prepare --output-dir "$media_root"
 
       - name: Launch Jellyfin and interact with Pleazyng under Xvfb
@@ -196,29 +177,34 @@ jobs:
         run: |
           set -euo pipefail
           evidence_dir="$RUNNER_TEMP/pleazyng-linux-ui"
-          server_root="$RUNNER_TEMP/pleazyng-jellyfin-server/jellyfin"
+          server_root="$RUNNER_TEMP/pleazyng-jellyfin-server"
           media_root="$RUNNER_TEMP/pleazyng-jellyfin-media"
           keyring_home="$RUNNER_TEMP/pleazyng-linux-keyring"
-          mkdir -p "$evidence_dir" "$server_root/data" "$server_root/cache" "$server_root/config" "$server_root/log"
+          container_name="pleazyng-jellyfin-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${{ strategy.job-index }}"
+          mkdir -p "$evidence_dir" "$server_root/cache" "$server_root/config"
           server_log="$evidence_dir/jellyfin.log"
-          "$server_root/jellyfin" \
-            --datadir "$server_root/data" \
-            --cachedir "$server_root/cache" \
-            --configdir "$server_root/config" \
-            --logdir "$server_root/log" \
-            >"$server_log" 2>&1 &
-          jellyfin_pid=$!
+          docker run --detach \
+            --name "$container_name" \
+            --log-opt max-size=10m \
+            --log-opt max-file=1 \
+            --publish 127.0.0.1:8096:8096/tcp \
+            --volume "$server_root/config:/config" \
+            --volume "$server_root/cache:/cache" \
+            --volume "$media_root:/media:ro" \
+            --env JELLYFIN_PublishedServerUrl=http://127.0.0.1:8096 \
+            "$PLEAZYNG_JELLYFIN_IMAGE"
           cleanup() {
             status=$?
             trap - EXIT
-            if kill -0 "$jellyfin_pid" 2>/dev/null; then
-              kill -TERM "$jellyfin_pid" 2>/dev/null || true
-              wait "$jellyfin_pid" || true
+            if docker inspect "$container_name" >/dev/null 2>&1; then
+              docker logs --tail 120 "$container_name" > "$server_log" 2>&1 || true
+              if ((status != 0)); then
+                cat "$server_log" >&2 || true
+              fi
+              docker stop --time 10 "$container_name" >/dev/null || true
+              docker rm "$container_name" >/dev/null 2>&1 || true
             fi
             rm -rf "$keyring_home"
-            if ((status != 0)); then
-              tail -n 120 "$server_log" >&2 || true
-            fi
             exit "$status"
           }
           trap cleanup EXIT
@@ -228,19 +214,19 @@ jobs:
               ready=1
               break
             fi
-            if ! kill -0 "$jellyfin_pid" 2>/dev/null; then
-              echo "Portable Jellyfin exited before its health endpoint became ready." >&2
+            if [[ "$(docker inspect --format '{{.State.Running}}' "$container_name" 2>/dev/null || true)" != "true" ]]; then
+              echo "Pinned Jellyfin container exited before its health endpoint became ready." >&2
               break
             fi
             sleep 1
           done
           if ((ready == 0)); then
-            echo "Portable Jellyfin did not become healthy." >&2
+            echo "Pinned Jellyfin container did not become healthy." >&2
             exit 1
           fi
           python3 scripts/maestro/maestro_real_jellyfin.py bootstrap \
             --url http://127.0.0.1:8096 \
-            --media-root "$media_root" \
+            --media-root /media \
             --timeout 180
           mkdir -m 700 "$keyring_home"
           export HOME="$keyring_home"
