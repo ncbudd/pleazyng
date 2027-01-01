@@ -50,8 +50,17 @@ function Assert-PinnedFile([string]$Path, $Pin) {
 }
 
 function Get-PinnedDownload($Pin) {
+    $downloadUrls = @($Pin.url)
+    if ($Pin.PSObject.Properties.Name -contains 'fallbackUrls') { $downloadUrls += @($Pin.fallbackUrls) }
+    $invalidUrl = $false
+    foreach ($url in $downloadUrls) {
+        try {
+            $uri = [uri]$url
+            if (-not $uri.IsAbsoluteUri -or $uri.Scheme -ne 'https') { $invalidUrl = $true }
+        } catch { $invalidUrl = $true }
+    }
     if ($Pin.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $Pin.version -notmatch '^\d+\.\d+\.\d+$' -or
-        $Pin.filename -notmatch '^[a-zA-Z0-9._-]+\.exe$' -or ([uri]$Pin.url).Scheme -ne 'https') {
+        $Pin.filename -notmatch '^[a-zA-Z0-9._-]+\.exe$' -or $downloadUrls.Count -eq 0 -or $invalidUrl) {
         throw 'Malformed pinned Windows download.'
     }
     $destination = Join-Path $downloadRoot $Pin.filename
@@ -60,14 +69,33 @@ function Get-PinnedDownload($Pin) {
         New-Item -ItemType Directory -Path $downloadRoot -Force | Out-Null
         $temporary = "$destination.partial-$([guid]::NewGuid().ToString('N')).exe"
         try {
-            try {
-                Invoke-WebRequest -Uri $Pin.url -OutFile $temporary -MaximumRedirection 5 -TimeoutSec 180 -MaximumRetryCount 3 -RetryIntervalSec 2
-            } catch {
-                if (-not $env:GH_TOKEN -or ([uri]$Pin.url).Host -ne 'github.com') { throw }
-                $downloadHelper = Join-Path $PSScriptRoot '..\..\scripts\prepare_native_downloads.py'
-                python $downloadHelper --github-url $Pin.url --expected-sha $Pin.sha256 --output $temporary
-                if ($LASTEXITCODE -ne 0) { throw 'Verified Windows tool download failed' }
+            $downloaded = $false
+            $lastDownloadFailure = $null
+            for ($index = 0; $index -lt $downloadUrls.Count; $index++) {
+                $url = [string]$downloadUrls[$index]
+                if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
+                try {
+                    Invoke-WebRequest -Uri $url -OutFile $temporary -MaximumRedirection 5 -TimeoutSec 180 -MaximumRetryCount 3 -RetryIntervalSec 2
+                    $downloaded = $true
+                } catch {
+                    $lastDownloadFailure = $_
+                }
+                if (-not $downloaded -and $env:GH_TOKEN -and ([uri]$url).Host -eq 'github.com') {
+                    try {
+                        $downloadHelper = Join-Path $PSScriptRoot '..\..\scripts\prepare_native_downloads.py'
+                        python $downloadHelper --github-url $url --expected-sha $Pin.sha256 --output $temporary
+                        if ($LASTEXITCODE -ne 0) { throw 'Verified Windows tool download failed' }
+                        $downloaded = $true
+                    } catch {
+                        $lastDownloadFailure = $_
+                    }
+                }
+                if ($downloaded) { break }
+                if ($index -lt ($downloadUrls.Count - 1)) {
+                    Write-Warning 'Pinned download source unavailable; trying the next approved HTTPS source.'
+                }
             }
+            if (-not $downloaded) { throw $lastDownloadFailure }
             Assert-PinnedFile $temporary $Pin
             Move-Item -LiteralPath $temporary -Destination $destination
         } catch {

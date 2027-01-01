@@ -4,6 +4,9 @@
     "version": "2.5.24",
     "filename": "gnupg-w32-2.5.24_20260923.exe",
     "url": "https://gnupg.org/ftp/gcrypt/binary/gnupg-w32-2.5.24_20260923.exe",
+    "fallbackUrls": [
+      "https://mirror.diyarciftci.xyz/gnupg/binary/gnupg-w32-2.5.24_20260923.exe"
+    ],
     "sha256": "ea6f9dee2cccd83287432625b8b399173805add81d27067fcaf019c0c4da1ad8",
     "provenance": "https://www.gnupg.org/download/integrity_check.html",
     "verification": "SHA-256 matches the official GnuPG integrity page. Install silently into the task-scoped runner toolchain directory for Microsoft JDK signature verification."

@@ -11,6 +11,9 @@ if ($errors.Count) { throw ($errors | Out-String) }
 $function = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Assert-PinnedFile' }, $true)
 if (-not $function) { throw 'Pinned-file verifier is missing.' }
 . ([scriptblock]::Create($function.Extent.Text))
+$downloadFunction = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-PinnedDownload' }, $true)
+if (-not $downloadFunction) { throw 'Pinned downloader is missing.' }
+. ([scriptblock]::Create($downloadFunction.Extent.Text))
 $innoVerifier = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Assert-InnoCompilerVersion' }, $true)
 if (-not $innoVerifier) { throw 'Inno compiler engine verifier is missing.' }
 . ([scriptblock]::Create($innoVerifier.Extent.Text))
@@ -62,6 +65,41 @@ try {
     Expect-Rejection { Assert-InnoCompilerVersion $file '6.7.3' } 'Unexpected Inno compiler engine version*'
     $script:innoProbe.ExitCode = 2
     Expect-Rejection { Assert-InnoCompilerVersion $file '6.7.3' } 'The pinned Inno compiler probe failed*'
+
+    $script:downloadRoot = Join-Path $directory 'downloads'
+    $script:VerifyOnly = $false
+    $script:downloadRequests = [Collections.Generic.List[string]]::new()
+    $script:downloadPin = [pscustomobject]@{
+        version = '2.5.24'
+        filename = 'gnupg-test.exe'
+        url = 'https://gnupg.org/ftp/gcrypt/binary/gnupg-test.exe'
+        fallbackUrls = @('https://mirror.diyarciftci.xyz/gnupg/binary/gnupg-test.exe')
+        sha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    function Invoke-WebRequest {
+        param([string]$Uri, [string]$OutFile)
+        $script:downloadRequests.Add($Uri)
+        if ($Uri -eq $script:downloadPin.url) { throw 'fixture primary endpoint is unavailable' }
+        [IO.File]::WriteAllText($OutFile, 'reviewed fixture')
+    }
+    $downloaded = Get-PinnedDownload $script:downloadPin
+    if ($script:downloadRequests.Count -ne 2 -or $script:downloadRequests[1] -cne $script:downloadPin.fallbackUrls[0]) {
+        throw 'Pinned downloader did not fall back to the configured HTTPS mirror.'
+    }
+    if ((Get-FileHash -LiteralPath $downloaded -Algorithm SHA256).Hash.ToLowerInvariant() -cne $script:downloadPin.sha256) {
+        throw 'Pinned downloader accepted unexpected mirror bytes.'
+    }
+    $script:VerifyOnly = $true
+    $missingMirror = [pscustomobject]@{
+        version = $script:downloadPin.version
+        filename = $script:downloadPin.filename
+        url = $script:downloadPin.url
+        fallbackUrls = @('http://mirror.diyarciftci.xyz/gnupg/binary/gnupg-test.exe')
+        sha256 = $script:downloadPin.sha256
+    }
+    Expect-Rejection { Get-PinnedDownload $missingMirror } 'Malformed pinned Windows download.'
+    $script:VerifyOnly = $false
+
     Remove-Item -LiteralPath $file
     Expect-Rejection { Assert-PinnedFile $file $pin } 'Missing pinned tool*'
     Expect-Rejection { Assert-InnoCompilerVersion $file '6.7.3' } 'Missing installed tool*'
