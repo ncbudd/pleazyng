@@ -4,6 +4,9 @@ cd "$(dirname "$0")/../.."
 player=$(realpath "$1")
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic -I"$player/addons/include" \
+    ps5/tests/video_choice.cpp -lcrypto -o "$tmp/video-choice"
+"$tmp/video-choice"
 gcc -std=gnu11 -O2 -pthread -ffunction-sections -fdata-sections -Wl,--gc-sections \
   -I"$player/pp/include" -I"$player/include" -I"$player/media/include" \
   ps5/tests/frame_step.c "$player/pp/src/pp_playback.c" "$player/pp/src/pp_clock.c" -o "$tmp/frame-step"

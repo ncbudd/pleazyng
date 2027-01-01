@@ -2,9 +2,15 @@
 // Included in Hub. HLS starts only after re-reading the selected video on
 // the user's own server. Never follow a stream address from item metadata.
     static CastSource castStream(const string& provider,const string& id,const string& base,
-                                 const string& auth,const string& data,const string& session,bool force){
+                                 const string& auth,const string& data,const string& session,bool force,VideoPolicy policy={}){
         auto direct=castFile(provider,id,base,auth,data,true);
-        if(!force && direct.bytes>0)return direct;
+        const bool remote=!video::localEndpoint(base);
+        const auto& limit=policy.limit(remote);
+        if(!limit.kbps && !force && direct.bytes>0)return direct;
+        auto fits=[&](int64_t bitrate,int width,int height){
+            return !force && direct.bytes>0 && bitrate>0 && bitrate<=1000LL*limit.kbps &&
+                   width>0 && width<=limit.width && height>0 && height<=limit.height;
+        };
         if(session.empty() || safeId(session).empty() || safeId(id).empty())return {};
         auto json=CompanionProtocol::parse(data);auto obj=json.get();
         if(!obj)return {};
@@ -17,14 +23,19 @@
             auto type=str(t,"type");
             if(str(t,"ratingKey")!=id || (type!="movie" && type!="episode" && type!="clip") ||
                !cJSON_IsArray(media) || !media->child)return {};
+            auto source=media->child;
+            if(fits(intField(source,"bitrate")*1000LL,intField(source,"width"),intField(source,"height")))return direct;
             auto parts=prop(media->child,"Part");
             if(!cJSON_IsArray(parts) || cJSON_GetArraySize(parts)!=1)return {};
             out.scope=base+"/video/:/transcode/universal/";
             out.path=out.scope+"start.m3u8?path="+encode("/library/metadata/"+id)+
                 "&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1&directPlay=0&directStream=0&directStreamAudio=0"
-                "&hasMDE=1&subtitles=none&location=lan&maxAudioChannels=2&session="+session+
+                "&hasMDE=1&subtitles=none&location="+string(remote?"wan":"lan")+"&maxAudioChannels=2&session="+session+
                 "&X-Plex-Client-Identifier="+session+"&X-Plex-Platform=Chrome&X-Plex-Product=Pleazyng&X-Plex-Client-Profile-Extra="+
                 encode("add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac)");
+            if(limit.kbps)out.path+="&maxVideoBitrate="+std::to_string(limit.kbps)+
+                "&videoResolution="+std::to_string(limit.width)+"x"+std::to_string(limit.height)+
+                "&videoQuality="+std::to_string(limit.quality);
         }else{
             if((provider!="jellyfin" && provider!="emby") || str(obj,"Id")!=id ||
                cJSON_IsTrue(prop(obj,"IsFolder")) || str(obj,"PlayAccess")=="None")return {};
@@ -33,15 +44,19 @@
             auto sources=prop(obj,"MediaSources");
             if(!cJSON_IsArray(sources))return {};
             for(auto s=sources->child;s;s=s->next){
+                if(!direct.source.empty() && direct.source!=str(s,"Id"))continue;
+                if(fits(intField(s,"Bitrate"),intField(s,"Width"),intField(s,"Height")))return direct;
                 if(cJSON_IsFalse(prop(s,"SupportsTranscoding")))continue;
                 out.source=safeId(str(s,"Id"));
                 if(!out.source.empty())break;
             }
-            if(out.source.empty())return {};
+            if(out.source.empty())return !force?direct:CastSource{};
             out.scope=base+"/Videos/"+id+"/";
             out.path=out.scope+"master.m3u8?MediaSourceId="+out.source+"&PlaySessionId="+session+
                 "&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2&SegmentContainer=ts&SegmentLength=4"
                 "&EnableAutoStreamCopy=false&AllowVideoStreamCopy=false&AllowAudioStreamCopy=false&SubtitleStreamIndex=-1";
+            if(limit.kbps)out.path+="&MaxWidth="+std::to_string(limit.width)+"&MaxHeight="+std::to_string(limit.height)+
+                "&VideoBitrate="+std::to_string(limit.kbps*1000);
         }
         return out;
     }

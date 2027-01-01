@@ -135,7 +135,7 @@ files independently.
 
 ## Host frame differences
 
-On December 31, 2026, the [Mesa comparison](../../ps5/QUALIFICATION.md#music-frame-comparison-without-a-console)
+On January 1, 2027, the [Mesa comparison](../../ps5/QUALIFICATION.md#music-frame-comparison-without-a-console)
 used the native PS5 draw functions and the checked-in Flutter references.
 Settings uses a clean controller session, with the TV clock fixed for the test.
 Music, download and sign-in fixtures use test data. The displayed Plex QR
@@ -154,7 +154,7 @@ Companion transitions and authentication flows have separate controller tests.
 | dl-01-queue | 223,818 / 3,240,000 | 0.01046 |
 | mus-02-now-playing | 2,266,661 / 3,240,000 | 0.00699 |
 | mus-03-lyrics | 205,053 / 3,240,000 | 0.00415 |
-| mus-05-album | 2,313,279 / 3,240,000 | 0.01048 |
+| mus-05-album | 2,309,945 / 3,240,000 | 0.00874 |
 | mus-07-speakers | 212,526 / 3,240,000 | 0.00172 |
 | mus-09-history | 107,115 / 3,240,000 | 0.00421 |
 | onb-01-welcome | 226,029 / 2,073,600 | 0.01058 |
@@ -167,32 +167,28 @@ Companion transitions and authentication flows have separate controller tests.
 | onb-10-profiles | 75,308 / 2,073,600 | 0.00908 |
 | onb-11-pin | 594,404 / 2,073,600 | 0.00689 |
 | onb-12-pin-wrong | 595,247 / 2,073,600 | 0.00730 |
-| set-01-root-profiles | 90,612 / 2,073,600 | 0.01240 |
-| set-04-playback | 397,343 / 2,073,600 | 0.02349 |
-| set-04-sound-output | 103,712 / 2,073,600 | 0.01400 |
-| set-05-playback-video | 596,632 / 2,073,600 | 0.03780 |
-| set-06-audio-subs | 199,820 / 2,073,600 | 0.01536 |
-| set-07-subtitle-style | 399,414 / 2,073,600 | 0.02450 |
-| set-09-home-sidebar | 199,182 / 2,073,600 | 0.02020 |
-| set-10-appearance | 316,183 / 2,073,600 | 0.02563 |
-| set-14-language | 150,110 / 2,073,600 | 0.01516 |
-| set-15-remote-buttons | 605,720 / 2,073,600 | 0.02823 |
-| set-16-live-tv | 416,495 / 2,073,600 | 0.02079 |
-| set-20-downloads | 282,018 / 2,073,600 | 0.02129 |
-| set-21-services | 205,708 / 2,073,600 | 0.01550 |
-| set-25-parental | 339,242 / 2,073,600 | 0.01863 |
-| set-27-notifications | 149,325 / 2,073,600 | 0.04369 |
-| set-28-system | 269,345 / 2,073,600 | 0.01749 |
-| set-31-help | 470,597 / 2,073,600 | 0.03733 |
-| set-34-about | 377,772 / 2,073,600 | 0.02539 |
+| set-01-root-profiles | 90,680 / 2,073,600 | 0.01240 |
+| set-04-playback | 137,912 / 2,073,600 | 0.01354 |
+| set-04-sound-output | 103,644 / 2,073,600 | 0.01402 |
+| set-05-playback-video | 596,564 / 2,073,600 | 0.03782 |
+| set-06-audio-subs | 199,928 / 2,073,600 | 0.01538 |
+| set-07-subtitle-style | 399,522 / 2,073,600 | 0.02452 |
+| set-09-home-sidebar | 199,290 / 2,073,600 | 0.02022 |
+| set-10-appearance | 316,291 / 2,073,600 | 0.02565 |
+| set-14-language | 150,284 / 2,073,600 | 0.01521 |
+| set-15-remote-buttons | 605,828 / 2,073,600 | 0.02825 |
+| set-16-live-tv | 416,603 / 2,073,600 | 0.02081 |
+| set-20-downloads | 282,126 / 2,073,600 | 0.02131 |
+| set-21-services | 205,816 / 2,073,600 | 0.01552 |
+| set-25-parental | 339,350 / 2,073,600 | 0.01865 |
+| set-27-notifications | 149,433 / 2,073,600 | 0.04371 |
+| set-28-system | 269,453 / 2,073,600 | 0.01751 |
+| set-31-help | 470,705 / 2,073,600 | 0.03735 |
+| set-34-about | 377,880 / 2,073,600 | 0.02541 |
 
-The December 31 focused rerender of the seven music, download and profile
-frames applied the album-facts wrapping and playing-marker corrections. The
-album frame now reports 2,306,888 changed pixels and 0.00874 mean RGB error,
-down from 2,307,644 and 0.00895 in the prior host pass. No frame in that
-seven-frame pass is pixel-exact; renderer rasterization and remaining layout
-differences still need work. The retained host capture is under
-`/mnt/datapool_lvm_media/.codex-tasks/music-luna-kAMDoT/ps5-visual-pass-5/`.
+All rows above use the same host run. Adding version selection and the
+two quality rows reduced the playback frame's mean RGB error from 0.02349
+to 0.01354. The sidebar still has different icons and status fields.
 
 ### Differences visible in the current frames
 
@@ -200,7 +196,7 @@ differences still need work. The retained host capture is under
 | --- | --- |
 | Sign-in | Plex account captions and the server summary omit library counts and connection state when the provider returns only a name. QR alignment, text and focus outlines differ. |
 | Profile picker | Avatar lettering, lock badges, PIN feedback and the profile subtitle use the local profile model. The reference includes server roles. |
-| Playback, video and HDR | The console opens on automatic episode playback. Flutter also offers best or last copy and separate home and away quality before that switch. Decoder, HDR and motion choices depend on the player. |
+| Playback, video and HDR | Playback opens on the same ten rows. Version selection is scoped to editions returned by the current provider. Other servers still require Compare sources. Decoder, HDR and motion choices depend on the player. |
 | Audio and subtitles | PS5 has a separate Advanced row. The sample uses the controller font atlas, horizontal gradients and preset sizes. Flutter has additional outline, background, sizing and position controls. |
 | Appearance, Home and remote | The number and order of poster, navigation, display and shortcut controls differ. Button assignment currently covers the four Home commands. |
 | Services and accounts | Token-based lists, service status and the visibility of Hardcover differ from the Flutter sign-in states. |

@@ -48,7 +48,8 @@ struct Application {
 struct ProviderHostScreen {
     static inline std::string promoted;
     static inline double at=-1;
-    static bool launchRecent(const char* ref,const char*,double start){promoted=ref;at=start;return true;}
+    static inline bool pickingVersion=false;
+    static bool launchRecent(const char* ref,const char*,double start,bool pick=false){pickingVersion=pick;promoted=ref;at=start;return true;}
     static void setPendingProvider(const std::string&){}};
 }
 #define PLZ_COMPANION_LOOPBACK_TEST
@@ -770,7 +771,7 @@ static void musicChecks(){
     lyricChecks(h);
     assert(!h.musicPath("./Music/../2.flac",false) && !h.musicPath("https://invalid/audio.mp3",false));
     assert(!h.musicPath("/mnt/usb0/.hidden/work.mp3",false));
-    click("Console");click("Play all");
+    click("Console");click("Play");
     assert(h.music.queue.size()==2 && h.music.queue[0].title=="2.flac");
     struct Player {
         struct Source {string provider,item_id;} source;
@@ -1128,7 +1129,7 @@ static void musicChecks(){
         h.input(evo::PadButtons::Right);assert(h.page.pos==h.page.listStart);
         h.input(evo::PadButtons::Left);assert(h.page.pos==1);
     }
-    click("Play all");
+    click("Play");
     assert(h.music.expected=="evo://subsonic/111" && evo::Application::getInstance().subsonicItem=="111");
     assert(evo::Application::getInstance().played.find("/rest/stream.view?")!=string::npos);
     h.restoreServices();assert(!h.keepSonic && h.sonic.owner.empty() && !h.startSong(0));
@@ -1327,6 +1328,10 @@ static void profileSwitchChecks(){
     const std::string childPlayer="{\"schema\":1,\"motionSmoothing\":8,\"subtitleSize\":4}";
     player.portable=defaultPlayer;
     assert(h.setPlaybackSteps({45,15,2}));
+    h.videoPolicy={8000,720,true};
+    std::string movieKey(32,'a'),editionKey(32,'b');
+    assert(!h.profileStore.rememberVersion(movieKey,"invalid"));
+    assert(h.profileStore.rememberVersion(movieKey,editionKey));
     h.appLanguage="fr-CA";h.catalogList=true;h.appearance.density=5;h.appearance.textSize=2;
     h.appearance.solid=true;h.appearance.still=true;h.appearance.strongFocus=true;
     h.appearance.clock=false;h.appearance.clockFormat=plztv::ClockFormat::TwelveHour;
@@ -1352,6 +1357,8 @@ static void profileSwitchChecks(){
     h.home();h.profileMenu();click("Child");
     assert(!h.correction.count && !h.saveCorrection("default",correction));
     assert(appliedOrder.empty() && h.subtitleOrder.empty());
+    assert(!h.videoPolicy.last && h.videoPolicy.home==0 && h.videoPolicy.away==-1);
+    assert(h.profileStore.videoVersion(movieKey).empty());
     assert(h.steps.forward==30 && plz::activeSteps.backward==10 && plz::activeSteps.intro==-1);
     assert(h.lastRemoval.title.empty() && h.removalOwner.empty());
     assert(h.feeds.empty() && h.positions.empty() && h.parentalUnlockedUntil.time_since_epoch().count()==0);
@@ -1388,6 +1395,8 @@ static void profileSwitchChecks(){
     assert(h.profileStore.activeId()=="default" && h.picks.front().title=="Default film");
     assert(h.correction.count==1 && h.correction.bands[0].hz==60);
     assert(h.subtitleOrder=="engfra" && appliedOrder=="engfra");
+    assert(h.videoPolicy.last && h.videoPolicy.home==8000 && h.videoPolicy.away==720);
+    assert(h.profileStore.videoVersion(movieKey)==editionKey);
     assert(h.steps.forward==45 && plz::activeSteps.backward==15 && plz::activeSteps.intro==2);
     assert(h.feeds.size()==1 && h.feeds.front()=="https://example.org/default.rss" && h.positions.at("Default book").second==10);
     assert((h.recentQueries==std::vector<std::string>{"Default search","Series"}));
@@ -1798,6 +1807,8 @@ static void castTransferChecks(){
     const string movie=R"({"Id":"9","Type":"Movie","MediaSources":[{"Id":"original","Container":"mkv","Size":12345}]})";
     auto source=Hub::castStream("jellyfin","9","https://example.org/media","header",movie,"test",false);
     assert(source.path.find("/Videos/9/master.m3u8?MediaSourceId=original&PlaySessionId=test")!=string::npos);
+    auto capped=Hub::castStream("jellyfin","9","https://example.org/media","header",movie,"test",false,{20000,2000,false});
+    assert(capped.path.find("VideoBitrate=2000000")!=string::npos && capped.path.find("MaxHeight=720")!=string::npos);
     assert(source.scope=="https://example.org/media/Videos/9/" && source.path.find("header")==string::npos);
     assert(Hub::castStream("jellyfin","8","https://example.org","header",movie,"test",true).path.empty());
     assert(Hub::castStream("emby","9","https://example.org","header",
@@ -2196,6 +2207,7 @@ int main(int argc,char** argv){
         original.homeClock=false;original.clockFormat=2;original.posterBadges=false;
         original.directHeight=1440;original.directFps=120;original.directHevc=false;
         original.steps={90,20,1};
+        original.video={12000,0,true};
         original.keepPictures=false;original.autoFel=false;original.groupByServer=false;
         original.rotateHome=false;original.startup="libraries";
         original.homeOrder={"browse","resume","nextup","recent","latest","saved","favorites","libraries"};
@@ -2232,6 +2244,12 @@ int main(int argc,char** argv){
                !restored.rotateHome && restored.startup=="libraries" &&
                restored.homeOrder==original.homeOrder && restored.hiddenBands==original.hiddenBands &&
                restored.hasPlayerSettings && restored.playerSettingsJson.find("motionSmoothing")!=std::string::npos);
+        assert(restored.video.last && restored.video.home==12000 && restored.video.away==0);
+        assert(encoded.find("videoVersions")==std::string::npos);
+        for(int invalid:{-2,8001,100000}){
+            auto corrupt=original;corrupt.video.away=invalid;
+            assert(!plz::parsePortableSettings(plz::portableSettingsJson(corrupt),restored));
+        }
         assert(restored.steps.forward==90 && restored.steps.backward==20 && restored.steps.intro==1);
         for(auto invalid:{plz::PlaybackSteps{7,5,1},{30,11,2},{30,10,3},{30,10,0}}){
             auto copy=original;copy.steps=invalid;
@@ -2955,6 +2973,12 @@ int main(int argc,char** argv){
         prefs.failNextImport=true;click("Large");
         assert(prefs.portable==snapshot && h.page.title=="Subtitle size");
         h.back();h.back();h.back();click("Playback");
+        assert(h.page.rows.front().label=="When I press Play");
+        click("When I press Play");click("Last choice");assert(h.videoPolicy.last && h.page.pos==0);
+        click("Quality at home");click("1080p 10 Mbps");assert(h.videoPolicy.home==10000 && h.page.pos==1);
+        click("Quality away from home");click("720p 2 Mbps");assert(h.videoPolicy.limit(true).kbps==2000 && h.page.pos==2);
+        click("Quality away from home");click("Same as default quality");assert(h.videoPolicy.limit(true).kbps==10000);
+        click("Quality at home");click("Original");click("When I press Play");click("Best available");
         click("Play the next episode by itself");assert(prefs.portable.find("\"autoPlayNext\":false")!=std::string::npos);
         click("Play the next episode by itself");assert(prefs.portable.find("\"autoPlayNext\":true")!=std::string::npos);
         click("Skip intros by itself");

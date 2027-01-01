@@ -51,6 +51,7 @@ static void items(int ok,const evo_provider_item_t *it,int count,int more,void *
 }
 static void choice(int ok,const evo_stream_choice_t *out,int count,void *arg){
     assert(ok && count==2 && out->width==3840 && out->height==2160 && out[1].width==1280);
+    assert(out[0].plz_media_index==1 && out[1].plz_media_index==0);
     assert(strstr(out->url,"/parts/13/file") && strstr(out[1].url,"/parts/12/file"));
     ++finished;
 }

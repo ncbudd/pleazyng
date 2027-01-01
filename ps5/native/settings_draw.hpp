@@ -47,7 +47,11 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
             auto id=icon(std::string("../icons/icon_")+icons[i]+".png");
             if(id)list.image(id,{x+20.8f,box.cy()-10.4f,20.8f,20.8f},::hui::gfx::kFullUv,color);
         }
-        float badge=r.badge.empty()?0:std::min(145.f,f.regular.measure(r.badge,19.2f)+13);
+        const float titleWidth=(r.selected?f.semibold:f.regular).measure(r.title,20.8f);
+        // Give the label priority. In compact layouts hide the secondary
+        // badge when it would clip a category name.
+        const float room=w-86-std::min(titleWidth,w-86);
+        float badge=r.badge.empty() || room<72?0:std::min(room,f.regular.measure(r.badge,19.2f)+15);
         float baseline=box.cy()+7.5f*factor;
         text(r.selected?f.semibold:f.regular,r.title,x+60.8f,baseline,20.8f,w-80-badge,color);
         text(f.regular,r.badge,x+w-19.2f,baseline,19.2f,badge-10,on?ink:secondary,Align::right);

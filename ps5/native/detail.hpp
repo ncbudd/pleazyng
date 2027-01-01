@@ -214,6 +214,13 @@
                 add("Resume",caption,"",[launch,item]{launch(item->resume);});
             }
             add("Play",item->live?"Tune in live":"Start at the beginning","",[launch]{launch(0);});
+            if(item->video && !item->live && (item->provider=="plex" || item->provider=="emby" || item->provider=="jellyfin"))
+                add("Choose version","Show available editions before playback","",[this,ref,item,resumable]{
+                    parentalAuthorize(true,item->rating,[this,ref,item,resumable]{
+                        if(!ProviderHostScreen::launchRecent(ref.c_str(),item->title.c_str(),resumable?item->resume:0,true))
+                            page.hint="Unable to open versions.";
+                    },ref);
+                });
             watchlistAction(item);
             add("Add to Multiview","Watch alongside another source","",[this,ref,item]{
                 parentalAuthorize(item->video,item->rating,[this,ref,item]{

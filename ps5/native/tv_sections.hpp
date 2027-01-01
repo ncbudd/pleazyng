@@ -574,6 +574,7 @@
             for(size_t i=0;i<categories->rows.size();i++){
                 const auto& r=categories->rows[i];
                 string badge=r.badge;
+                if(i==3)badge=i18n::text(videoPolicy.home?videoPolicy.limit(false).label:"Original quality",appLanguage);
                 if(i==12)badge=languageName();
                 if(i==13)badge=i18n::text(episodeAlerts?"On":"Off",appLanguage);
                 if(i==11)badge=i18n::text(parentalEnabled?"On":"Off",appLanguage);

@@ -640,6 +640,11 @@ extern "C" int pleazyng_channel_authorize(const char* provider,const char* id,vo
     });
 }
 """)
+    if __package__:
+        from .video_policy import wire as wire_video_policy
+    else:
+        from video_policy import wire as wire_video_policy
+    wire_video_policy(app,replace)
     host=app / "core/src/screens/ProviderHostScreen.cpp"
     replace(host, '#include "evo_provider.h"', '''#include "evo_provider.h"
 extern "C" int pleazyng_pin_video(const char*,const char*,const char*);

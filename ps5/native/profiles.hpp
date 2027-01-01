@@ -44,6 +44,8 @@ struct LocalProfile {
   std::string discoveryFamiliarity = "Any";
   std::vector<ProfileDecision> discoveryHistory;
   std::vector<std::string> recentQueries;
+  // Pairs of truncated SHA-256 identifiers. Do not include in settings exports.
+  std::vector<std::string> versions;
   bool discoveryPresent = false;
   bool preferencesPresent = false;
   std::string preferencesJson;
@@ -125,6 +127,12 @@ class ProfileStore {
       readPicks(row, "watchlist", profile.watchlist);
       readDiscovery(row, profile);
       readSearchHistory(row, profile);
+      auto* versions=cJSON_GetObjectItemCaseSensitive(row,"videoVersions");
+      if(cJSON_IsArray(versions)){
+        for(auto* v=versions->child;v && profile.versions.size()<64;v=v->next)
+          if(cJSON_IsString(v) && v->valuestring && validVersion(v->valuestring))
+            profile.versions.emplace_back(v->valuestring);
+      }
       profiles_.push_back(std::move(profile));
     }
     if (profiles_.empty()) {
@@ -169,6 +177,11 @@ class ProfileStore {
       writePicks(row, "watchlist", profile.watchlist);
       writeDiscovery(row, profile);
       writeSearchHistory(row, profile);
+      if(!profile.versions.empty()){
+        auto* versions=cJSON_CreateArray();
+        cJSON_AddItemToObject(row,"videoVersions",versions);
+        for(const auto& v:profile.versions)cJSON_AddItemToArray(versions,cJSON_CreateString(v.c_str()));
+      }
       cJSON_AddItemToArray(rows, row);
     }
     char* raw = cJSON_PrintUnformatted(root);
@@ -321,6 +334,29 @@ class ProfileStore {
     return false;
   }
 
+  static bool validVersion(const std::string& v) {
+    return v.size()==64 && v.find_first_not_of("0123456789abcdef")==std::string::npos;
+  }
+  std::string videoVersion(const std::string& key) const {
+    if(key.size()==32 && active())for(const auto& v:active()->versions)
+      if(v.compare(0,32,key)==0)return v.substr(32);
+    return {};
+  }
+  bool rememberVersion(const std::string& key,const std::string& version) {
+    auto* profile=find(activeId());
+    if(!profile || key.size()!=32 || !validVersion(key+version))return false;
+    auto& versions=profile->versions;
+    if(videoVersion(key)==version)return true;
+    auto previous=versions;
+    versions.erase(std::remove_if(versions.begin(),versions.end(),[&](const auto& v){
+      return !v.compare(0,32,key);
+    }),versions.end());
+    versions.insert(versions.begin(),key+version);
+    if(versions.size()>64)versions.resize(64);
+    if(save())return true;
+    versions=std::move(previous);
+    return false;
+  }
   // Recent queries are local to the active profile. Queries are bounded and
   // de-duplicated with the native client's ASCII case-folding behavior.
   bool setRecentQueries(const std::string& id, const std::vector<std::string>& queries) {

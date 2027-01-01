@@ -5,6 +5,7 @@
 #include "equalizer.h"
 #include "subtitle_order.h"
 #include "playback_steps.hpp"
+#include "video_policy.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -114,6 +115,7 @@ inline bool writeCorrection(cJSON *settings,const PlzParametric& p){
 }
 struct PortableSettings {
     PlzParametric correction{};
+    VideoPolicy video;
     PlaybackSteps steps;
     bool nightMode=false;
     std::string subtitleOrder;
@@ -212,6 +214,13 @@ inline bool parsePortableSettings(const std::string& data,PortableSettings& out)
     }
     if(cJSON_GetObjectItemCaseSensitive(settings,"introMode"))
         valid=valid && integer("introMode",next.steps.intro,-1,2) && next.steps.intro!=0;
+    if(cJSON_GetObjectItemCaseSensitive(settings,"lastVideoChoice"))
+        valid=valid && boolean("lastVideoChoice",next.video.last);
+    if(cJSON_GetObjectItemCaseSensitive(settings,"homeVideoKbps"))
+        valid=valid && integer("homeVideoKbps",next.video.home,0,20000);
+    if(cJSON_GetObjectItemCaseSensitive(settings,"awayVideoKbps"))
+        valid=valid && integer("awayVideoKbps",next.video.away,-1,20000);
+    valid=valid && next.video.valid();
     if(auto order=cJSON_GetObjectItemCaseSensitive(settings,"subtitleOrder")){
         uint64_t packed=0;
         if(!cJSON_IsString(order) || !plz_pack_languages(order->valuestring,&packed))valid=false;
@@ -283,6 +292,9 @@ inline std::string portableSettingsJson(const PortableSettings& value){
     cJSON_AddNumberToObject(settings,"clockFormat",value.clockFormat);
     cJSON_AddItemToObject(settings,"posterBadges",cJSON_CreateBool(value.posterBadges));
     cJSON_AddItemToObject(settings,"nightMode",cJSON_CreateBool(value.nightMode));
+    cJSON_AddItemToObject(settings,"lastVideoChoice",cJSON_CreateBool(value.video.last));
+    cJSON_AddNumberToObject(settings,"homeVideoKbps",value.video.home);
+    cJSON_AddNumberToObject(settings,"awayVideoKbps",value.video.away);
     cJSON_AddNumberToObject(settings,"skipForward",value.steps.forward);
     cJSON_AddNumberToObject(settings,"skipBack",value.steps.backward);
     cJSON_AddNumberToObject(settings,"introMode",value.steps.intro);

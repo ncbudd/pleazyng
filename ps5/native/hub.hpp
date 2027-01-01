@@ -928,6 +928,36 @@ struct Hub {
         }
         page.hint="Saved "+path;return true;
     }
+    VideoPolicy videoPolicy;
+    void videoChoices(){
+        for(int row=0;row<3;row++){
+            const char* label=row==0?"When I press Play":row==1?"Quality at home":"Quality away from home";
+            const int selected=row==0?int(videoPolicy.last):row==1?videoPolicy.home:videoPolicy.away;
+            auto name=[row](int value)->const char*{
+                if(!row)return value?"Last choice":"Best available";
+                return value<0?"Same as default quality":videoPreset(value)->label;
+            };
+            add(label,"",name(selected),[this,row,label,selected,name]{
+                show(label,row?"Original plays the file directly. A lower limit may require server transcoding.":
+                               "Choose which version plays when a title has multiple editions.");
+                auto option=[this,row,selected,name](int value){
+                    if(value==selected)page.pos=int(page.rows.size());
+                    add(name(value),"",value==selected?"Selected":"",[this,row,value]{
+                        auto prior=videoPolicy;
+                        if(row==0)videoPolicy.last=value!=0;
+                        else (row==1?videoPolicy.home:videoPolicy.away)=value;
+                        if(!persistActiveProfilePreferences()){
+                            videoPolicy=prior;page.hint="Could not save playback settings.";return;
+                        }
+                        back();
+                    });
+                };
+                if(!row){option(0);option(1);return;}
+                if(row==2)option(-1);
+                for(const auto& preset:videoPresets)option(preset.kbps);
+            });
+        }
+    }
     PlaybackSteps steps;
     bool setPlaybackSteps(const PlaybackSteps& next){
         if(!PlaybackSteps::allowed(next.forward) || !PlaybackSteps::allowed(next.backward) ||
@@ -942,6 +972,7 @@ struct Hub {
         show("Playback","Changes take effect when opening a video",remember);
         if(projectingSettings || (!history.empty() && history.back().route==Route::Settings)){
             page.playbackPane=true;
+            videoChoices();
             auto* service=Application::getInstance().getSettingsService();
             string data;
             Json doc(service && service->exportPortableSettings(data)?
@@ -1028,6 +1059,7 @@ struct Hub {
         value.clockFormat=static_cast<int>(appearance.clockFormat);
         value.posterBadges=appearance.badges;
         value.streaming=padControls;
+        value.video=videoPolicy;
         value.steps=steps;
         value.correction=correction;value.nightMode=nightMode;value.subtitleOrder=subtitleOrder;
         value.directHeight=pcQuality.height;
@@ -1181,6 +1213,7 @@ struct Hub {
     }
     bool resetNativeSettings(){
         homeKeys="0123";foldedTabs.clear();
+        videoPolicy={};
         activeSteps=steps=PlaybackSteps{};
         subtitleOrder.clear();pleazyng_subtitle_order("");
         nightMode=false;pleazyng_set_night(0);

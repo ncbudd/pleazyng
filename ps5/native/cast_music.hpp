@@ -194,9 +194,9 @@
         }
         castLookup=std::make_shared<CastSource>();
         outputMusic.resolving=true;
-        return castFetch(path,auth,{},[weak=std::weak_ptr<CastSource>(castLookup),provider,id,base,auth,video=bool(song.video),session=outputMusic.session,force=song.force](string data){
+        return castFetch(path,auth,{},[weak=std::weak_ptr<CastSource>(castLookup),provider,id,base,auth,video=bool(song.video),session=outputMusic.session,force=song.force,policy=videoPolicy](string data){
             if(auto result=weak.lock()){
-                *result=video?castStream(provider,id,base,auth,data,session,force):castFile(provider,id,base,auth,data);
+                *result=video?castStream(provider,id,base,auth,data,session,force,policy):castFile(provider,id,base,auth,data);
                 if(!result->bytes)result->bytes=-1;
             }
         },body);

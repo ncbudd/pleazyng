@@ -133,13 +133,14 @@ static int plz_plex_watch(const char *id,const char *action,evo_provider_done_cb
 #define PLZ_PLEX_EDITIONS 32
 static int plz_plex_editions(const char *body,size_t len,int server,evo_stream_choice_t *out){
     const char *end=body+len,*p=body;
-    int count=0;
+    int count=0,index=-1;
     while((p=strstr(p,"<Media")) && p+6<end){
         const char *start=p;
         p+=6;
         if(!strchr(" \t\r\n>",*p))continue;
         const char *close=strchr(p,'>');
         if(!close || close>=end)break;
+        ++index;
         if(close[-1]=='/')continue;
         const char *stop=strstr(close,"</Media>");
         if(!stop || stop>end)break;
@@ -147,6 +148,15 @@ static int plz_plex_editions(const char *body,size_t len,int server,evo_stream_c
         evo_stream_choice_t edition;
         if(!plex_resolve_xml(start,(size_t)(stop-start),server,&edition))continue;
         if(edition.width<0 || edition.height<0)continue;
+        edition.plz_media_index=index;
+        const char *part=strstr(close,"<Part");
+        if(part && part<stop){
+            const char *another=strstr(part+5,"<Part");
+            if(another && another<stop)edition.plz_no_transcode=1;
+        }
+        const plex_server_t *srv=&plex_servers[server];
+        for(int route=0;route<srv->uri_count;route++)
+            if(!strcmp(srv->uri,srv->uris[route]))edition.plz_route=srv->plz_route[route];
         int64_t area=(int64_t)edition.width*edition.height;
         int at=count;
         while(at>0 && area>(int64_t)out[at-1].width*out[at-1].height)at--;
