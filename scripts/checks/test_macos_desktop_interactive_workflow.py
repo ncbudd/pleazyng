@@ -18,9 +18,11 @@ class MacosDesktopInteractiveWorkflowTests(unittest.TestCase):
         dispatch = self.workflow["on"]["workflow_dispatch"]["inputs"]
         self.assertEqual(dispatch["action"]["options"], ["interactive-qa"])
         self.assertEqual(dispatch["runner_pool"]["options"], ["private"])
+        self.assertEqual(dispatch["mode"]["options"], ["headless-build", "interactive-qa"])
+        self.assertEqual(dispatch["mode"]["default"], "interactive-qa")
         self.assertEqual(
             self.workflow["run-name"],
-            "action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}",
+            "action:${{ inputs.action }}:mode:${{ inputs.mode }}:pool:${{ inputs.runner_pool }}",
         )
         self.assertNotIn("push", self.workflow["on"])
 
@@ -54,11 +56,13 @@ class MacosDesktopInteractiveWorkflowTests(unittest.TestCase):
 
     def test_interaction_launches_the_real_app_and_retains_evidence(self) -> None:
         interaction = next(step for step in self.steps if step.get("name") == "Launch and click through macOS first-run and local library UI")
+        self.assertEqual(interaction["if"], "${{ inputs.mode == 'interactive-qa' }}")
         self.assertIn("capture_apple_store_screenshots.py capture-macos", interaction["run"])
         self.assertIn("build/macos/Build/Products/Debug/Pleazyng.app", interaction["run"])
         artifact = self.steps[-1]
         self.assertEqual(artifact["uses"], "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9")
         self.assertEqual(artifact["if"], "always()")
+        self.assertIn("macos-${{ inputs.mode }}-universal-${{ github.run_id }}", artifact["with"]["name"])
 
 
 if __name__ == "__main__":

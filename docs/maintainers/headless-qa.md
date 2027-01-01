@@ -143,13 +143,18 @@ time or the full sequential matrix. Every manual dispatch must select
 inside the private JIT admission policy. Set `include_ios=true` to add the iOS
 simulator and CocoaPods lock lanes.
 
-The isolated desktop interaction lanes use the same admission inputs:
+The isolated desktop lanes use the same admission inputs. The macOS
+`headless-build` mode compiles and verifies the universal app without opening
+it; the `interactive-qa` mode uses WindowServer and must run only with a safe
+isolated display:
 
 ```bash
 gh workflow run linux-desktop-interactive-qa.yml --ref main \
   -f action=interactive-qa -f runner_pool=private
 gh workflow run macos-desktop-interactive-qa.yml --ref main \
-  -f action=interactive-qa -f runner_pool=private
+  -f action=interactive-qa -f runner_pool=private -f mode=headless-build
+gh workflow run macos-desktop-interactive-qa.yml --ref main \
+  -f action=interactive-qa -f runner_pool=private -f mode=interactive-qa
 gh workflow run windows-desktop-interactive-qa.yml --ref main \
   -f action=interactive-qa -f runner_pool=private -f arch=both -f engine=patched
 ```
@@ -180,7 +185,7 @@ logs for each passing run.
 | iOS and iPadOS | `ios-interactive-qa.yml` runs `.maestro/flows` and `.maestro/media_flows` on iPhone and iPad simulators. | The simulator app is not a signed store package, and the flow suite is not a physical-device qualification. |
 | Linux x64 and arm64 | `linux-desktop-interactive-qa.yml` launches the app under Xvfb with a loopback Jellyfin fixture and exercises authentication, search, movie details, settings, Downloads, and Watchlist through AT-SPI and pointer input. | The current walkthrough does not visit every product feature or menu. |
 | Windows x64 and arm64 | `windows-desktop-interactive-qa.yml` runs `integration_test/windows_desktop_interactive_qa_test.dart` and a native accessibility probe in disposable Windows runners. | The integration test covers first use, local files, Settings, theme, and Downloads; it does not walk the connected-media feature set. |
-| Universal macOS | `macos-desktop-interactive-qa.yml` launches and clicks through first-run and Files and Books UI on the private Apple runner. | This currently uses the runner's WindowServer display. It is not a headless desktop session or a physical-device qualification. |
+| Universal macOS | `macos-desktop-interactive-qa.yml` has `mode=headless-build` to compile and inspect the universal app without launching it, and `mode=interactive-qa` to walk first-run and Files and Books UI. | The build-only mode establishes source and architecture build evidence, not UI behavior. Interactive mode uses the runner's WindowServer display and is not headless. |
 | tvOS, Tizen, and webOS | Build, native, package, and platform contract checks exist. | No interactive end-to-end app workflow is present for these targets. |
 | PS5 | The PS5 build and native qualification checks produce the required package and source evidence. | The owner excluded a standalone console or capture run as a release gate. |
 | Switch 2, Xbox, and Vega OS | Dedicated build workflows exist for these ports. | No interactive end-to-end workflow is present for these targets. |
@@ -188,7 +193,10 @@ logs for each passing run.
 The requested exhaustive goal remains open until the uncovered feature and
 platform interactions are exercised on the exact target artifacts, or an owner
 directive explicitly excludes the particular device qualification. A passing
-unit or widget suite does not close an interactive coverage gap.
+unit or widget suite does not close an interactive coverage gap. Keep the
+macOS `headless-build` and `interactive-qa` modes distinct: the former never
+launches the app, while the latter requires a safe isolated WindowServer
+session and must not run as a headless lane.
 
 Test shrinking as well as debug behavior. The `minified` build type is
 debug-signed and uses release Dart artifacts, its matching engine, and R8 with

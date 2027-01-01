@@ -1,6 +1,6 @@
 # ng-runner-policy: private-jit-only-v1
-name: macOS desktop interactive QA
-run-name: action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}
+name: macOS desktop build and interactive QA
+run-name: action:${{ inputs.action }}:mode:${{ inputs.mode }}:pool:${{ inputs.runner_pool }}
 
 on:
   workflow_dispatch:
@@ -17,6 +17,12 @@ on:
         type: choice
         default: private
         options: [private]
+      mode:
+        description: Compile the universal app without launching a window, or run the interactive first-use walkthrough.
+        required: true
+        type: choice
+        default: interactive-qa
+        options: [headless-build, interactive-qa]
 
 permissions:
   contents: read
@@ -27,7 +33,7 @@ concurrency:
 
 jobs:
   macos-ui:
-    name: Universal macOS app interaction (Apple Silicon host)
+    name: Universal macOS ${{ inputs.mode }} (Apple Silicon host)
     runs-on: ${{ fromJSON(format('{{"group":"private-apple-builds","labels":["self-hosted","macOS","ARM64","private-apple","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-macos-ui"]}}', github.run_id)) }}
     timeout-minutes: 210
     steps:
@@ -44,11 +50,13 @@ jobs:
 
       - name: Record source and app identity
         shell: bash
+        env:
+          QA_MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pleazyng-macos-ui"
-          printf 'source=%s\narch=universal-arm64+x86_64\nform=macos-desktop-debug\napp=build/macos/Build/Products/Debug/Pleazyng.app\n' \
-            "$GITHUB_SHA" > "$RUNNER_TEMP/pleazyng-macos-ui/build-identity.txt"
+          printf 'source=%s\narch=universal-arm64+x86_64\nform=macos-desktop-debug\nmode=%s\napp=build/macos/Build/Products/Debug/Pleazyng.app\n' \
+            "$GITHUB_SHA" "$QA_MODE" > "$RUNNER_TEMP/pleazyng-macos-ui/build-identity.txt"
 
       - name: Load pinned Flutter SDK
         shell: bash
@@ -123,6 +131,7 @@ jobs:
             > "$RUNNER_TEMP/pleazyng-macos-ui/universal-build-check.txt"
 
       - name: Launch and click through macOS first-run and local library UI
+        if: ${{ inputs.mode == 'interactive-qa' }}
         shell: bash
         env:
           PLEAZYNG_CAPTURE_TOOLS_SHA: ${{ github.sha }}
@@ -132,11 +141,11 @@ jobs:
             --app "$GITHUB_WORKSPACE/build/macos/Build/Products/Debug/Pleazyng.app" \
             --output-dir "$RUNNER_TEMP/pleazyng-macos-ui/captures"
 
-      - name: Preserve macOS desktop UI evidence
+      - name: Preserve macOS build and interaction evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: macos-desktop-ui-universal-${{ github.run_id }}
+          name: macos-${{ inputs.mode }}-universal-${{ github.run_id }}
           path: ${{ runner.temp }}/pleazyng-macos-ui
           if-no-files-found: warn
           retention-days: 14
