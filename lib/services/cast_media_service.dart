@@ -435,7 +435,7 @@ class CastMediaService extends ChangeNotifier {
           manager: manager,
           token: generateSessionIdentifier(),
           current: () => latest() != null && idle(),
-        ).timeout(CastMusicQueue.resolveTimeout);
+        ).timeout(const Duration(seconds: 25));
         final offer = latest();
         if (offer == null || !idle()) return MusicTransferResult.superseded;
         final prepared = _DetachedMusicQueue(queue, connection);

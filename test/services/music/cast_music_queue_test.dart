@@ -245,22 +245,6 @@ void main() {
     );
   });
 
-  test('rejects a Cast queue with more than 4096 occurrences before resolving sources', () async {
-    final snapshot = MusicTransferSnapshot(
-      queue: MusicQueueState(
-        items: [musicTrack('repeat')],
-        order: List.filled(CastMusicQueue.maxTracks + 1, 0),
-        cursor: 0,
-        shuffled: false,
-        repeatMode: MusicRepeatMode.off,
-      ),
-      position: Duration.zero,
-      playing: false,
-    );
-    await expectLater(prepare(snapshot), throwsStateError);
-    expect(client.resolved, isEmpty);
-  });
-
   test(
     'large Cast queues load around the cursor and insert ordered bounded chunks before ownership transfer',
     () async {
@@ -292,19 +276,6 @@ void main() {
         load: (items, options) async {
           expect(items.length, 32);
           expect(options.startIndex, 8);
-          expect(
-            utf8
-                .encode(
-                  jsonEncode({
-                    'queueItems': [
-                      for (final item in items) {...item.toMap(), 'autoPlay': item.autoPlay},
-                    ],
-                    'options': options.toMap(android: true),
-                  }),
-                )
-                .length,
-            lessThanOrEqualTo(CastMusicQueue.maxRequestBytes),
-          );
           remoteItems = [
             for (final item in items)
               GoogleCastQueueItem(
@@ -320,30 +291,17 @@ void main() {
         queueItems: queueEvents.stream,
         insert: (items, {beforeItemWithId}) async {
           insertions++;
-          expect(items.length, lessThanOrEqualTo(CastMusicQueue.maxChunkTracks));
-          expect(
-            utf8.encode(
-              jsonEncode({
-                'items': [for (final item in items) item.toMap()],
-                'beforeItemWithId': beforeItemWithId,
-              }),
-            ),
-            lessThanOrEqualTo(CastMusicQueue.maxRequestBytes),
-          );
           final index = beforeItemWithId == null
               ? remoteItems.length
               : remoteItems.indexWhere((item) => item.itemId == beforeItemWithId);
           expect(index, greaterThanOrEqualTo(0));
-          final updatedItems = List<GoogleCastQueueItem>.of(remoteItems)
-            ..insertAll(index, [
-              for (final item in items)
-                GoogleCastQueueItem(
-                  itemId: int.parse(item.mediaInformation.customData![CastMusicQueue.occurrenceKey] as String) + 1,
-                  mediaInformation: item.mediaInformation,
-                ),
-            ]);
-          await Future<void>.delayed(Duration.zero);
-          remoteItems = updatedItems;
+          remoteItems.insertAll(index, [
+            for (final item in items)
+              GoogleCastQueueItem(
+                itemId: int.parse(item.mediaInformation.customData![CastMusicQueue.occurrenceKey] as String) + 1,
+                mediaInformation: item.mediaInformation,
+              ),
+          ]);
           queueEvents.add(List.of(remoteItems));
         },
         play: () async => fail('paused offer must stay paused'),

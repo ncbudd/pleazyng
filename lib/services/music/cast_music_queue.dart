@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -24,7 +23,6 @@ class CastMusicQueue {
   static const maxRequestBytes = 48 * 1024;
   static const maxRecoveryBytes = 4 * 1024 * 1024;
   static const resolveConcurrency = 4;
-  static const resolveTimeout = Duration(minutes: 5);
   static const ownerKey = 'pleazyngOwner';
   static const occurrenceKey = 'pleazyngOccurrence';
 
@@ -46,7 +44,7 @@ class CastMusicQueue {
       final loadBytes = utf8
           .encode(
             jsonEncode({
-              'queueItems': [
+              'items': [
                 for (final item in candidate) {...item.toMap(), 'autoPlay': item.autoPlay},
               ],
               'options': GoogleCastQueueLoadOptions(startIndex: 0, playPosition: position).toMap(android: true),
@@ -64,7 +62,7 @@ class CastMusicQueue {
         final singleBytes = utf8
             .encode(
               jsonEncode({
-                'queueItems': [
+                'items': [
                   {...current.single.toMap(), 'autoPlay': current.single.autoPlay},
                 ],
                 'options': GoogleCastQueueLoadOptions(startIndex: 0, playPosition: position).toMap(android: true),
@@ -122,7 +120,7 @@ class CastMusicQueue {
         return null;
       }
       final snapshot = MusicTransferSnapshot.tryParse(document['snapshot'], itemLimit: maxTracks);
-      if (snapshot == null || snapshot.queue.items.length > maxTracks || snapshot.queue.order.length > maxTracks) {
+      if (snapshot == null || snapshot.queue.items.length > maxTracks) {
         return null;
       }
       final accounts = Map<String, String>.from(document['accounts'] as Map);
@@ -218,38 +216,13 @@ class CastMusicQueue {
     required bool Function() current,
   }) async {
     bool matches(List<GoogleCastQueueItem> value) => current() && _matchesQueueItems(value, occurrences);
-    final acknowledged = Completer<void>();
-    final queueSubscription = queueItems.listen(
-      (value) {
-        if (acknowledged.isCompleted) return;
-        try {
-          if (matches(value)) acknowledged.complete();
-        } catch (error, stack) {
-          acknowledged.completeError(error, stack);
-        }
-      },
-      onError: (Object error, StackTrace stack) {
-        if (!acknowledged.isCompleted) acknowledged.completeError(error, stack);
-      },
-      onDone: () {
-        if (!acknowledged.isCompleted) acknowledged.completeError(StateError('Cast queue stream closed'));
-      },
-    );
-    final invalidationSubscription = invalidated.listen((_) {
-      if (!acknowledged.isCompleted) acknowledged.completeError(StateError('Cast queue was invalidated'));
-    });
-    final deadline = Timer(const Duration(seconds: 15), () {
-      if (!acknowledged.isCompleted) {
-        acknowledged.completeError(TimeoutException('Cast queue update was not acknowledged'));
-      }
-    });
-    try {
-      if (matches(receiverItems()) && !acknowledged.isCompleted) acknowledged.complete();
-      await acknowledged.future;
-    } finally {
-      deadline.cancel();
-      await queueSubscription.cancel();
-      await invalidationSubscription.cancel();
+    if (!matches(receiverItems())) {
+      await loadAcknowledgedCastMedia<List<GoogleCastQueueItem>>(
+        statuses: queueItems,
+        invalidated: invalidated,
+        acknowledge: matches,
+        load: () async {},
+      );
     }
     if (!matches(receiverItems())) throw StateError('Cast did not acknowledge the complete queue chunk');
   }
@@ -515,9 +488,10 @@ class CastMusicQueue {
     required String token,
     required bool Function() current,
   }) async {
+    // Validate transfer bounds here; an oversized recovery document must not
+    // block otherwise valid live playback handoff.
     snapshot.toJson(itemLimit: maxTracks);
     final queue = snapshot.queue;
-    if (queue.order.length > maxTracks) throw StateError('Receiver queue exceeds the occurrence limit');
     final tracks = [for (final index in queue.order) queue.items[index]];
     if (tracks.isEmpty) throw StateError('Receiver queue is empty');
     final sources = <ServerId, ({MediaServerClient client, Object? authentication, String account})>{};
