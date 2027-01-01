@@ -25,7 +25,7 @@
 - Spotify Connect is available in Connectors on shared mobile, desktop and TV clients. Choose a player, search tracks and control playback for the current session.
 - PS5 can pause the automatic download queue after the current request and retry failed sources. Album pages mark the playing track and show guest artists, the year and audio format when available.
 
-- PS5 music collections now use Play, Shuffle, Download and More actions. Download saves supported original tracks in order; More keeps queue and playlist actions.
+- PS5 music collections now use Play, Shuffle, Download and More actions. Album facts wrap across two lines like the Flutter TV reference, and the playing track uses the matching volume marker. Download saves supported original tracks in order; More keeps queue and playlist actions.
 
 - PS5 History uses the TV music and action icons, with updated tab spacing and clearer play counts. The Play on picker follows the TV typography.
 - PS5 Settings adds search and a live category preview. Album and playlist pages show cover art and track lengths, and Downloads shows file sizes and transfer artwork. Longer Spotify access tokens fit the masked keyboard, and Cast retries failed resume saves.

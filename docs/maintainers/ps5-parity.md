@@ -186,6 +186,14 @@ Companion transitions and authentication flows have separate controller tests.
 | set-31-help | 470,597 / 2,073,600 | 0.03733 |
 | set-34-about | 377,772 / 2,073,600 | 0.02539 |
 
+The December 31 focused rerender of the seven music, download and profile
+frames applied the album-facts wrapping and playing-marker corrections. The
+album frame now reports 2,306,888 changed pixels and 0.00874 mean RGB error,
+down from 2,307,644 and 0.00895 in the prior host pass. No frame in that
+seven-frame pass is pixel-exact; renderer rasterization and remaining layout
+differences still need work. The retained host capture is under
+`/mnt/datapool_lvm_media/.codex-tasks/music-luna-kAMDoT/ps5-visual-pass-5/`.
+
 ### Differences visible in the current frames
 
 | Screen group | What still differs |

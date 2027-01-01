@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The left column keeps collection actions available while the tracks scroll.
+#include <cmath>
+
 static void pleazyngCollection(DrawList& list,const ui::Fonts& f,const plztv::Panel& v,
                                const plztv::Appearance& a,uint32_t cover,uint32_t background,uint32_t speaker){
     const auto white=Color::rgb(plztv::platinum),ink=Color::rgb(plztv::canvas);
@@ -43,10 +45,19 @@ static void pleazyngCollection(DrawList& list,const ui::Fonts& f,const plztv::Pa
     auto facts=v.subtitle;
     if(v.albumYear)facts+=(facts.empty()?"":"  ·  ")+std::to_string(v.albumYear);
     auto joined=facts.empty()?countText:facts+"  ·  "+countText;
-    bool split=!facts.empty() && f.regular.measure(joined,20.8f)>403;
-    label(split?facts:joined,x,top+86,20.8f,403,secondary,false);
+    auto factLines=f.regular.font->wrap(joined,20.8f,403);
+    if(factLines.empty())factLines.push_back(joined);
+    if(factLines.size()>2){
+        std::string tail=factLines[1];
+        for(size_t i=2;i<factLines.size();++i)tail+=" "+factLines[i];
+        factLines.resize(2);
+        factLines.back()=f.regular.font->fit(tail+"…",20.8f,403);
+    }
     float line=top+86;
-    if(split){line+=29*factor;label(countText,x,line,20.8f,403,secondary,false);}
+    for(size_t i=0;i<factLines.size();++i){
+        if(i)line+=29*factor;
+        label(factLines[i],x,line,20.8f,403,secondary,false);
+    }
     if(!v.albumFormat.empty()){line+=29*factor;label(v.albumFormat,x,line,19.2f,403,muted,false);}
     float first=line+30*factor;
     // Keep the last action above the stage edge even with a wrapped
@@ -126,8 +137,21 @@ static void pleazyngCollection(DrawList& list,const ui::Fonts& f,const plztv::Pa
         auto cy=box.cy();
         bool playing=v.playingTrack==v.first+int(i);
         if(playing){
-            auto accent=r.selected?ink:Color::rgb(plztv::neutralAccent);
-            if(speaker)list.image(speaker,{left+18.2f,cy-12.8f,25.6f,25.6f},::hui::gfx::kFullUv,accent);
+            auto accent=r.selected?ink:white;
+            constexpr float glyph=25.6f/24.f;
+            const float gx=left+18.2f,gy=cy-12.8f;
+            const float body[]={gx+5*glyph,gy+10*glyph,gx+8*glyph,gy+10*glyph,
+                gx+12*glyph,gy+6.5f*glyph,gx+12*glyph,gy+17.5f*glyph,
+                gx+8*glyph,gy+14*glyph,gx+5*glyph,gy+14*glyph};
+            list.polygon(body,6,accent);
+            float previousX=gx+15.5f*glyph,previousY=gy+9.5f*glyph;
+            for(int segment=1;segment<=8;++segment){
+                float angle=(-1.57079632679f+3.14159265359f*segment/8.f);
+                float nextX=gx+(15.5f+3.5f*std::cos(angle))*glyph;
+                float nextY=gy+(12.f+3.5f*std::sin(angle))*glyph;
+                list.line(previousX,previousY,nextX,nextY,1.45f*glyph,accent);
+                previousX=nextX;previousY=nextY;
+            }
             label(ui::pleazyngLocalizedText("Playing"),right-98,cy+7*factor,20.8f,153,accent,true,Align::right);
         }else label(std::to_string(v.first+int(i)+1),left+31,cy+8*factor,22.4f,69,sub,true,Align::center);
         label(r.title,left+68,cy+(r.description.empty()?8:-5)*factor,20.8f,box.w-315,text);
