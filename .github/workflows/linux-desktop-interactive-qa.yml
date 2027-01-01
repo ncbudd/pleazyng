@@ -168,6 +168,7 @@ jobs:
           download_urls=(
             "https://repo.jellyfin.org/files/server/linux/stable/v10.11.11/${jellyfin_arch}/${archive_name}"
             "https://syd1.mirror.jellyfin.org/main/files/files/server/linux/stable/v10.11.11/${jellyfin_arch}/${archive_name}"
+            "https://ams1.mirror.jellyfin.org/main/files/server/linux/stable/v10.11.11/${jellyfin_arch}/${archive_name}"
           )
           downloaded=false
           for url in "${download_urls[@]}"; do
