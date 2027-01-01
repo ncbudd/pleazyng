@@ -403,6 +403,7 @@ def bootstrap_server(
     expected_titles: set[str],
     timeout_seconds: int,
     expected_music_titles: set[str] | None = None,
+    media_root: Path = Path("/media"),
 ) -> dict[str, Any]:
     api = JellyfinApi(base_url)
     deadline = time.monotonic() + timeout_seconds
@@ -476,12 +477,7 @@ def bootstrap_server(
         configuration["ServerName"] = SERVER_NAME
         api.json("POST", "/System/Configuration", payload=configuration, token=token)
 
-    required_folders = (
-        ("Maestro Movies", "movies", "/media/movies"),
-        ("Guest Movies", "movies", "/media/guest-movies"),
-        ("Maestro Shows", "tvshows", "/media/shows"),
-        ("Maestro Music", "music", "/media/music"),
-    )
+    required_folders = _required_library_folders(media_root)
     virtual_folders = api.json("GET", "/Library/VirtualFolders", token=token)
     existing_folder_names = {folder.get("Name") for folder in virtual_folders}
     for name, collection_type, path in required_folders:
@@ -653,6 +649,16 @@ def bootstrap_server(
     }
 
 
+def _required_library_folders(media_root: Path) -> tuple[tuple[str, str, str], ...]:
+    root = media_root.expanduser().resolve()
+    return (
+        ("Maestro Movies", "movies", str(root / "movies")),
+        ("Guest Movies", "movies", str(root / "guest-movies")),
+        ("Maestro Shows", "tvshows", str(root / "shows")),
+        ("Maestro Music", "music", str(root / "music")),
+    )
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -673,6 +679,7 @@ def _build_parser() -> argparse.ArgumentParser:
     bootstrap.add_argument("--url", required=True)
     bootstrap.add_argument("--expected-title", action="append", default=[])
     bootstrap.add_argument("--expected-music-title", action="append", default=[])
+    bootstrap.add_argument("--media-root", type=Path, default=Path("/media"))
     bootstrap.add_argument("--timeout", type=int, default=600)
     bootstrap.add_argument("--include-codecs", action="store_true")
     return parser
@@ -697,7 +704,7 @@ def main() -> int:
             if args.include_codecs:
                 expected.update(spec.title for spec in MEDIA_FIXTURE_SPECS)
             expected_music = set(args.expected_music_title) or {MUSIC_TRACK}
-            result = bootstrap_server(args.url, expected, args.timeout, expected_music)
+            result = bootstrap_server(args.url, expected, args.timeout, expected_music, args.media_root)
             print(json.dumps(result, sort_keys=True))
         return 0
     except (OSError, RuntimeError, TimeoutError, ValueError) as error:

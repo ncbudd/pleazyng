@@ -35,8 +35,6 @@ jobs:
           - arch: arm64
     runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux",{2},"ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-{1}-linux-desktop-ui"]}}', github.run_id, strategy.job-index, toJSON(matrix.arch))) }}
     timeout-minutes: 100
-    env:
-      JELLYFIN_CONTAINER: pleazyng-linux-ui-${{ github.run_id }}-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -150,43 +148,84 @@ jobs:
           app="build/linux/${{ matrix.arch }}/debug/bundle/pleazyng"
           test -x "$app"
 
-      - name: Prepare Docker for the seeded Jellyfin UI fixture
+      - name: Prepare the unprivileged Jellyfin UI fixture
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v docker >/dev/null 2>&1; then
-            sudo apt-get update -o Acquire::Retries=3
-            sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 docker.io
-          fi
-          sudo systemctl start docker
-          sudo docker info >/dev/null
+          case "${{ matrix.arch }}" in
+            x64) jellyfin_arch=amd64 ;;
+            arm64) jellyfin_arch=arm64 ;;
+            *) echo "Unsupported Jellyfin fixture architecture: ${{ matrix.arch }}" >&2; exit 1 ;;
+          esac
+          case "$jellyfin_arch" in
+            amd64) jellyfin_sha256=9f7f194a7e37777cfde0d107c088fc47e81c7904440046ac0ceb7a289546cf79 ;;
+            arm64) jellyfin_sha256=31f86f51f72f006dfe2d9daabc25e75a9bbbfdad8dc1cbac7d14ea616de1fa40 ;;
+          esac
+          archive="$RUNNER_TEMP/jellyfin-${jellyfin_arch}.tar.gz"
+          server_root="$RUNNER_TEMP/pleazyng-jellyfin-server"
+          media_root="$RUNNER_TEMP/pleazyng-jellyfin-media"
+          curl --fail --show-error --location --retry 3 --retry-all-errors \
+            --connect-timeout 20 --max-time 240 \
+            --output "$archive" \
+            "https://repo.jellyfin.org/files/server/linux/stable/v10.11.11/${jellyfin_arch}/jellyfin_10.11.11-${jellyfin_arch}.tar.gz"
+          printf '%s  %s\n' "$jellyfin_sha256" "$archive" | sha256sum --check --status
+          mkdir -p "$server_root"
+          tar --extract --gzip --file "$archive" --directory "$server_root" --no-same-owner
+          test -x "$server_root/jellyfin/jellyfin"
+          python3 scripts/maestro/maestro_real_jellyfin.py prepare --output-dir "$media_root"
 
-      - name: Build the seeded Jellyfin UI fixture
-        run: sudo docker build --file .maestro/jellyfin-demo/Dockerfile --tag pleazyng-jellyfin-demo:linux-ui .
-
-      - name: Start Jellyfin and wait for the seeded server
+      - name: Launch Jellyfin and interact with Pleazyng under Xvfb
         shell: bash
         run: |
           set -euo pipefail
-          sudo docker run --detach --rm --name "$JELLYFIN_CONTAINER" \
-            --publish 127.0.0.1:8096:8096 pleazyng-jellyfin-demo:linux-ui
+          evidence_dir="$RUNNER_TEMP/pleazyng-linux-ui"
+          server_root="$RUNNER_TEMP/pleazyng-jellyfin-server/jellyfin"
+          media_root="$RUNNER_TEMP/pleazyng-jellyfin-media"
+          keyring_home="$RUNNER_TEMP/pleazyng-linux-keyring"
+          mkdir -p "$evidence_dir" "$server_root/data" "$server_root/cache" "$server_root/config" "$server_root/log"
+          server_log="$evidence_dir/jellyfin.log"
+          "$server_root/jellyfin" \
+            --datadir "$server_root/data" \
+            --cachedir "$server_root/cache" \
+            --configdir "$server_root/config" \
+            --logdir "$server_root/log" \
+            >"$server_log" 2>&1 &
+          jellyfin_pid=$!
+          cleanup() {
+            status=$?
+            trap - EXIT
+            if kill -0 "$jellyfin_pid" 2>/dev/null; then
+              kill -TERM "$jellyfin_pid" 2>/dev/null || true
+              wait "$jellyfin_pid" || true
+            fi
+            rm -rf "$keyring_home"
+            if ((status != 0)); then
+              tail -n 120 "$server_log" >&2 || true
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          ready=0
           for attempt in $(seq 1 180); do
-            if curl --noproxy '*' --fail --silent http://127.0.0.1:8096/health; then
-              exit 0
+            if curl --noproxy '*' --fail --silent http://127.0.0.1:8096/health >/dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$jellyfin_pid" 2>/dev/null; then
+              echo "Portable Jellyfin exited before its health endpoint became ready." >&2
+              break
             fi
             sleep 1
           done
-          sudo docker logs "$JELLYFIN_CONTAINER" || true
-          echo "Seeded Jellyfin server did not become healthy." >&2
-          exit 1
-
-      - name: Launch and interact with Pleazyng under Xvfb
-        shell: bash
-        run: |
-          set -euo pipefail
-          keyring_home="$RUNNER_TEMP/pleazyng-linux-keyring"
+          if ((ready == 0)); then
+            echo "Portable Jellyfin did not become healthy." >&2
+            exit 1
+          fi
+          python3 scripts/maestro/maestro_real_jellyfin.py bootstrap \
+            --url http://127.0.0.1:8096 \
+            --media-root "$media_root" \
+            --timeout 180
           mkdir -m 700 "$keyring_home"
-          trap 'rm -rf "$keyring_home"' EXIT
           export HOME="$keyring_home"
           app="build/linux/${{ matrix.arch }}/debug/bundle/pleazyng"
           export PLEAZYNG_APP="$app"
@@ -199,16 +238,8 @@ jobs:
               python3 scripts/qa/linux_desktop_interactive_qa.py \
                 --app "$PLEAZYNG_APP" \
                 --jellyfin-url http://127.0.0.1:8096 \
-                --evidence-dir "$RUNNER_TEMP/pleazyng-linux-ui"
+                --evidence-dir "$evidence_dir"
           '
-
-      - name: Capture Jellyfin diagnostics
-        if: always()
-        run: sudo docker logs --timestamps "$JELLYFIN_CONTAINER" > "$RUNNER_TEMP/pleazyng-linux-ui/jellyfin.log" 2>&1 || true
-
-      - name: Remove the task-owned Jellyfin container
-        if: always()
-        run: sudo docker rm --force "$JELLYFIN_CONTAINER" >/dev/null 2>&1 || true
 
       - name: Preserve Linux desktop UI evidence
         if: always()

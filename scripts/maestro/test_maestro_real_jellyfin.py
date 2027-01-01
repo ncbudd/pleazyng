@@ -165,6 +165,25 @@ class PrepareMediaTests(unittest.TestCase):
 
 
 class JellyfinApiTests(unittest.TestCase):
+    def test_bootstrap_accepts_an_unprivileged_media_root(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            media_root = Path(temp_dir) / "jellyfin media"
+            args = real_jellyfin._build_parser().parse_args(
+                ["bootstrap", "--url", "http://127.0.0.1:8096", "--media-root", str(media_root)]
+            )
+            folders = real_jellyfin._required_library_folders(args.media_root)
+
+        self.assertEqual(args.media_root, media_root)
+        self.assertEqual(
+            folders,
+            (
+                ("Maestro Movies", "movies", str(media_root / "movies")),
+                ("Guest Movies", "movies", str(media_root / "guest-movies")),
+                ("Maestro Shows", "tvshows", str(media_root / "shows")),
+                ("Maestro Music", "music", str(media_root / "music")),
+            ),
+        )
+
     def test_truncated_503_body_preserves_status_for_startup_retry(self) -> None:
         class IncompleteReader:
             def read(self, *_args: object) -> bytes:
