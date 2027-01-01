@@ -149,7 +149,7 @@ class RunnerPoolTests(unittest.TestCase):
 
     def test_workflows_keep_native_architectures_and_fail_closed_on_missing_capacity(self):
         root = Path(__file__).resolve().parents[2]
-        for workflow in ('build', 'ci', 'tizen'):
+        for workflow in ('build', 'ci'):
             jobs = yaml.safe_load((root / f'.github/workflows/{workflow}.yml').read_text())['jobs']
             controller = jobs['select-runners']
             self.assertEqual(controller['runs-on'], 'ubuntu-24.04')
@@ -163,6 +163,15 @@ class RunnerPoolTests(unittest.TestCase):
                 if 'select-runners' in str(job.get('runs-on', '')):
                     self.assertEqual(job['steps'][0]['name'], 'Require available runner capacity', (workflow, jobid))
                     self.assertIn("== 'unavailable'", job['steps'][0]['if'])
+        tizen = yaml.safe_load((root / '.github/workflows/tizen.yml').read_text())['jobs']
+        self.assertNotIn('select-runners', tizen)
+        for jobid in ('validate', 'package'):
+            route = tizen[jobid]['runs-on']
+            self.assertIn('ng-shared-main-jit', route)
+            self.assertIn('self-hosted', route)
+            self.assertIn('linux', route)
+            self.assertIn('x64', route)
+            self.assertNotIn('ubuntu-24.04', route)
         for jobid in ('build-windows', 'windows-store-native', 'windows-native-test'):
             if jobid in jobs:
                 route = jobs[jobid]['runs-on']

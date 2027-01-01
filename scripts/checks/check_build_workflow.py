@@ -1338,12 +1338,14 @@ tizen_workflow = (
 require(
     "  workflow_call:" in tizen_workflow
     and "tester_build:" in tizen_workflow
-    and "default: hybrid" in tizen_workflow
+    and "default: private" in tizen_workflow
     and "options: [hybrid]" in tizen_workflow
-    and "needs.select-runners.outputs.linux_x64" in tizen_workflow
-    and tizen_workflow.count("|| 'ubuntu-24.04'") >= 2
+    and "select-runners" not in tizen_workflow
+    and "runs-on: ubuntu-24.04" not in tizen_workflow
+    and tizen_workflow.count('"group":"ng-shared-main-jit"') == 2
+    and "No compatible runner capacity is available" not in tizen_workflow
     and "action: ${{ inputs.action }}" in tizen_job
-    and "runner_pool: ${{ inputs.runner_pool }}" in tizen_job
+    and "runner_pool: private" in tizen_job
     and "PLEZYNG_ALLOW_DIRECT_DOWNLOADS: ${{ inputs.execution_profile == 'hybrid' && github.run_attempt == 1 && '1' || '0' }}" in tizen_workflow
     and "name: Use the pinned public Tizen toolchain" in tizen_workflow
     and "echo 'PLEZYNG_TIZEN_STUDIO_ROOT='" in tizen_workflow
@@ -1357,7 +1359,7 @@ require(
     "github.event_name == 'workflow_dispatch'" in tizen_workflow
     and "github.actor == 'snapetech'" in tizen_workflow
     and "startsWith(github.ref, 'refs/heads/qa/')" in tizen_workflow
-    and "inputs.runner_pool == 'public'" in tizen_workflow
+    and "inputs.runner_pool == 'private'" in tizen_workflow
     and "inputs.action == 'tizen'" in tizen_workflow
     and "!inputs.store_build" in tizen_workflow
     and "!inputs.include_seller_office_handoff" in tizen_workflow,

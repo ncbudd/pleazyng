@@ -2229,7 +2229,7 @@ jobs:
     uses: ./.github/workflows/tizen.yml
     with:
       action: ${{ inputs.action }}
-      runner_pool: ${{ inputs.runner_pool }}
+      runner_pool: private
       execution_profile: ${{ needs.validate-trusted-ref.outputs.execution_profile }}
       build_package: true
       architecture: arm

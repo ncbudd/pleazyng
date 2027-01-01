@@ -1,4 +1,3 @@
-# ng-runner-policy: available-capacity-v1
 name: Samsung Tizen TV
 run-name: ${{ format('action:{0}:pool:{1}', inputs.action, inputs.runner_pool) }}
 
@@ -11,11 +10,11 @@ on:
         type: choice
         options: [tizen]
       runner_pool:
-        description: Select available hosted and JIT capacity
+        description: Private ephemeral JIT runners only
         required: true
         type: choice
-        options: [hybrid, public, private]
-        default: hybrid
+        options: [private]
+        default: private
       execution_profile:
         description: Run the native Linux Tizen toolchain on compatible capacity
         required: true
@@ -50,7 +49,7 @@ on:
     inputs:
       runner_pool:
         type: string
-        default: hybrid
+        default: private
       action:
         type: string
         default: tizen
@@ -100,50 +99,11 @@ permissions:
   contents: read
 
 jobs:
-  select-runners:
-    name: Select available compatible runners
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      linux_x64: ${{ steps.select.outputs.linux_x64 }}
-      linux_arm64: ${{ steps.select.outputs.linux_arm64 }}
-      windows_x64: ${{ steps.select.outputs.windows_x64 }}
-      windows_arm64: ${{ steps.select.outputs.windows_arm64 }}
-      macos_arm64: ${{ steps.select.outputs.macos_arm64 }}
-      webos: ${{ steps.select.outputs.webos }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Select runners from current broker capacity
-        id: select
-        env:
-          REQUESTED_RUNNER_POOL: ${{ inputs.runner_pool }}
-          RUNNER_CAPACITY_RECEIPT: ${{ vars.PLEAZYNG_RUNNER_CAPACITY }}
-        run: python3 scripts/ci/runner_pool.py --workflow .github/workflows/tizen.yml --output "$RUNNER_TEMP/runner-selection.json"
-      - name: Preserve runner selection evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: runner-selection-tizen-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/runner-selection.json
-          if-no-files-found: warn
-          retention-days: 14
-
   validate:
-    if: ${{ (inputs.runner_pool == 'public' || inputs.runner_pool == 'private' || inputs.runner_pool == 'hybrid') && (inputs.action == 'ci' || inputs.action == 'build' || inputs.action == 'release' || inputs.action == 'tizen') }}
-    needs: select-runners
-    runs-on: ${{ needs.select-runners.outputs.linux_x64 == 'private' && fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux",{1},"ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-validate"]}}', github.run_id, toJSON('x64'))) || 'ubuntu-24.04' }}
+    if: ${{ inputs.runner_pool == 'private' && (inputs.action == 'ci' || inputs.action == 'build' || inputs.action == 'release' || inputs.action == 'tizen') }}
+    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-validate"]}}', github.run_id)) }}
     timeout-minutes: 25
     steps:
-      - name: Require available runner capacity
-        if: ${{ needs.select-runners.outputs.linux_x64 == 'unavailable' }}
-        shell: bash
-        run: |
-          echo 'No compatible runner capacity is available for this job. Check the runner-selection summary and broker heartbeat.' >&2
-          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -187,9 +147,9 @@ jobs:
       - run: flutter test --dart-define=PLEZY_TIZEN=true test/utils/tizen_platform_test.dart test/services/tizen_plex_playback_test.dart
 
   package:
-    needs: [validate, select-runners]
-    if: ${{ (inputs.build_package && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.actor == 'snapetech' && startsWith(github.ref, 'refs/heads/qa/') && inputs.runner_pool == 'public' && inputs.action == 'tizen' && inputs.tester_build && !inputs.store_build && !inputs.include_seller_office_handoff && inputs.security_profile == ''))) && (inputs.runner_pool == 'public' || inputs.runner_pool == 'private' || inputs.runner_pool == 'hybrid') && (inputs.action == 'ci' || inputs.action == 'build' || inputs.action == 'release' || inputs.action == 'tizen') }}
-    runs-on: ${{ needs.select-runners.outputs.linux_x64 == 'private' && fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux",{1},"ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-package"]}}', github.run_id, toJSON('x64'))) || 'ubuntu-24.04' }}
+    needs: validate
+    if: ${{ (inputs.build_package && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.actor == 'snapetech' && startsWith(github.ref, 'refs/heads/qa/') && inputs.runner_pool == 'private' && inputs.action == 'tizen' && inputs.tester_build && !inputs.store_build && !inputs.include_seller_office_handoff && inputs.security_profile == ''))) && inputs.runner_pool == 'private' && (inputs.action == 'ci' || inputs.action == 'build' || inputs.action == 'release' || inputs.action == 'tizen') }}
+    runs-on: ${{ fromJSON(format('{{"group":"ng-shared-main-jit","labels":["self-hosted","linux","x64","ng-shared-main-pleazyng","ng-main-run-{0}","gha-{0}-package"]}}', github.run_id)) }}
     timeout-minutes: 60
     env:
       TESTER_BUILD: ${{ inputs.tester_build }}
@@ -202,12 +162,6 @@ jobs:
       SIGNING_PROFILE: ${{ inputs.security_profile }}
       PLEZYNG_ALLOW_DIRECT_DOWNLOADS: ${{ inputs.execution_profile == 'hybrid' && github.run_attempt == 1 && '1' || '0' }}
     steps:
-      - name: Require available runner capacity
-        if: ${{ needs.select-runners.outputs.linux_x64 == 'unavailable' }}
-        shell: bash
-        run: |
-          echo 'No compatible runner capacity is available for this job. Check the runner-selection summary and broker heartbeat.' >&2
-          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
