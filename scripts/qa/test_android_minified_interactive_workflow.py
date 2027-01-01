@@ -85,6 +85,27 @@ class AndroidMinifiedInteractiveWorkflowTests(unittest.TestCase):
             "${{ github.event_name != 'workflow_dispatch' || inputs.include_ios }}",
         )
 
+    def test_source_interaction_apk_sets_up_go_for_native_assets(self):
+        steps = self.foldable["jobs"]["fold"]["steps"]
+        go_setup = next(
+            step
+            for step in steps
+            if step.get("name") == "Set up the private-network Go toolchain for native assets"
+        )
+        build = next(
+            step
+            for step in steps
+            if step.get("name") == "Build same-source interaction-test APK"
+        )
+        self.assertEqual(go_setup["if"], "${{ inputs.build_source || inputs.source_only }}")
+        self.assertEqual(
+            go_setup["uses"],
+            "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
+        )
+        self.assertEqual(go_setup["with"]["go-version-file"], "native/private_network/go.mod")
+        self.assertEqual(go_setup["with"]["cache"], "false")
+        self.assertLess(steps.index(go_setup), steps.index(build))
+
     def test_minified_instrumentation_runs_on_the_owned_emulator(self):
         steps = self.universal["jobs"]["tablet"]["steps"]
         instrumentation = next(
