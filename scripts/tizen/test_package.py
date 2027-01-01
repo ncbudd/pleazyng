@@ -23,6 +23,17 @@ def elf(arch='arm'):
 
 
 class PackageTest(unittest.TestCase):
+    def test_development_certificate_password_always_meets_sdk_policy(self):
+        choices = ['A', 'b', '7'] + ['x'] * 21
+        with patch.object(package.secrets, 'choice', side_effect=choices) as choose:
+            password = package.development_certificate_password()
+        self.assertEqual(choose.call_count, 24)
+        self.assertEqual(len(password), 24)
+        self.assertTrue(any(character.isupper() for character in password))
+        self.assertTrue(any(character.islower() for character in password))
+        self.assertTrue(any(character.isdigit() for character in password))
+        self.assertTrue(password.isalnum())
+
     def test_development_certificate_is_noninteractive_and_has_complete_identity(self):
         command = package.development_certificate_command(
             Path('/sdk/tools/ide/bin/tizen'), 'Pleazyng-Tester', 'task-secret', Path('/tmp/private'),

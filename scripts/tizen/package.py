@@ -864,6 +864,22 @@ def safe_tool_diagnostics(result, *redact):
     return diagnostic or 'The SDK returned no diagnostic output.'
 
 
+def development_certificate_password():
+    """Generate a disposable author password that meets Samsung's policy."""
+    uppercase = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    lowercase = 'abcdefghijklmnopqrstuvwxyz'
+    digits = '0123456789'
+    alphabet = uppercase + lowercase + digits
+    characters = [
+        secrets.choice(uppercase),
+        secrets.choice(lowercase),
+        secrets.choice(digits),
+    ]
+    characters.extend(secrets.choice(alphabet) for _ in range(21))
+    secrets.SystemRandom().shuffle(characters)
+    return ''.join(characters)
+
+
 def tester_profile(args):
     """Create a local development profile, without Samsung credentials or DUIDs."""
     sdk = Path(args.sdk_root).resolve(strict=True)
@@ -876,7 +892,7 @@ def tester_profile(args):
         raise ValueError('Profile already exists; reuse it explicitly or choose another name')
     private = data / 'pleazyng-development-certificates' / args.name
     private.mkdir(mode=0o700, parents=True, exist_ok=False)
-    password = secrets.token_urlsafe(24)
+    password = development_certificate_password()
     cli = sdk / 'tools/ide/bin/tizen'
     if os.name == 'nt':
         cli = cli.with_suffix('.bat')
