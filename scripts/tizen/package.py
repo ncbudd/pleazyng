@@ -830,14 +830,19 @@ def resign(args):
     print(result)
 
 
-def development_certificate_command(cli, name, password, output_directory):
+def development_certificate_command(cli, name, password):
     """Build a non-interactive self-signed certificate request for a tester."""
     return [
         str(cli), 'certificate', '-a', name, '-p', password,
         '-c', 'CA', '-s', 'Saskatchewan', '-ct', 'Regina',
         '-o', 'PleazyNG', '-u', 'Tester', '-n', 'Pleazyng development handoff',
-        '-e', 'tester-build@example.invalid', '-f', 'author', '--', str(output_directory),
+        '-e', 'tester-build@example.invalid', '-f', name,
     ]
+
+
+def development_certificate_path(data, name):
+    """Return the certificate location used by the isolated Tizen SDK data root."""
+    return Path(data) / 'keystore' / 'author' / f'{name}.p12'
 
 
 def safe_tool_diagnostics(result, *redact):
@@ -904,6 +909,9 @@ def tester_profile(args):
     if profiles.exists() and any(row.get('name') == args.name for row in ET.parse(profiles).iter('profile')):
         raise ValueError('Profile already exists; reuse it explicitly or choose another name')
     private = data / 'pleazyng-development-certificates' / args.name
+    certificate = development_certificate_path(data, args.name)
+    if certificate.exists():
+        raise ValueError('Development certificate already exists; use a fresh isolated SDK data directory')
     private.mkdir(mode=0o700, parents=True, exist_ok=False)
     password = development_certificate_password()
     cli = sdk / 'tools/ide/bin/tizen'
@@ -913,7 +921,7 @@ def tester_profile(args):
     # The CLI logs its arguments locally. Never upload SDK logs or this private
     # directory; these credentials are disposable and are not Samsung keys.
     result = subprocess.run(
-        development_certificate_command(cli, args.name, password, private),
+        development_certificate_command(cli, args.name, password),
         capture_output=True, env=sdk_environment,
     )
     if result.returncode:
@@ -921,7 +929,8 @@ def tester_profile(args):
         raise ValueError(
             f'Development certificate creation failed (exit {result.returncode}): {details}'
         )
-    certificate = private / 'author.p12'
+    if not certificate.is_file():
+        raise ValueError('Tizen SDK reported success without creating the expected author certificate')
     certificate.chmod(0o600)
     # SDK 10 ships an i386 secret-tool that cannot run on every headless x64
     # host. Its Java reader also supports inline CipherUtil passwords. Use

@@ -81,18 +81,24 @@ class PackageTest(unittest.TestCase):
 
     def test_development_certificate_is_noninteractive_and_has_complete_identity(self):
         command = package.development_certificate_command(
-            Path('/sdk/tools/ide/bin/tizen'), 'Pleazyng-Tester', 'task-secret', Path('/tmp/private'),
+            Path('/sdk/tools/ide/bin/tizen'), 'Pleazyng-Tester', 'task-secret',
         )
         self.assertEqual(command[1], 'certificate')
         for option, value in (
             ('-a', 'Pleazyng-Tester'), ('-p', 'task-secret'), ('-c', 'CA'),
             ('-s', 'Saskatchewan'), ('-ct', 'Regina'), ('-o', 'PleazyNG'),
             ('-u', 'Tester'), ('-n', 'Pleazyng development handoff'),
-            ('-e', 'tester-build@example.invalid'), ('-f', 'author'),
+            ('-e', 'tester-build@example.invalid'), ('-f', 'Pleazyng-Tester'),
         ):
             with self.subTest(option=option):
                 self.assertEqual(command[command.index(option) + 1], value)
-        self.assertEqual(command[-2:], ['--', '/tmp/private'])
+        self.assertNotIn('--', command)
+
+    def test_development_certificate_uses_the_isolated_sdk_data_default_location(self):
+        self.assertEqual(
+            package.development_certificate_path(Path('/sdk/tizen-studio-data'), 'Pleazyng-Tester'),
+            Path('/sdk/tizen-studio-data/keystore/author/Pleazyng-Tester.p12'),
+        )
 
     def test_tizen_cli_failure_details_redact_generated_secret_and_private_path(self):
         password = 'ephemeral-test-password'
