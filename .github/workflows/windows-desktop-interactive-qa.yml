@@ -230,6 +230,9 @@ jobs:
           # FFI plugins are bundled by install rules but are not linked into
           # the pleazyng target, so build the full CMake graph before staging.
           cmake --build $buildDir --config Debug --parallel 2
+          # The default graph did not produce the application executable in
+          # the last private x64 validation. Build the runner target explicitly.
+          cmake --build $buildDir --config Debug --parallel 2 --target pleazyng
           $app = Join-Path $buildDir 'runner/Debug/pleazyng.exe'
           if (-not (Test-Path -LiteralPath $app -PathType Leaf)) { throw "Windows app was not built: $app" }
 

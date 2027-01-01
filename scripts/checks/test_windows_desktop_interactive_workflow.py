@@ -140,7 +140,11 @@ class WindowsDesktopInteractiveWorkflowTests(unittest.TestCase):
             step for step in steps if step.get("name") == "Record Windows interaction driver outcomes"
         )
         self.assertIn("cmake --build $buildDir --config Debug --parallel 2", build["run"])
-        self.assertNotIn("--target pleazyng", build["run"])
+        self.assertIn("cmake --build $buildDir --config Debug --parallel 2 --target pleazyng", build["run"])
+        self.assertLess(
+            build["run"].index("--target pleazyng"),
+            build["run"].index("$app = Join-Path $buildDir 'runner/Debug/pleazyng.exe'"),
+        )
         self.assertIn("cmake --install", stage["run"])
         self.assertLess(steps.index(build), steps.index(stage))
         self.assertLess(steps.index(stage), steps.index(runtime_audit))
