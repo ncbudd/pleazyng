@@ -1,9 +1,8 @@
 # Interactive application QA coverage
 
-The dated entries below record historical runs. This task is running on
-`qa/headless-build-qualification-20261218`; its source changes and dedicated QA
-workflow runs stay on that branch. Use [the current QA instructions](headless-qa.md)
-for reusable workflow details and release-artifact qualification.
+The dated entries below record historical runs. Current qualification work is
+on `main`; use [the current QA instructions](headless-qa.md) for reusable
+workflow details and release-artifact qualification.
 
 ## Goal
 
@@ -18,6 +17,49 @@ builds do not count as user interaction coverage by themselves.
 This is a tracked multi-platform goal. Each platform and device-class lane is
 tracked separately; a completed lane does not claim every screen, menu or
 control is covered.
+
+## Live execution checkpoint — 2027-01-01 13:04 UTC
+
+The requested QA branch commit `06efa64e0` is already an ancestor of
+`origin/main`; the named remote QA branch no longer exists. Current `main` is
+`7ac31af0e`. That commit fixes the iOS Podfile workflow's missing private
+dispatch inputs (`action=ios-pods`, `runner_pool=private`) and preserves
+reusable-workflow defaults. The focused workflow tests, private-group checks,
+YAML assertions, repository commit hooks, and direct push to `main` passed.
+
+Current-source private runs are queued:
+
+- Android form-factor matrix plus iOS simulator and Podfile-lock qualification:
+  [53142179513](https://github.com/snapetech-org/pleazyng/actions/runs/53142179513)
+  at `7ac31af0e`, source-only mode, all Android targets and iOS included.
+- Linux desktop x64 and arm64:
+  [53142211954](https://github.com/snapetech-org/pleazyng/actions/runs/53142211954)
+  at `7ac31af0e`.
+- Windows desktop x64 and arm64:
+  [53142211755](https://github.com/snapetech-org/pleazyng/actions/runs/53142211755)
+  at `7ac31af0e`.
+- macOS interactive QA:
+  [53142316284](https://github.com/snapetech-org/pleazyng/actions/runs/53142316284)
+  at `7ac31af0e`; it is pending behind the existing Mac run.
+
+The older Mac run
+[53119810040](https://github.com/snapetech-org/pleazyng/actions/runs/53119810040)
+at `9198b8849` is still in progress on the Air. GitHub shows only “Set up job”
+running since 12:47 UTC and does not expose live logs. Preserve it while
+diagnosing the runner. Tizen run
+[53123833463](https://github.com/snapetech-org/pleazyng/actions/runs/53123833463)
+at `41db4cf24` passed its host validation; its package job is still queued.
+
+The private broker and queue collector are healthy and accepting jobs. The
+current gates explain why queued jobs are not starting: KSPLD0 is at its
+interactive-desktop guest limit while the owner is using the desktop; KSPLS0
+has about 1.6 GiB available, a full 15 GiB swap, and a negative JIT memory
+headroom. Read-only diagnosis found shared Elasticsearch (~4.9 GiB), GitLab
+(~2.6 GiB), Kibana (~1.0 GiB) and slskd (~0.9 GiB) containers; these services
+were left running. The Air has one active native job. Linux arm64 also misses
+its 40 GiB local APFS admission floor by about 4.4 GiB; NFS scratch capacity
+does not waive that local floor. These are capacity blockers, not passing
+platform results. No current-source platform interaction lane has completed.
 
 ## Live execution checkpoint — 2026-12-30 23:13 UTC
 
