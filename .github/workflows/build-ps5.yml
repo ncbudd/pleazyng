@@ -45,6 +45,7 @@ on:
       - 'lib/ng/tv/shell/ng_rail_entries.dart'
       - 'lib/ng/tv/library/ng_library_view.dart'
       - 'lib/ng/tv/kit/ng_kit_theme.dart'
+      - 'lib/ng/tv/kit/ng_glyph_data.dart'
       - 'lib/ng/tv/kit/ng_tab_settle.dart'
       - 'lib/ng/tv/livetv/ng_livetv_guide.dart'
       - 'lib/ng/tv/player/ng_player_more.dart'
@@ -149,6 +150,10 @@ jobs:
       - name: Build native PS5 and PS5 Pro app, image and corresponding source
         if: steps.mode.outputs.append_only != 'true'
         env:
+          PLEAZYNG_TRAKT_CLIENT_ID: ${{ vars.PLEAZYNG_TRAKT_CLIENT_ID }}
+          PLEAZYNG_SIMKL_CLIENT_ID: ${{ vars.PLEAZYNG_SIMKL_CLIENT_ID }}
+          PLEAZYNG_MAL_CLIENT_ID: ${{ vars.PLEAZYNG_MAL_CLIENT_ID }}
+          PLEAZYNG_MDBLIST_CLIENT_ID: ${{ vars.PLEAZYNG_MDBLIST_CLIENT_ID }}
           PS5_FEL_SOAK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[fel-soak]') && '1' || '0' }}
         run: bash ps5/build.sh "$VERSION" "$RUNNER_TEMP/pleazyng-ps5"
       - name: Verify staged release
