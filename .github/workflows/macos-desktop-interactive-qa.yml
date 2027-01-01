@@ -1,6 +1,6 @@
 # ng-runner-policy: private-jit-only-v1
 name: macOS desktop build and interactive QA
-run-name: action:${{ inputs.action }}:mode:${{ inputs.mode }}:pool:${{ inputs.runner_pool }}
+run-name: action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}
 
 on:
   workflow_dispatch:

@@ -22,7 +22,7 @@ class MacosDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertEqual(dispatch["mode"]["default"], "interactive-qa")
         self.assertEqual(
             self.workflow["run-name"],
-            "action:${{ inputs.action }}:mode:${{ inputs.mode }}:pool:${{ inputs.runner_pool }}",
+            "action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}",
         )
         self.assertNotIn("push", self.workflow["on"])
 
