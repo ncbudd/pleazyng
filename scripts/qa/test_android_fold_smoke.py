@@ -25,6 +25,23 @@ class AdbCommandTests(unittest.TestCase):
 
 
 class FoldableWorkflowDiagnosticsTests(unittest.TestCase):
+    def test_linux_android_emulator_lanes_require_provisioned_kvm_without_sudo(self) -> None:
+        workflows = (
+            ".github/workflows/foldable-android.yml",
+            ".github/workflows/android-automotive-interactive-qa.yml",
+            ".github/workflows/android-firetv-interactive-qa.yml",
+            ".github/workflows/android-legacy-interactive-qa.yml",
+            ".github/workflows/android-universal-tablet-interactive-qa.yml",
+        )
+        for path in workflows:
+            with self.subTest(workflow=path):
+                workflow = (ROOT / path).read_text()
+                self.assertIn("test -c /dev/kvm", workflow)
+                self.assertIn("test -r /dev/kvm", workflow)
+                self.assertIn("test -w /dev/kvm", workflow)
+                self.assertNotIn("sudo setfacl", workflow)
+                self.assertNotIn("sudo chown", workflow)
+
     def test_failure_diagnostics_have_bounded_adb_calls_and_preserve_outputs(self) -> None:
         workflow = (ROOT / ".github/workflows/foldable-android.yml").read_text()
         diagnostics = workflow.split("- name: Print emulator diagnostics", 1)[1].split(

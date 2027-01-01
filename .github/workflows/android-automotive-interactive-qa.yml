@@ -197,8 +197,9 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = self-hosted
           test "$(uname -m)" = x86_64
-          test -c /dev/kvm
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -c /dev/kvm || { echo 'The private JIT guest has no nested KVM device.' >&2; exit 1; }
+          test -r /dev/kvm || { echo 'The private JIT guest cannot read /dev/kvm.' >&2; exit 1; }
+          test -w /dev/kvm || { echo 'The private JIT guest cannot write /dev/kvm.' >&2; exit 1; }
           sdkmanager --install emulator
           "$ANDROID_HOME/emulator/emulator" -accel-check
 

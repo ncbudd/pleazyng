@@ -182,7 +182,9 @@ jobs:
           DEVICE_CLASS: ${{ inputs.device_class }}
         run: |
           set -euo pipefail
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -c /dev/kvm || { echo 'The private JIT guest has no nested KVM device.' >&2; exit 1; }
+          test -r /dev/kvm || { echo 'The private JIT guest cannot read /dev/kvm.' >&2; exit 1; }
+          test -w /dev/kvm || { echo 'The private JIT guest cannot write /dev/kvm.' >&2; exit 1; }
           system_image="system-images;android-36;google_apis;x86_64"
           sdkmanager "emulator" "platform-tools" "$system_image"
           case "$DEVICE_CLASS" in
