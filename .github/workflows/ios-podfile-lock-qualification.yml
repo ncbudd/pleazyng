@@ -1,15 +1,38 @@
 # ng-runner-policy: private-jit-only-v1
 name: iOS CocoaPods lock qualification
-run-name: action:ios-pods:pool:private
+run-name: action:${{ inputs.action }}:pool:${{ inputs.runner_pool }}
 
 on:
   workflow_call:
     inputs:
+      action:
+        type: string
+        required: false
+        default: ios-pods
+      runner_pool:
+        type: string
+        required: false
+        default: private
       source_sha:
         description: Exact Pleazyng source commit whose iOS plugin graph must match Podfile.lock.
         type: string
         required: true
   workflow_dispatch:
+    inputs:
+      action:
+        description: Run the iOS Podfile.lock qualification.
+        required: true
+        type: choice
+        default: ios-pods
+        options:
+          - ios-pods
+      runner_pool:
+        description: Require a private ephemeral JIT runner.
+        required: true
+        type: choice
+        default: private
+        options:
+          - private
 
 permissions:
   contents: read
