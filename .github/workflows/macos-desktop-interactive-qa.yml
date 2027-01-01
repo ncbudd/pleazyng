@@ -34,8 +34,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           # The pinned Opus CMake version probe calls git describe.
-          fetch-depth: 0
+          fetch-depth: 1024
+          fetch-tags: true
           persist-credentials: false
+
+      - name: Verify the build version tag is reachable
+        shell: bash
+        run: git describe --tags --match 'v[0-9]*' --abbrev=12
 
       - name: Record source and app identity
         shell: bash

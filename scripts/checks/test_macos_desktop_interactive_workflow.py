@@ -42,6 +42,16 @@ class MacosDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertEqual(build["env"]["PLEAZYNG_MACOS_MILKRUST_RUNNER_ENVIRONMENT"], "self-hosted")
         self.assertIn('for architecture in arm64 x86_64', build["run"])
 
+    def test_checkout_fetches_bounded_tag_history_for_git_describe(self) -> None:
+        checkout = self.steps[0]
+        self.assertEqual(checkout["with"]["fetch-depth"], "1024")
+        self.assertEqual(checkout["with"]["fetch-tags"], "true")
+        version_probe = next(
+            step for step in self.steps
+            if step.get("name") == "Verify the build version tag is reachable"
+        )
+        self.assertIn("git describe --tags --match 'v[0-9]*'", version_probe["run"])
+
     def test_interaction_launches_the_real_app_and_retains_evidence(self) -> None:
         interaction = next(step for step in self.steps if step.get("name") == "Launch and click through macOS first-run and local library UI")
         self.assertIn("capture_apple_store_screenshots.py capture-macos", interaction["run"])
