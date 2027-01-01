@@ -1,6 +1,6 @@
 # ng-runner-policy: private-jit-only-v1
 name: Android foldable qualification
-run-name: android-ui-qa:${{ inputs.release_run || 'source-only' }}:${{ inputs.target || 'all' }}:${{ (inputs.build_source || inputs.source_only) && github.sha || 'release-apk' }}
+run-name: action:interactive-qa:pool:private
 on:
   workflow_call:
     inputs:
