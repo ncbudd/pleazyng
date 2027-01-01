@@ -20,7 +20,7 @@
 - PS5 Settings keeps the sidebar open for Video and HDR, Sound output and Subtitle style. The new video controls include the decoder, frame rate, HDR output, motion smoothing and upscaling.
 
 - PS5 now has a Plex server picker with cancel and retry, and separate subtitle, audio and music controls. Night mode reduces peaks in decoded audio.
-- PS5 can show new episode alerts when Home is open. Turn them on in Settings → Notifications for each profile.
+- PS5 checks new episodes separately for each Plex, Jellyfin and Emby library while Home is open. Alerts wait until earlier episodes are watched. Turn them on in Settings → Notifications for each profile.
 - PS5 adds read-only lists for Simkl, AniList, MyAnimeList, MDBList and Hardcover. Select a title to search connected libraries. Sign-in stays in memory unless you choose to save it in the encrypted profile store.
 
 - PS5 adds ANVIL-Compact, a source-resolution motion option based on the D-unet-s-nomv capacity-sweep checkpoint. [@NihilDigit](https://github.com/NihilDigit) contributed the [ANVIL source](https://github.com/NihilDigit/anvil/commit/f701fd9b01b9fbb20822637b5d82cac626079e5f) and [model revision](https://huggingface.co/NihilDigit/anvil/commit/fa97e30f6aabe897bd4f6f82d971ad607f5d61fa) to upstream; Pleazyng independently adapted the checkpoint. The PS5 TV settings include Compact alongside the supported motion choices. CPU references, packaging and host command validation cover all three models at 4K. The native compute path preserves Compact's model identity and separate mapped input/output ranges. PS5 4K GPU timing and physical behavior remain unqualified.

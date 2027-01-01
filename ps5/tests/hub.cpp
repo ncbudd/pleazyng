@@ -1721,23 +1721,59 @@ static void trackerChecks(){
     h.settingsMenu();click("Notifications");assert(!h.episodeAlerts);
     click("New episodes of shows I follow");h.loadAlerts();assert(h.episodeAlerts);
     h.dashboard=std::make_shared<Hub::HomeState>();
-    auto& home=*h.dashboard;home.alertSources.emplace("jellyfin","");
-    auto check=[&](const char* id,bool swap=false){
-        evo_provider_item_t ep{};
-        std::strcpy(ep.plz_series,"Show");std::strcpy(ep.id,id);ep.plz_episode1=2;
-        h.alertDue={};h.scheduleAlerts(Hub::HomeClock::now());
-        assert(home.todo.size()==1);
-        auto query=home.todo.front();home.todo.pop_front();
-        h.alertResponse(query,&ep,1);assert(home.todo.size()==1);
-        query=home.todo.front();home.todo.pop_front();
-        switchedAccount=swap;h.alertResponse(query,&ep,1);switchedAccount=false;
+    auto& home=*h.dashboard;
+    {
+        evo_provider_item_t lib{};
+        lib.is_folder=1;std::strcpy(lib.title,"Shows");std::strcpy(lib.id,"lib:tvshows:one");
+        h.homeCatalog({"jellyfin","Test","","libraries"},&lib,1);
+        std::strcpy(lib.id,"lib:movies:movies");
+        h.homeCatalog({"jellyfin","Test","","libraries"},&lib,1);
+        assert(home.alertSources.size()==1);
+        std::strcpy(lib.id,"lib:@first:2");std::strcpy(lib.subtitle,"TV Shows");
+        assert(Hub::episodeLibrary("plex",lib));
+        std::strcpy(lib.subtitle,"Movies");assert(!Hub::episodeLibrary("plex",lib));
+        std::strcpy(lib.id,"lib:folder:all");assert(Hub::episodeLibrary("emby",lib));
+    }
+    auto popAlert=[&]{
+        assert(!home.todo.empty());auto q=home.todo.front();home.todo.pop_front();return q;
     };
-    check("i:1");assert(home.episodeNotice.empty());
-    check("i:2",true);assert(home.episodeNotice.empty());
-    check("i:2");assert(home.episodeNotice.find("Show")!=string::npos);
-    home.episodeNotice.clear();check("i:2");assert(home.episodeNotice.empty());
+    auto alertEpisode=[](int n){
+        evo_provider_item_t ep{};
+        std::strcpy(ep.plz_series,"Show");std::strcpy(ep.plz_series_id,"series-a");
+        std::snprintf(ep.id,sizeof ep.id,"i:%d",n);ep.plz_season1=2;ep.plz_episode1=n+1;
+        return ep;
+    };
+    auto recent=[&](int n){
+        assert(home.todo.empty());h.alertDue={};h.scheduleAlerts(Hub::HomeClock::now());
+        assert(home.todo.size()==1);auto query=popAlert();
+        assert(query.parent=="plzview:episodes::"+home.alertSources.begin()->second);
+        auto ep=alertEpisode(n);h.homeCatalog(query,&ep,1);
+    };
+    recent(1);assert(home.todo.empty() && home.episodeNotices.empty());
+    recent(2);auto staleAlert=popAlert();
+    assert(staleAlert.parent=="plzview:history:series-a:lib:tvshows:one");
+    auto nextAlert=alertEpisode(2);
+    switchedAccount=true;h.homeCatalog(staleAlert,&nextAlert,1);switchedAccount=false;
+    assert(home.episodeNotices.empty());
+    // A missing second page must leave the previous snapshot available for retry.
+    recent(2);h.homeCatalog(popAlert(),&nextAlert,1,true);
+    auto retryPage=popAlert();assert(retryPage.page==1 && home.episodeNotices.empty());
+    recent(2);h.homeCatalog(popAlert(),&nextAlert,1,true);
+    auto earlier=alertEpisode(1);earlier.played=1;h.homeCatalog(popAlert(),&earlier,1);
+    assert(home.episodeNotices.size()==1 && home.episodeNotices.front().find("Show")!=string::npos);
+    home.episodeNotices.clear();recent(2);assert(home.todo.empty() && home.episodeNotices.empty());
     h.scheduleAlerts(Hub::HomeClock::now());assert(home.todo.empty());
-    assert(h.enableAlerts(false) && h.enableAlerts(true));check("i:3");assert(home.episodeNotice.empty());
+    // Same series name and ID in another library still needs a quiet baseline.
+    home.alertSources={{"jellyfin","lib:tvshows:two"}};
+    recent(3);assert(home.todo.empty() && home.episodeNotices.empty());
+    home.alertSources={{"jellyfin","lib:tvshows:one"}};
+    recent(3);auto third=alertEpisode(3);h.homeCatalog(popAlert(),&third,1,true);
+    earlier.played=0;h.homeCatalog(popAlert(),&earlier,1);
+    assert(home.todo.empty() && home.episodeNotices.empty());
+    recent(4);auto priorEpoch=popAlert();
+    assert(h.enableAlerts(false) && h.enableAlerts(true));
+    auto fourth=alertEpisode(4);h.homeCatalog(priorEpoch,&fourth,1);
+    recent(4);assert(home.todo.empty() && home.episodeNotices.empty());
     assert(h.enableAlerts(false));h.loadAlerts();assert(!h.episodeAlerts);
     h.back();click("Services");assert(h.page.rows.size()==10 && !callback);
     click("Simkl");click("Connect");enter("bad&key");assert(!callback && !kb);

@@ -136,12 +136,12 @@ int main(void){
     assert(!posters[0].plz_height && !*posters[0].plz_logo && posters[0].plz_remaining==4);
     assert(posters[1].plz_height==2160 && !strcmp(posters[1].plz_logo,"/library/metadata/902/clearLogo/4"));
     assert(!*posters[2].plz_logo && !posters[2].plz_height);
-    const char *ep="<Video type=\"episode\" grandparentTitle=\"City Limits\" title=\"Opening night\" "
+    const char *ep="<Video type=\"episode\" grandparentTitle=\"City Limits\" grandparentRatingKey=\"123\" title=\"Opening night\" "
         "ratingKey=\"67\" duration=\"1800000\" index=\"3\" parentIndex=\"0\"/>";
     evo_provider_item_t special;
     assert(plex_parse_xml_media(ep,strlen(ep),0,&special,1)==1);
     assert(!special.plz_movie && !strcmp(special.plz_series,"City Limits") &&
-        special.plz_season1==1 && special.plz_episode1==4);
+        special.plz_season1==1 && special.plz_episode1==4 && !strcmp(special.plz_series_id,"123"));
     const char *album="<MediaContainer><Track playlistItemID=\"589\" title=\"One\" grandparentTitle=\"Artist\" parentTitle=\"Album\""
         " duration=\"153000\" ratingKey=\"777\"/><TrackList ratingKey=\"125\" title=\"Ignore\"/></MediaContainer>";
     evo_provider_item_t songs[2];
@@ -159,6 +159,12 @@ int main(void){
     assert(!p->list_catalog(library[0].id,0,items,NULL));
     expected="/playlists/367/items";
     assert(!p->list_catalog(library[1].id,0,items,NULL) && finished==15);
+    expected="/library/sections/2/all?type=4&sort=addedAt:desc";
+    assert(!p->list_catalog("plzview:episodes::lib:@first:2",0,items,NULL));
+    expected="/library/metadata/123/allLeaves";
+    assert(!p->list_catalog("plzview:history:123:lib:@first:2",0,items,NULL));
+    assert(p->list_catalog("plzview:history:%2f:lib:@first:2",0,items,NULL)<0);
+    assert(p->list_catalog("plzview:episodes::lib:@unknown:2",0,items,NULL)<0);
     assert(p->list_catalog("plzview:search:bad&value:lib:@first:2",0,items,NULL)<0);
     assert(p->list_catalog("plzview:rated::lib:@unknown:2",0,items,NULL)<0);
     plex_servers[0].allow_download=0;

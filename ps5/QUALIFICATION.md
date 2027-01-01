@@ -116,9 +116,12 @@ The normal controller suite simulates account responses. It exercises the app HT
    reading status and removal with a disposable Hardcover book entry.
 2. Turn on new episode alerts in Settings → Notifications. Open Home, let
    it finish loading and verify a quiet first scan. Add a new episode of a
-   previously seen show that the server also reports as Next Up. Select
-   Check now, return to Home and look for a single notice. Repeat with an
-   unchanged list, another account and after disabling and re-enabling.
+   previously seen show with all earlier episodes watched. Select Check now,
+   return to Home and look for a single notice. Repeat with an unchanged
+   list, an earlier unwatched episode, another library, another account and
+   after disabling and re-enabling. Each should stay quiet. Interrupt a
+   multi-page history request for a different new episode, then check again.
+   Only the completed check should announce it. Test Plex, Jellyfin and Emby.
 3. Toggle Night mode on decoded audio, change profile, then return. Check
    that audio passthrough cannot be enabled in this menu at the same time.
    Back up the settings and check restoration. The compressor uses the same

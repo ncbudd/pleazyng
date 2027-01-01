@@ -177,7 +177,7 @@ static void room_titles(int ok,const evo_provider_item_t *items,int n,int more,v
     assert(ok && n==3 && items[0].plz_movie && items[0].plz_year==2010);
     assert(items[0].plz_height==2160 && !strcmp(items[0].plz_logo,"7") && items[0].plz_remaining==8);
     assert(!items[1].plz_movie && !strcmp(items[1].plz_series,"Series") &&
-           items[1].plz_year==2011 && items[1].plz_season1==1 && items[1].plz_episode1==3);
+           !strcmp(items[1].plz_series_id,"show-1") && items[1].plz_year==2011 && items[1].plz_season1==1 && items[1].plz_episode1==3);
     assert(!items[2].plz_year && !items[2].plz_season1 && !items[2].plz_episode1);
     *(int*)done=1;
 }
@@ -215,6 +215,15 @@ static void media(void){
         assert(strstr(path,"/Genres?") && strstr(path,"ParentId=abc") && strstr(path,"IncludeItemTypes=Movie"));
         reply(200,"{\"Items\":[{\"Id\":\"7\",\"Name\":\"Drama\",\"Type\":\"Genre\"}]}");
         const char *film="{\"Items\":[{\"PlaylistItemId\":\"abc42\",\"Id\":\"8\",\"Name\":\"Film\",\"Type\":\"Movie\"}]}";
+        assert(!p->list_catalog("plzview:episodes::lib:tvshows:abc",0,library_items,"i:8"));
+        assert(strstr(path,"ParentId=abc") && strstr(path,"IncludeItemTypes=Episode") &&
+               strstr(path,"SortBy=DateCreated&SortOrder=Descending&Limit=100"));
+        reply(200,film);
+        assert(!p->list_catalog("plzview:history:show-1:lib:tvshows:abc",1,library_items,"i:8"));
+        assert(strstr(path,"/Shows/show-1/Episodes?UserId=1&StartIndex=96&Limit=96"));
+        reply(200,film);
+        assert(p->list_catalog("plzview:history:%2F:lib:tvshows:abc",0,library_items,"")<0);
+        assert(p->list_catalog("plzview:episodes::lib:tvshows:abc&bad",0,library_items,"")<0);
         assert(!p->list_catalog("plzview:artists::lib:music:10",0,library_items,"plzartist:204"));
         assert(strstr(path,"/Artists?") && strstr(path,"ParentId=10"));
         reply(200,"{\"Items\":[{\"Id\":\"204\",\"Name\":\"Singer\",\"Type\":\"MusicArtist\"}]}");
@@ -241,7 +250,7 @@ static void media(void){
         assert(!p->list_catalog("v:resume",0,room_titles,&checked));
         reply(200,"{\"Items\":[{\"Id\":\"7\",\"Name\":\"One\",\"Type\":\"Movie\",\"ProductionYear\":2010,"
             "\"MediaSources\":[{\"Height\":720},{\"Height\":2160}],\"ImageTags\":{\"Logo\":\"tag\"},\"UserData\":{\"UnplayedItemCount\":8}},"
-            "{\"Id\":\"8\",\"Name\":\"Two\",\"Type\":\"Episode\",\"ProductionYear\":2011,\"SeriesName\":\"Series\",\"ParentIndexNumber\":0,\"IndexNumber\":2},"
+            "{\"Id\":\"8\",\"Name\":\"Two\",\"Type\":\"Episode\",\"ProductionYear\":2011,\"SeriesName\":\"Series\",\"SeriesId\":\"show-1\",\"ParentIndexNumber\":0,\"IndexNumber\":2},"
             "{\"Id\":\"9\",\"Name\":\"Three\",\"Type\":\"Episode\",\"IndexNumber\":-1}]}");
         assert(checked);
         assert(!p->resolve("i:24",rendition,NULL));

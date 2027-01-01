@@ -77,7 +77,7 @@ static char   g_code[16];''')
     # display prefixes. The all-zero provider struct means "unknown", so
     # encode episode/season as n+1 to preserve actual series specials.
     replace(app / "addons/include/evo_provider.h", "} evo_provider_item_t;", """
-    char plz_series[192],plz_entry[96];
+    char plz_series[192],plz_series_id[96],plz_entry[96];
     int plz_movie,plz_year,plz_season1,plz_episode1;
     int plz_remaining,plz_height;
     char plz_logo[192];
@@ -89,6 +89,9 @@ static char   g_code[16];''')
             it->plz_movie=1;
         }else if(!directory && !strcmp(type,"episode")){
             char season[32]={0};
+            char series_id[128]={0};
+            plex_xml_attribute(tag+prefix_len,tag_end,"grandparentRatingKey",series_id,sizeof series_id);
+            if(strlen(series_id)<sizeof it->plz_series_id)strcpy(it->plz_series_id,series_id);
             plex_xml_attribute(tag+prefix_len,tag_end,"grandparentTitle",it->plz_series,sizeof it->plz_series);
             plex_xml_attribute(tag+prefix_len,tag_end,"parentIndex",season,sizeof season);
             if(*season && strlen(season)<=5 && !season[strspn(season,"0123456789")])
@@ -119,6 +122,8 @@ static char   g_code[16];''')
     if(!strcmp(type,"Movie")){
         it->plz_movie=1;
     }else if(!strcmp(type,"Episode")){
+        const char *series_id=jstr(o,"SeriesId");
+        if(strlen(series_id)<sizeof it->plz_series_id)strcpy(it->plz_series_id,series_id);
         snprintf(it->plz_series,sizeof it->plz_series,"%s",jstr(o,"SeriesName"));
         const cJSON *s=cJSON_GetObjectItem(o,"ParentIndexNumber"), *e=cJSON_GetObjectItem(o,"IndexNumber");
         if(cJSON_IsNumber(s) && s->valueint>=0 && s->valueint<=99999 && s->valueint==s->valuedouble)
@@ -271,7 +276,11 @@ static int plz_view_parts(const char *route, char op[24], char arg[400], const c
             int server;
             if (!plz_view_parts(parent_id+8,op,arg,&library) ||
                 !plex_parse_media_id(library,"lib:",&server,key,sizeof key)) return -1;
-            if (!strcmp(op,"artists") || !strcmp(op,"albums") || !strcmp(op,"songs") ||
+            if (!strcmp(op,"episodes") && !*arg)
+                snprintf(path,sizeof path,"/library/sections/%s/all?type=4&sort=addedAt:desc",key);
+            else if (!strcmp(op,"history") && *arg && !arg[strspn(arg,"0123456789")])
+                snprintf(path,sizeof path,"/library/metadata/%s/allLeaves",arg);
+            else if (!strcmp(op,"artists") || !strcmp(op,"albums") || !strcmp(op,"songs") ||
                 !strcmp(op,"mix") || !strcmp(op,"newmusic") || !strcmp(op,"popular")) {
                 int type=!strcmp(op,"artists")?8:!strcmp(op,"albums") || !strcmp(op,"newmusic")?9:10;
                 const char *order=!strcmp(op,"mix")?"random":!strcmp(op,"newmusic")?"addedAt:desc":
@@ -339,7 +348,14 @@ static int plz_view_parts(const char *route, char op[24], char arg[400], const c
                            !strncmp(library,"lib:movies:",11) ? "Movie" : NULL;
         int music=!strncmp(library,"lib:music:",10);
         int ctx = CTX_MIXED, written;
-        if (music && !strcmp(op,"artists")) {
+        if (!strcmp(op,"episodes") && !*arg) {
+            written=snprintf(path,sizeof path,
+                "/Users/%s/Items?ParentId=%s&Recursive=true&IncludeItemTypes=Episode&SortBy=DateCreated&SortOrder=Descending&Limit=100&%s",
+                uid,id,MS_FIELDS);
+        } else if (!strcmp(op,"history") && *arg && !arg[strspn(arg,valid)]) {
+            written=snprintf(path,sizeof path,
+                "/Shows/%s/Episodes?UserId=%s&StartIndex=%d&Limit=%d&%s",arg,uid,start,limit,MS_FIELDS);
+        } else if (music && !strcmp(op,"artists")) {
             written=snprintf(path,sizeof path,"/Artists?UserId=%s&ParentId=%s&Recursive=true&SortBy=SortName&StartIndex=%d&Limit=%d&%s",
                              uid,id,start,limit,MS_FIELDS);
         } else if (music && !strcmp(op,"audiolists")) {
