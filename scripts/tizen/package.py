@@ -851,9 +851,17 @@ def safe_tool_diagnostics(result, *redact):
     text = '\n'.join(chunks)
     for secret in sorted((value for value in redact if value), key=len, reverse=True):
         text = text.replace(secret, '[redacted]')
+    text = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', text)
     text = ''.join(char for char in text if char in '\n\t' or ord(char) >= 32 and ord(char) != 127)
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return '\n'.join(lines[-20:])[:1800] or 'The SDK returned no diagnostic output.'
+    lines = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line:
+            lines.append('[SDK workflow command suppressed]' if line.startswith('::') else line)
+    diagnostic = '\n'.join(lines[-20:])
+    if len(diagnostic) > 1800:
+        diagnostic = f'[diagnostics truncated to last 1800 characters]\n{diagnostic[-1800:]}'
+    return diagnostic or 'The SDK returned no diagnostic output.'
 
 
 def tester_profile(args):

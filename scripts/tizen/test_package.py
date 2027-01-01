@@ -43,12 +43,22 @@ class PackageTest(unittest.TestCase):
         private = '/runner/private/development-certificate'
         result = SimpleNamespace(
             stdout=f'Using {private}'.encode(),
-            stderr=f'certificate rejected {password} at {private}'.encode(),
+            stderr=(f'\x1b[31m::add-mask::workflow-command\x1b[0m\n'
+                    f'certificate rejected {password} at {private}').encode(),
         )
         details = package.safe_tool_diagnostics(result, password, private)
         self.assertIn('certificate rejected [redacted] at [redacted]', details)
+        self.assertIn('[SDK workflow command suppressed]', details)
+        self.assertNotIn('::add-mask::', details)
         self.assertNotIn(password, details)
         self.assertNotIn(private, details)
+
+    def test_tizen_cli_failure_diagnostics_keep_tail_when_bounded(self):
+        result = SimpleNamespace(stderr='x' * 2400 + '\nfinal SDK detail')
+        details = package.safe_tool_diagnostics(result)
+        self.assertLessEqual(len(details), 1850)
+        self.assertIn('diagnostics truncated', details)
+        self.assertIn('final SDK detail', details)
 
     def test_arm_moonlight_disables_opus_neon_intrinsics(self):
         arm = package.moonlight_cmake_options('arm', Path('/sdk/arm-toolchain.cmake'))
