@@ -1,6 +1,7 @@
 """Package boundary tests. Synthetic archives are never installable TV builds."""
 import json
 import hashlib
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -33,6 +34,50 @@ class PackageTest(unittest.TestCase):
         self.assertTrue(any(character.islower() for character in password))
         self.assertTrue(any(character.isdigit() for character in password))
         self.assertTrue(password.isalnum())
+
+    def test_tizen_certificate_cli_uses_isolated_sdk_data_and_pinned_jdk(self):
+        with tempfile.TemporaryDirectory() as root:
+            sdk = Path(root) / 'tizen-studio'
+            data = Path(root) / 'tizen-studio-data'
+            jdk = sdk / 'jdk'
+            (jdk / 'bin').mkdir(parents=True)
+            data.mkdir()
+            env = package.tizen_sdk_environment(
+                sdk, data, {'JDK_PATH': str(jdk)}, {'PATH': '/usr/bin'}
+            )
+        self.assertEqual(env['TIZEN_SDK'], str(sdk))
+        self.assertEqual(env['TIZEN_SDK_INSTALLED_PATH'], str(sdk))
+        self.assertEqual(env['TIZEN_SDK_DATA_PATH'], str(data))
+        self.assertEqual(env['JDK_PATH'], str(jdk))
+        self.assertEqual(env['JAVA_HOME'], str(jdk))
+        self.assertEqual(env['PATH'].split(os.pathsep, 1)[0], str(jdk / 'bin'))
+
+    def test_configure_sdk_exports_its_data_directory_and_jdk(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            sdk = root / 'tizen-studio'
+            data = root / 'tizen-studio-data'
+            jdk = sdk / 'jdk'
+            (jdk / 'bin').mkdir(parents=True)
+            (sdk / 'tools/ide/bin').mkdir(parents=True)
+            data.mkdir()
+            (sdk / 'sdk.info').write_text(
+                f'TIZEN_SDK_DATA_PATH={data}\nJDK_PATH={jdk}\n'
+            )
+            github_env = root / 'github-env'
+            github_path = root / 'github-path'
+            package.configure_sdk(SimpleNamespace(
+                sdk_root=sdk, github_env=github_env, github_path=github_path,
+            ))
+            values = dict(line.split('=', 1) for line in github_env.read_text().splitlines())
+            self.assertEqual(values['TIZEN_SDK'], str(sdk))
+            self.assertEqual(values['TIZEN_SDK_INSTALLED_PATH'], str(sdk))
+            self.assertEqual(values['TIZEN_SDK_DATA_PATH'], str(data))
+            self.assertEqual(values['JDK_PATH'], str(jdk))
+            self.assertEqual(values['JAVA_HOME'], str(jdk))
+            self.assertEqual(github_path.read_text().splitlines(), [
+                str(sdk / 'tools/ide/bin'), str(jdk / 'bin'),
+            ])
 
     def test_development_certificate_is_noninteractive_and_has_complete_identity(self):
         command = package.development_certificate_command(

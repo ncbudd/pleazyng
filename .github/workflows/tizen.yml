@@ -261,6 +261,15 @@ jobs:
               output.write(json.load(open(sys.argv[1]))['TIZEN_SDK'] + '/tools/ide/bin\n')
           PY
           fi
+      - name: Configure the isolated Tizen SDK environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${TIZEN_SDK:-}" || { echo 'The isolated Tizen SDK was not provisioned.'; exit 1; }
+          python3 scripts/tizen/package.py configure-sdk \
+            --sdk-root "$TIZEN_SDK" \
+            --github-env "$GITHUB_ENV" \
+            --github-path "$GITHUB_PATH"
       - name: Materialize the Samsung signing profile for this job
         if: ${{ !inputs.tester_build }}
         shell: bash

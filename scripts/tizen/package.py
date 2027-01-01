@@ -880,6 +880,19 @@ def development_certificate_password():
     return ''.join(characters)
 
 
+def tizen_sdk_environment(sdk, data, info, environment=None):
+    """Run SDK tools against this isolated SDK's data directory and JDK."""
+    env = os.environ.copy() if environment is None else dict(environment)
+    jdk = Path(info.get('JDK_PATH', Path(sdk) / 'jdk')).resolve(strict=True)
+    env['TIZEN_SDK'] = str(Path(sdk).resolve(strict=True))
+    env['TIZEN_SDK_INSTALLED_PATH'] = env['TIZEN_SDK']
+    env['TIZEN_SDK_DATA_PATH'] = str(Path(data).resolve(strict=True))
+    env['JDK_PATH'] = str(jdk)
+    env['JAVA_HOME'] = str(jdk)
+    env['PATH'] = str(jdk / 'bin') + os.pathsep + env.get('PATH', '')
+    return env
+
+
 def tester_profile(args):
     """Create a local development profile, without Samsung credentials or DUIDs."""
     sdk = Path(args.sdk_root).resolve(strict=True)
@@ -896,11 +909,12 @@ def tester_profile(args):
     cli = sdk / 'tools/ide/bin/tizen'
     if os.name == 'nt':
         cli = cli.with_suffix('.bat')
+    sdk_environment = tizen_sdk_environment(sdk, data, info)
     # The CLI logs its arguments locally. Never upload SDK logs or this private
     # directory; these credentials are disposable and are not Samsung keys.
     result = subprocess.run(
         development_certificate_command(cli, args.name, password, private),
-        capture_output=True,
+        capture_output=True, env=sdk_environment,
     )
     if result.returncode:
         details = safe_tool_diagnostics(result, password, str(private), str(cli), str(sdk))
@@ -947,6 +961,20 @@ public class ProfilePassword {
     print(f'Development-only profile: {args.name}. A TV owner must re-sign the TPK.')
 
 
+def configure_sdk(args):
+    """Export paths from the provisioned SDK for later workflow steps."""
+    sdk = Path(args.sdk_root).resolve(strict=True)
+    info = dict(line.split('=', 1) for line in (sdk / 'sdk.info').read_text().splitlines() if '=' in line)
+    data = Path(info['TIZEN_SDK_DATA_PATH']).resolve(strict=True)
+    environment = tizen_sdk_environment(sdk, data, info)
+    with Path(args.github_env).open('a', encoding='utf-8') as output:
+        for key in ('TIZEN_SDK', 'TIZEN_SDK_INSTALLED_PATH', 'TIZEN_SDK_DATA_PATH', 'JDK_PATH', 'JAVA_HOME'):
+            output.write(f'{key}={environment[key]}\n')
+    with Path(args.github_path).open('a', encoding='utf-8') as output:
+        output.write(str(sdk / 'tools/ide/bin') + '\n')
+        output.write(str(Path(environment['JAVA_HOME']) / 'bin') + '\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
@@ -981,6 +1009,10 @@ def main():
     profile = sub.add_parser('tester-profile', help='Create a development-only profile in a dedicated SDK')
     profile.add_argument('--sdk-root', required=True, help='Tizen SDK root, not flutter-tizen')
     profile.add_argument('--name', default='Pleazyng-Tester')
+    configure = sub.add_parser('configure-sdk', help='Export isolated Tizen SDK paths to a workflow')
+    configure.add_argument('--sdk-root', required=True, help='Tizen SDK root, not flutter-tizen')
+    configure.add_argument('--github-env', required=True, help='GitHub Actions environment file')
+    configure.add_argument('--github-path', required=True, help='GitHub Actions path file')
     for p in (n, b, i, ins, s):
         p.add_argument('--arch', choices=ELF_TARGETS, default='arm')
     args = parser.parse_args()
@@ -989,6 +1021,8 @@ def main():
             preflight_pdf_readers(args.source)
         elif args.command == 'inspect':
             print(json.dumps(inspect_package(args.package, args.arch), indent=2))
+        elif args.command == 'configure-sdk':
+            configure_sdk(args)
         else:
             {'native': native, 'build': build, 'install': install, 'resign': resign,
              'tester-profile': tester_profile}[args.command](args)
