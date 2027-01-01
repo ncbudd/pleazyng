@@ -150,14 +150,25 @@ jobs:
           app="build/linux/${{ matrix.arch }}/debug/bundle/pleazyng"
           test -x "$app"
 
+      - name: Prepare Docker for the seeded Jellyfin UI fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v docker >/dev/null 2>&1; then
+            sudo apt-get update -o Acquire::Retries=3
+            sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 docker.io
+          fi
+          sudo systemctl start docker
+          sudo docker info >/dev/null
+
       - name: Build the seeded Jellyfin UI fixture
-        run: docker build --file .maestro/jellyfin-demo/Dockerfile --tag pleazyng-jellyfin-demo:linux-ui .
+        run: sudo docker build --file .maestro/jellyfin-demo/Dockerfile --tag pleazyng-jellyfin-demo:linux-ui .
 
       - name: Start Jellyfin and wait for the seeded server
         shell: bash
         run: |
           set -euo pipefail
-          docker run --detach --rm --name "$JELLYFIN_CONTAINER" \
+          sudo docker run --detach --rm --name "$JELLYFIN_CONTAINER" \
             --publish 127.0.0.1:8096:8096 pleazyng-jellyfin-demo:linux-ui
           for attempt in $(seq 1 180); do
             if curl --noproxy '*' --fail --silent http://127.0.0.1:8096/health; then
@@ -165,7 +176,7 @@ jobs:
             fi
             sleep 1
           done
-          docker logs "$JELLYFIN_CONTAINER" || true
+          sudo docker logs "$JELLYFIN_CONTAINER" || true
           echo "Seeded Jellyfin server did not become healthy." >&2
           exit 1
 
@@ -193,11 +204,11 @@ jobs:
 
       - name: Capture Jellyfin diagnostics
         if: always()
-        run: docker logs --timestamps "$JELLYFIN_CONTAINER" > "$RUNNER_TEMP/pleazyng-linux-ui/jellyfin.log" 2>&1 || true
+        run: sudo docker logs --timestamps "$JELLYFIN_CONTAINER" > "$RUNNER_TEMP/pleazyng-linux-ui/jellyfin.log" 2>&1 || true
 
       - name: Remove the task-owned Jellyfin container
         if: always()
-        run: docker rm --force "$JELLYFIN_CONTAINER" >/dev/null 2>&1 || true
+        run: sudo docker rm --force "$JELLYFIN_CONTAINER" >/dev/null 2>&1 || true
 
       - name: Preserve Linux desktop UI evidence
         if: always()

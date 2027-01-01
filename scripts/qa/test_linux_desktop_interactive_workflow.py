@@ -71,6 +71,27 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertEqual(build["env"], {"GH_TOKEN": "${{ github.token }}"})
         self.assertNotIn("GH_TOKEN", self.workflow.get("env", {}))
 
+    def test_seeded_jellyfin_fixture_provisions_and_uses_docker_in_the_guest(self):
+        docker_setup = next(
+            i for i, step in enumerate(self.steps)
+            if step.get("name") == "Prepare Docker for the seeded Jellyfin UI fixture"
+        )
+        fixture_build = next(i for i, step in enumerate(self.steps) if step.get("name") == "Build the seeded Jellyfin UI fixture")
+        fixture_start = next(i for i, step in enumerate(self.steps) if step.get("name") == "Start Jellyfin and wait for the seeded server")
+        fixture_logs = next(i for i, step in enumerate(self.steps) if step.get("name") == "Capture Jellyfin diagnostics")
+        fixture_cleanup = next(i for i, step in enumerate(self.steps) if step.get("name") == "Remove the task-owned Jellyfin container")
+
+        self.assertLess(docker_setup, fixture_build)
+        self.assertLess(fixture_build, fixture_start)
+        self.assertIn("sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 docker.io", self.steps[docker_setup]["run"])
+        self.assertIn("sudo systemctl start docker", self.steps[docker_setup]["run"])
+        self.assertIn("sudo docker info", self.steps[docker_setup]["run"])
+        self.assertIn("sudo docker build", self.steps[fixture_build]["run"])
+        self.assertIn("sudo docker run", self.steps[fixture_start]["run"])
+        self.assertIn("sudo docker logs", self.steps[fixture_start]["run"])
+        self.assertIn("sudo docker logs", self.steps[fixture_logs]["run"])
+        self.assertIn("sudo docker rm", self.steps[fixture_cleanup]["run"])
+
     def test_private_network_go_toolchain_is_ready_before_flutter_build_hooks(self):
         go_setup = next(
             step
