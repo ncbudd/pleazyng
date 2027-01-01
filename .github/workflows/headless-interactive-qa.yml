@@ -69,7 +69,8 @@ jobs:
   android:
     name: Android ${{ matrix.target }}
     strategy:
-      fail-fast: true
+      # A device-specific failure must not skip the remaining Android forms.
+      fail-fast: false
       # Reused source jobs share the run label. Keep one Android target eligible at a time.
       max-parallel: 1
       matrix:
