@@ -7,11 +7,13 @@ import shutil
 import subprocess
 
 if __package__:
+    from .glyphs import render as render_glyphs
     from .localization import generate as generate_localization
 else:
     import sys
 
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from ps5.glyphs import render as render_glyphs
     from ps5.localization import generate as generate_localization
 
 HERE = Path(__file__).resolve().parent
@@ -93,6 +95,7 @@ def artwork(app):
         subprocess.run([tool, icon, "-resize", f"{size}x{size}", "-strip", "PNG32:" + str(app / target)], check=True)
     subprocess.run([tool, ROOT / "assets/branding/pleazyng-compact.png", "-resize", "128x128",
                     "-strip", "PNG32:" + str(app / "assets/icons/icon_pleazyng_compact.png")], check=True)
+    render_glyphs(tool, app / "assets/icons")
     # RmlUi list rows use an image slot, independent of the installed text font.
     subprocess.run([tool, "-size", "64x64", "xc:none", "-stroke", "white", "-strokewidth", "7",
                     "-fill", "none", "-draw", "polyline 9,32 25,48 55,14", "-strip",

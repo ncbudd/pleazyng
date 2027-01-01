@@ -34,7 +34,7 @@ season payloads. Confirm the full engine with `ps5/tests/controller.sh` on
 a prepared build host. A simulated controller run cannot measure input lag,
 verify live pairing, prove HDR output or qualify frame pacing.
 
-Settings → Remote and buttons → Companion remote enables one LAN controller
+Settings → Remote and buttons → Change what a button does → Companion remote enables one LAN controller
 for the active profile. The native receiver implements Companion v2 discovery,
 manual pairing, navigation, search and playback control. Its encrypted pairing
 record is separate from provider credentials. Switching accounts replaces the
@@ -140,10 +140,11 @@ used the native PS5 draw functions and the checked-in Flutter references.
 Settings uses a clean controller session, with the TV clock fixed for the test.
 Music, download and sign-in fixtures use test data. The displayed Plex QR
 uses the Flutter test URL. Production pairing uses the server sign-in session.
-Settings and onboarding use 1920×1080. Music and downloads use 2400×1350.
+Settings and onboarding use 1920×1080. Music, the guide and downloads use 2400×1350.
+The guide uses the channels and local clock in the Flutter Live TV test.
 
-The strict comparison found **0 exact matches out of 34 tested**. The
-remaining 216 reference images, including component and layout variants,
+The strict comparison found **0 exact matches out of 35 tested**. The
+remaining 215 reference images, including component and layout variants,
 have no corresponding frame in this run. A changed pixel differs in at
 least one RGBA channel. Mean absolute RGB error is a fraction of full scale.
 The average can conceal missing actions, different content and focus changes.
@@ -152,6 +153,7 @@ Companion transitions and authentication flows have separate controller tests.
 | Flutter reference | Changed pixels | Mean absolute RGB error |
 | --- | ---: | ---: |
 | dl-01-queue | 223,818 / 3,240,000 | 0.01046 |
+| liv-01-guide | 950,472 / 3,240,000 | 0.01237 |
 | mus-02-now-playing | 2,266,661 / 3,240,000 | 0.00699 |
 | mus-03-lyrics | 205,053 / 3,240,000 | 0.00415 |
 | mus-05-album | 2,309,945 / 3,240,000 | 0.00874 |
@@ -167,28 +169,32 @@ Companion transitions and authentication flows have separate controller tests.
 | onb-10-profiles | 75,308 / 2,073,600 | 0.00908 |
 | onb-11-pin | 594,404 / 2,073,600 | 0.00689 |
 | onb-12-pin-wrong | 595,247 / 2,073,600 | 0.00730 |
-| set-01-root-profiles | 90,680 / 2,073,600 | 0.01240 |
-| set-04-playback | 137,912 / 2,073,600 | 0.01354 |
-| set-04-sound-output | 103,644 / 2,073,600 | 0.01402 |
-| set-05-playback-video | 596,564 / 2,073,600 | 0.03782 |
-| set-06-audio-subs | 199,928 / 2,073,600 | 0.01538 |
-| set-07-subtitle-style | 399,522 / 2,073,600 | 0.02452 |
-| set-09-home-sidebar | 199,290 / 2,073,600 | 0.02022 |
-| set-10-appearance | 316,291 / 2,073,600 | 0.02565 |
-| set-14-language | 150,284 / 2,073,600 | 0.01521 |
-| set-15-remote-buttons | 605,828 / 2,073,600 | 0.02825 |
-| set-16-live-tv | 416,603 / 2,073,600 | 0.02081 |
-| set-20-downloads | 282,126 / 2,073,600 | 0.02131 |
-| set-21-services | 205,816 / 2,073,600 | 0.01552 |
-| set-25-parental | 339,350 / 2,073,600 | 0.01865 |
-| set-27-notifications | 149,433 / 2,073,600 | 0.04371 |
-| set-28-system | 269,453 / 2,073,600 | 0.01751 |
-| set-31-help | 470,705 / 2,073,600 | 0.03735 |
-| set-34-about | 377,880 / 2,073,600 | 0.02541 |
+| set-01-root-profiles | 90,209 / 2,073,600 | 0.01221 |
+| set-04-playback | 137,604 / 2,073,600 | 0.01340 |
+| set-04-sound-output | 103,336 / 2,073,600 | 0.01387 |
+| set-05-playback-video | 596,256 / 2,073,600 | 0.03767 |
+| set-06-audio-subs | 199,527 / 2,073,600 | 0.01524 |
+| set-07-subtitle-style | 399,121 / 2,073,600 | 0.02438 |
+| set-09-home-sidebar | 198,874 / 2,073,600 | 0.02008 |
+| set-10-appearance | 148,137 / 2,073,600 | 0.01826 |
+| set-14-language | 147,457 / 2,073,600 | 0.01432 |
+| set-15-remote-buttons | 74,821 / 2,073,600 | 0.00972 |
+| set-16-live-tv | 240,794 / 2,073,600 | 0.01278 |
+| set-20-downloads | 281,750 / 2,073,600 | 0.02117 |
+| set-21-services | 205,467 / 2,073,600 | 0.01538 |
+| set-25-parental | 338,993 / 2,073,600 | 0.01851 |
+| set-27-notifications | 149,048 / 2,073,600 | 0.04356 |
+| set-28-system | 269,143 / 2,073,600 | 0.01736 |
+| set-31-help | 279,469 / 2,073,600 | 0.02633 |
+| set-34-about | 377,462 / 2,073,600 | 0.02528 |
 
-All rows above use the same host run. Adding version selection and the
-two quality rows reduced the playback frame's mean RGB error from 0.02349
-to 0.01354. The sidebar still has different icons and status fields.
+The settings sidebar now uses the same 17 glyphs as Flutter. In matched
+host runs the playback frame's mean RGB error fell from 0.02349 to
+0.01340, Remote and buttons from 0.02825 to 0.00972, and Appearance from
+0.02565 to 0.01826. The first guide comparison measured 0.07769, including
+the missing toolbar, program controls and different grid origin. The same
+fixture now measures 0.01237. These figures use the entire frame, including
+the large dark background.
 
 ### Differences visible in the current frames
 
@@ -199,9 +205,9 @@ to 0.01354. The sidebar still has different icons and status fields.
 | Playback, video and HDR | Playback opens on the same ten rows. Version selection is scoped to editions returned by the current provider. Other servers still require Compare sources. Decoder, HDR and motion choices depend on the player. |
 | Audio and subtitles | PS5 has a separate Advanced row. The sample uses the controller font atlas, horizontal gradients and preset sizes. Flutter has additional outline, background, sizing and position controls. |
 | Appearance, Home and remote | The number and order of poster, navigation, display and shortcut controls differ. Button assignment currently covers the four Home commands. |
-| Services and accounts | Token-based lists, service status and the visibility of Hardcover differ from the Flutter sign-in states. |
-| Live TV, Downloads and parental controls | Source routing, queue controls and channel or rating locks use different groups and defaults. |
-| Language and notifications | The console exposes Show clock directly. The active PS5 profile can enable episode checks. The unbound Flutter notification fixture shows a disabled switch. |
+| Services and accounts | Hardcover accepts a token and opens its own menu. Flutter’s disconnected test state has a dimmed row. |
+| Live TV, Downloads and parental controls | The guide has the TV toolbar, watch and recording actions. Program text and clipped tiles still differ. Channel management, queue controls and rating locks use different groups and defaults. |
+| Language and notifications | Show clock is under Advanced. The active PS5 profile can enable episode checks. The unbound Flutter notification fixture shows a disabled switch. |
 | System, Help and About | Backup, troubleshooting, license and platform diagnostics have additional rows and different text. |
 | Music and transfers | The album backdrop, glyphs, action buttons and transfer filters still differ. |
 
@@ -407,7 +413,7 @@ tests. Keep device-only qualifications in the console acceptance section of
   and compare equivalent frames before claiming a pixel match.
   The [offscreen music test](../../ps5/QUALIFICATION.md#music-frame-comparison-without-a-console)
   compares Now Playing, Lyrics, Play on and History against the Flutter reference images.
-  Pass `--panels` to include the profile settings, album and download queue
+  Add `--guide` for Live TV. Pass `--panels` to include the profile settings, album and download queue
   fixtures. Add `--onboarding` for ten welcome, sign-in, server and profile states.
   Use `--settings-controller` with the host controller for the other Settings categories.
   Album and folder actions now follow the shared Play, Shuffle, Download and

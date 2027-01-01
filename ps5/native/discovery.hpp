@@ -11,6 +11,16 @@
             *item.backdrop_url?item.backdrop_url:item.art_url,item.resume_pos_sec,item.duration_sec,
             !!item.played,!!item.favorite,!!item.is_folder,!!item.is_live,!!item.plz_movie,
             item.plz_series,item.plz_year,item.plz_season1-1,item.plz_episode1-1});
+        result->videoHeight=item.plz_height;result->remaining=item.plz_remaining;
+        if(*item.plz_logo){
+            string base=*item.art_url?item.art_url:item.backdrop_url;
+            auto at=base.find(provider=="plex"?"/library/":"/Items/");
+            if(at!=string::npos && web(base) && !base.find("https://")){
+                if(provider=="plex")result->logo=base.substr(0,at)+item.plz_logo;
+                else if(provider=="jellyfin" || provider=="emby")
+                    result->logo=base.substr(0,at)+"/Items/"+item.plz_logo+"/Images/Logo";
+            }
+        }
         result->rating=item.rating;result->entry=safeId(item.plz_entry);
         result->video=item.is_live || item.kind==EVO_MEDIA_VIDEO || item.detail==1 || item.detail==2;
         return result;
@@ -96,6 +106,7 @@
                 string title=item.title,id=item.id,detail=item.subtitle;
                 if(item.is_folder && item.detail!=2){
                     h.add(title,detail,name,[&h,title,provider,id,detail]{h.openLibrary(title,provider,id,detail);},item.art_url,nullptr,resultType(item),item.plz_year,item.played && !item.is_live);
+                    h.page.rows.back().remaining=item.plz_remaining;
                     continue;
                 }
                 auto data=toTitle(item,provider,name);

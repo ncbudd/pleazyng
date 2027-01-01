@@ -57,7 +57,7 @@ struct Guide {
     struct Program {
         std::string id,title,episode,info,rating,timer,series;
         int64_t start=0,end=0;
-        bool repeat=false;
+        bool repeat=false,premiere=false;
     };
     struct Station {
         std::string id,number,name;
@@ -66,7 +66,9 @@ struct Guide {
     std::vector<Station> stations;
     std::string provider,base,user,name,notice;
     int64_t from=0;
-    int offset=0,row=0,col=-1;
+    int offset=0,row=0,col=-1,total=0;
+    // -1 for the grid, 0..2 for program actions, 3..9 for tabs and tools.
+    int control=-1;
     bool more=false,favorites=false;
     ClockFormat clock=ClockFormat::System;
     static constexpr int span=int(guideMinutesVisible)*60;
@@ -207,6 +209,7 @@ struct Poster {
     int width=0,height=0,year=0;
     float progress=-1;
     bool requested=false,watched=false,favorite=false;
+    int remaining=0,videoHeight=0;
 };
 // Same five steps as ngScaleOfDensity in ng_library_view.dart. Layout
 // affects only poster geometry and navigation, never playback resolution.
@@ -214,6 +217,7 @@ struct Appearance {
     int density=3;
     int textSize=0;
     bool solid=false,still=false,strongFocus=false,clock=true,badges=true;
+    bool logos=true,quality=true,counts=true;
     ClockFormat clockFormat=ClockFormat::System;
     float textScale()const{
         return textScales[std::clamp(textSize,0,2)];
@@ -282,7 +286,7 @@ struct ShelfView {
 struct Spotlight {
     std::string title,subtitle,source;
     std::vector<std::string> summary;
-    std::shared_ptr<Poster> art;
+    std::shared_ptr<Poster> art,logo;
     bool watched=false;
 };
 struct HomeView {
@@ -294,7 +298,7 @@ struct HomeView {
 };
 struct Details {
     std::string title,facts,status,caption,reason;
-    std::shared_ptr<Poster> poster;
+    std::shared_ptr<Poster> poster,logo;
     bool discovery=false,undo=false,requested=false,watched=false;
     int index=0,total=0;
     std::vector<std::string> summary,actions;

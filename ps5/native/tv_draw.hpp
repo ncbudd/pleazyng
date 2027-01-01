@@ -217,6 +217,17 @@ static void pleazyngDeck(DrawList &list,const Context &ctx,const plztv::Details 
 }
 
 extern "C" const plztv::Details *pleazyng_details();
+static bool pleazyngLogo(DrawList &list,const Context &ctx,const std::shared_ptr<plztv::Poster>& logo,
+                         float x,float y,float height,float opacity){
+    if(!pleazyng_appearance()->logos || !logo || logo->pixels.empty() || logo->width<1 || logo->height<1)return false;
+    auto texture=ctx.textures.pixels(logo->pixels.data(),logo->width,logo->height,
+        reinterpret_cast<std::uint64_t>(logo->pixels.data()));
+    if(!texture)return false;
+    float scale=std::min(950.f/logo->width,height/logo->height);
+    list.image(texture,{x,y+(height-logo->height*scale)*.5f,scale*logo->width,scale*logo->height},
+               ::hui::gfx::kFullUv,kWhite.with_alpha(opacity));
+    return true;
+}
 static bool pleazyngTitle(DrawList &list,const Context &ctx){
     auto d=pleazyng_details();
     if(!d || d->actions.empty())return false;
@@ -235,7 +246,8 @@ static bool pleazyngTitle(DrawList &list,const Context &ctx){
     ui::text(list,f.semibold,fit(f.semibold,d->status,24,900),x+62,152,24,p.text_muted);
     float size=plztv::heroTitleSize;
     while(size>42 && f.display.font->measure(d->title,size)>1010)size-=3;
-    ui::text(list,f.display,fit(f.display,d->title,size,1010),x-3,274,size,kWhite);
+    if(!pleazyngLogo(list,ctx,d->logo,x,165,135,1))
+        ui::text(list,f.display,fit(f.display,d->title,size,1010),x-3,274,size,kWhite);
     ui::text(list,f.semibold,fit(f.semibold,d->facts,25,1000),x,333,25,p.text_muted);
     for(int i=0;i<std::min(5,int(d->summary.size()));++i)
         ui::text(list,f.regular,fit(f.regular,d->summary[i],25,1010),x,406.f+38*i,25,kWhite.with_alpha(.9f));
@@ -289,6 +301,15 @@ static void pleazyngCard(DrawList &list,const Context &ctx,const plztv::Poster &
     const bool badges=pleazyng_appearance()->badges;
     const bool checked=showWatchedCheck(badges,card.watched,card.progress);
     if(checked)pleazyngWatchedCheck(list,r.x+28,r.y+28);
+    const bool count=pleazyng_appearance()->counts && card.remaining>0 && !card.watched;
+    if(count || (pleazyng_appearance()->quality && card.videoHeight>0)){
+        const auto label=count?(card.remaining>999?"999+":std::to_string(card.remaining)):
+            std::string(card.videoHeight>=4320?"8K":card.videoHeight>=2160?"4K":
+                        card.videoHeight>=1080?"1080p":card.videoHeight>=720?"720p":"SD");
+        const float w=f.semibold.font->measure(label,18)+22;
+        list.rounded_rect({r.x+r.w-w-9,r.y+10,w,34},12,Color::rgb(canvas,.9f));
+        ui::text(list,f.semibold,label,r.x+r.w-w-9+w/2,r.y+34,18,kWhite,Align::center);
+    }
     if(badges && card.favorite){
         const char *flag=checked?"+":"Favorite";
         float w=f.semibold.font->measure(flag,18)+26;
@@ -322,66 +343,13 @@ static void pleazyngCard(DrawList &list,const Context &ctx,const plztv::Poster &
     }
 }
 
+#include "guide_draw.hpp"
 extern "C" const plztv::Guide *pleazyng_guide();
 static bool pleazyngGuide(DrawList& list,const Context& ctx){
     using namespace plztv;
     auto g=pleazyng_guide();
     if(!g || size_t(g->row)>=g->stations.size())return false;
-    const auto& f=ctx.fonts;
-    const auto& p=ctx.palette;
-    const auto ink=Color::rgb(canvas),accent=Color::rgb(neutralAccent);
-    const float x=contentLeft,right=1920.f-contentRightInset;
-    float grid=x+guideChannelWidth+guideRowGap,top=guideStripHeight+104;
-    const float scale=pleazyng_appearance()->textScale();
-    const float height=guideRowHeight*scale,pitch=height+guideRowGap;
-    const int count=std::max(1,int((992-top)/pitch));
-    int first=std::clamp(g->row-count/2,0,std::max(0,int(g->stations.size())-count));
-    const int64_t now=std::time(nullptr);
-    auto px=[&](int64_t when){return grid+float(when-g->from)*(right-grid)/Guide::span;};
-    auto label=[&](const std::string& s,float xx,float y,float size,float w,Color color){
-        if(w>24)ui::text(list,f.semibold,fit(f.semibold,s,size,w),xx,y,size,color);
-    };
-    list.rounded_rect({0,0,1920,1080},0,ink);
-    if(!pleazyng_appearance()->solid)list.glow({x,-250,600,415},180,600,accent.with_alpha(.14f));
-    const auto& ch=g->stations[g->row];
-    const auto* v=size_t(g->col)<ch.shows.size()?&ch.shows[g->col]:nullptr;
-    label(g->name+"   /   "+(g->favorites?"Favorites":"Program guide")+"   ·   "+Guide::label(g->from,g->clock,true),x,64,24,right-x,p.text_muted);
-    label(v?v->title:ch.name,x,127,45,right-x,kWhite);
-    std::string sub=ch.number+"  "+ch.name;
-    if(v)sub+="     "+Guide::label(v->start,g->clock)+" – "+Guide::label(v->end,g->clock)+"     "+v->episode+"   "+v->rating;
-    label(sub,x,174,25,right-x,kWhite);
-    label(!g->notice.empty()?g->notice:v?v->info:"Cross   Channel options",x,218,23,right-x,p.text_muted);
-    label("Channels",x,top-guideRulerHeight*.54f,22,guideChannelWidth,p.text_muted);
-    for(int n=0;n<Guide::span;n+=1800){
-        float tick=px(g->from+n);
-        label(Guide::label(g->from+n,g->clock),tick+8,top-guideRulerHeight*.54f,22,320,p.text_muted);
-        list.rounded_rect({tick,top,1,pitch*count},0,kWhite.with_alpha(.11f));
-    }
-    auto tile=[&](float start,float y,float w,std::string title,bool active,bool current,bool scheduled){
-        if(w<3)return;
-        const Rect box{start,y,w,height};
-        list.rounded_rect(box,std::min(12.f,w*.25f),active?kWhite:current?accent.with_alpha(.23f):p.surface);
-        if(active && pleazyng_appearance()->strongFocus)list.bordered_rect(box.inset(-4),14,ink.with_alpha(0),3,accent);
-        if(scheduled && w>24)list.rounded_rect({start+10,y+9,10,10},5,Color::rgb(0xf05262));
-        label(title,start+14,y+height*.62f,22*scale,w-26,active?ink:kWhite);
-    };
-    for(int i=first;i<std::min(int(g->stations.size()),first+count);++i){
-        const auto& station=g->stations[i];
-        float y=top+(i-first)*pitch;
-        tile(x,y,guideChannelWidth,station.number+"  "+station.name,i==g->row && g->col<0,false,false);
-        if(station.shows.empty())label("No listings",grid+16,y+height*.61f,22,530,p.text_muted);
-        for(int j=0;j<int(station.shows.size());++j){
-            auto& cell=station.shows[j];
-            float start=std::max(grid,px(cell.start)),end=std::min(right,px(cell.end));
-            bool selected=i==g->row && j==g->col;
-            tile(start,y,std::max(selected?3.f:0.f,end-start-guideRowGap),cell.title,selected,
-                cell.start<=now && cell.end>now,!cell.timer.empty() || !cell.series.empty());
-        }
-    }
-    if(now>=g->from && now<g->from+Guide::span)
-        list.rounded_rect({px(now),top-9,3,count*pitch+9},1.5f,Color::rgb(0xf05262));
-    label("Cross   Details       Triangle   Now       L1 / R1   Time       L2 / R2   Day       Options   Search and channels       Circle   Back",
-        x,1042,22,right-x,p.text_muted);
+    drawGuide(list,ctx.fonts,*g,*pleazyng_appearance(),std::time(nullptr));
     return true;
 }
 extern "C" const plztv::Gallery *pleazyng_gallery();
@@ -504,7 +472,8 @@ static bool pleazyngHome(DrawList &list,const Context &ctx){
         ui::text(list,f.semibold,fit(f.semibold,item.source,23,860),x+58,82,23,p.text_muted.with_alpha(opacity));
         float size=heroTitleSize;
         while(size>42 && f.display.font->measure(item.title,size)>982)size-=3;
-        ui::text(list,f.display,fit(f.display,item.title,size,982),x-3,173,size,kWhite.with_alpha(opacity));
+        if(!pleazyngLogo(list,ctx,item.logo,x,92,100,opacity))
+            ui::text(list,f.display,fit(f.display,item.title,size,982),x-3,173,size,kWhite.with_alpha(opacity));
         ui::text(list,f.semibold,fit(f.semibold,item.subtitle,23,970),x,222,23,p.text_muted.with_alpha(opacity));
         for(int i=0;i<std::min(2,int(item.summary.size()));i++)
             ui::text(list,f.regular,fit(f.regular,item.summary[i],24,930),x,270.f+34*i,24,kWhite.with_alpha(.92f*opacity));

@@ -23,6 +23,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("player", type=Path, help="Prepared projects/evoplayer directory")
     parser.add_argument("out", type=Path, help="New host capture directory")
+    parser.add_argument("--guide", action="store_true", help="Compare the Live TV program guide")
     parser.add_argument("--panels", action="store_true", help="Also compare settings, album and download panels")
     parser.add_argument("--onboarding", action="store_true", help="Compare welcome, sign-in and profile picker states")
     parser.add_argument("--settings-controller", type=Path, metavar="CONTROLLER",
@@ -62,6 +63,8 @@ def main():
         report = {}
         cases = [("mus-02-now-playing-1200.png", [], []), ("mus-03-lyrics-1200.png", [lyrics], [])]
         cases.extend([("mus-07-speakers-1200.png", ["speakers"], []), ("mus-09-history-1200.png", ["history"], [])])
+        if args.guide:
+            cases.append(("liv-01-guide-1200.png", ["guide"], []))
         if args.panels or args.settings_controller:
             source = (ROOT / "ps5/native/settings_draw.hpp").read_text()
             icons = re.findall(r'"(\w+)"', source.split("icons[]={", 1)[1].split("};", 1)[0])

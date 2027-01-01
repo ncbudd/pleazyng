@@ -175,6 +175,7 @@ static void library_items(int ok,const evo_provider_item_t *items,int n,int more
 }
 static void room_titles(int ok,const evo_provider_item_t *items,int n,int more,void *done){
     assert(ok && n==3 && items[0].plz_movie && items[0].plz_year==2010);
+    assert(items[0].plz_height==2160 && !strcmp(items[0].plz_logo,"7") && items[0].plz_remaining==8);
     assert(!items[1].plz_movie && !strcmp(items[1].plz_series,"Series") &&
            items[1].plz_year==2011 && items[1].plz_season1==1 && items[1].plz_episode1==3);
     assert(!items[2].plz_year && !items[2].plz_season1 && !items[2].plz_episode1);
@@ -238,7 +239,8 @@ static void media(void){
         assert(p->list_catalog("plzplaylist:../1",0,library_items,"")<0);
         int checked=0;
         assert(!p->list_catalog("v:resume",0,room_titles,&checked));
-        reply(200,"{\"Items\":[{\"Id\":\"7\",\"Name\":\"One\",\"Type\":\"Movie\",\"ProductionYear\":2010},"
+        reply(200,"{\"Items\":[{\"Id\":\"7\",\"Name\":\"One\",\"Type\":\"Movie\",\"ProductionYear\":2010,"
+            "\"MediaSources\":[{\"Height\":720},{\"Height\":2160}],\"ImageTags\":{\"Logo\":\"tag\"},\"UserData\":{\"UnplayedItemCount\":8}},"
             "{\"Id\":\"8\",\"Name\":\"Two\",\"Type\":\"Episode\",\"ProductionYear\":2011,\"SeriesName\":\"Series\",\"ParentIndexNumber\":0,\"IndexNumber\":2},"
             "{\"Id\":\"9\",\"Name\":\"Three\",\"Type\":\"Episode\",\"IndexNumber\":-1}]}");
         assert(checked);

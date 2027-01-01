@@ -137,7 +137,8 @@ struct TitleItem {
     int year=0,season=-1,episode=-1;
     string rating;
     bool video=false;
-    string entry{};
+    string entry{},logo{};
+    int remaining=0,videoHeight=0;
 };
 using TitlePtr=std::shared_ptr<TitleItem>;
 #include "party.hpp"
@@ -150,6 +151,7 @@ struct Row {
     bool completed=false;
     const char* icon="../icons/icon_folder.png";
     bool plexArt=false,settingChoice=false;
+    int remaining=0;
     bool watched()const{
         if(!item)return completed;
         return !item->live && item->played && !(item->resume>0 && item->resume<item->duration);
@@ -1058,6 +1060,9 @@ struct Hub {
         value.strongFocus=appearance.strongFocus;
         value.homeClock=appearance.clock;
         value.clockFormat=static_cast<int>(appearance.clockFormat);
+        value.titleLogos=appearance.logos;
+        value.qualityBadges=appearance.quality;
+        value.unwatchedCounts=appearance.counts;
         value.posterBadges=appearance.badges;
         value.streaming=padControls;
         value.video=videoPolicy;
@@ -1068,6 +1073,7 @@ struct Hub {
         value.directHevc=pcQuality.hevc;
         value.keepPictures=mosaic.keepPictures;
         value.autoFel=autoFel;
+        value.tvChannelOrder=tvChannelOrder;
         value.groupByServer=groupByServer;
         value.rotateHome=rotateHome;
         value.startup=startup;
@@ -1221,7 +1227,7 @@ struct Hub {
         appearance={};catalogList=false;pcQuality={};padControls={};correction={};startup="discover";appLanguage="en";
         homeOrder={"resume","nextup","recent","latest","saved","favorites","libraries","browse"};
         hiddenBands.clear();libraryOrder.clear();hiddenLibraries.clear();
-        groupByServer=true;rotateHome=true;
+        tvChannelOrder=0;groupByServer=true;rotateHome=true;
         mosaic.keepPictures=true;autoFel=true;pleazyng_fel_set(1);
         dashboard.reset();refreshHome=true;
         return save();
@@ -1244,14 +1250,26 @@ struct Hub {
     }
     void help(){
         show("Help","Controller and playback basics");
+        add("Test my connection","Checks how this TV reaches your server","",[this]{
+            show("Test my connection","Choose a server to check");
+            for(auto* p:connected(false))if(p && p->list_catalog && p->name)
+                add(p->name,"Check the first catalog page","",[this,p]{testSourceConnection(p);});
+            add("Servers and connections","Connect or manage a server","",[this]{sourceConnections();});
+        });
+        add("Activity log","Read recent entries on this console","",[this]{activityLog();});
+        add("Report a problem","Review a report or open the issue draft on your phone","",[this]{problemReport();});
+        add("Save a diagnostic log","Save a redacted report from this session","",[this]{saveProblemReport(0);});
+        add("Reset Pleazyng","Restore playback and display settings. Keep sign-ins and saved media.","",[this]{restoreSettings();});
+        add("Controls and shortcuts","","",[this]{controlsHelp();});
+    }
+    void controlsHelp(){
+        show("Controls and shortcuts","Controller and playback basics");
         add("Navigation","Use the D-pad to move, Cross to open and Circle to go back.","Controller",[]{});
         add("Row actions","Press Options on a focused item to see its available actions.","Controller",[]{});
         add("Home menu","Press Square from Home to open shelves, layout and settings.","Navigation",[]{});
         add("Search","Search finds server titles and supported files on this console.","Libraries",[]{});
         add("Multiview","Select two to four sources. Triangle changes layout; Square pins audio; R3 mutes.","Playback",[]{});
         add("Playback diagnostics","View decoder, display, FEL, ANVIL and Multiview measurements.","Settings",[this]{playbackDiagnostics();});
-        add("Activity log","Read recent credential-redacted player entries stored locally. Nothing is uploaded.","Privacy",[this]{activityLog();});
-        add("Problem report","Review or save credential-redacted diagnostics for this run or the previous one.","Help",[this]{problemReport();});
     }
     void problemReport(){
         show("Problem report","Open the phone link on the same network while Pleazyng stays running. Review a public issue draft before opening it.",true,Route::Report);
@@ -1421,7 +1439,11 @@ struct Hub {
         cJSON_AddItemToObject(j.get(),"reduceMotion",cJSON_CreateBool(appearance.still));
         cJSON_AddItemToObject(j.get(),"strongFocus",cJSON_CreateBool(appearance.strongFocus));
         cJSON_AddItemToObject(j.get(),"homeClock",cJSON_CreateBool(appearance.clock));
+        cJSON_AddNumberToObject(j.get(),"tvChannelOrder",tvChannelOrder);
         cJSON_AddNumberToObject(j.get(),"clockFormat",static_cast<int>(appearance.clockFormat));
+        cJSON_AddItemToObject(j.get(),"titleLogos",cJSON_CreateBool(appearance.logos));
+        cJSON_AddItemToObject(j.get(),"qualityBadges",cJSON_CreateBool(appearance.quality));
+        cJSON_AddItemToObject(j.get(),"unwatchedCounts",cJSON_CreateBool(appearance.counts));
         cJSON_AddItemToObject(j.get(),"posterBadges",cJSON_CreateBool(appearance.badges));
         padControls.writeTo(j.get());
         cJSON_AddNumberToObject(j.get(),"directHeight",pcQuality.height);
@@ -1584,6 +1606,11 @@ struct Hub {
         auto* clockFormat=prop(j.get(),"clockFormat");
         if(cJSON_IsNumber(clockFormat) && clockFormat->valueint>=0 && clockFormat->valueint<=2)
             appearance.clockFormat=static_cast<plztv::ClockFormat>(clockFormat->valueint);
+        appearance.logos=!cJSON_IsFalse(prop(j.get(),"titleLogos"));
+        appearance.quality=!cJSON_IsFalse(prop(j.get(),"qualityBadges"));
+        appearance.counts=!cJSON_IsFalse(prop(j.get(),"unwatchedCounts"));
+        tvChannelOrder=intField(j.get(),"tvChannelOrder",0);
+        if(tvChannelOrder<0 || tvChannelOrder>2)tvChannelOrder=0;
         appearance.badges=!cJSON_IsFalse(prop(j.get(),"posterBadges"));
         pcQuality={};
         auto* size=prop(j.get(),"directHeight");

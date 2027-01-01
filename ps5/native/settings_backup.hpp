@@ -131,12 +131,16 @@ struct PortableSettings {
     bool strongFocus=false;
     bool homeClock=true;
     int clockFormat=0;
+    bool titleLogos=true;
+    bool qualityBadges=true;
+    bool unwatchedCounts=true;
     bool posterBadges=true;
     int directHeight=2160;
     int directFps=60;
     bool directHevc=true;
     bool keepPictures=true;
     bool autoFel=true;
+    int tvChannelOrder=0;
     bool groupByServer=true;
     bool rotateHome=true;
     std::string startup="discover";
@@ -197,6 +201,9 @@ inline bool parsePortableSettings(const std::string& data,PortableSettings& out)
         boolean("strongFocus",next.strongFocus) &&
         boolean("homeClock",next.homeClock) &&
         integer("clockFormat",next.clockFormat,0,2) &&
+        (!cJSON_HasObjectItem(settings,"titleLogos") || boolean("titleLogos",next.titleLogos)) &&
+        (!cJSON_HasObjectItem(settings,"qualityBadges") || boolean("qualityBadges",next.qualityBadges)) &&
+        (!cJSON_HasObjectItem(settings,"unwatchedCounts") || boolean("unwatchedCounts",next.unwatchedCounts)) &&
         boolean("posterBadges",next.posterBadges) &&
         integer("directHeight",next.directHeight,720,2160) &&
         (next.directHeight==720 || next.directHeight==1080 || next.directHeight==1440 || next.directHeight==2160) &&
@@ -205,6 +212,7 @@ inline bool parsePortableSettings(const std::string& data,PortableSettings& out)
         boolean("directHevc",next.directHevc) && next.streaming.readFrom(settings) && parseCorrection(settings,next.correction) &&
         boolean("keepPictures",next.keepPictures) &&
         boolean("autoFel",next.autoFel) &&
+        (!cJSON_HasObjectItem(settings,"tvChannelOrder") || integer("tvChannelOrder",next.tvChannelOrder,0,2)) &&
         boolean("groupByServer",next.groupByServer) &&
         boolean("rotateHome",next.rotateHome);
     if(cJSON_GetObjectItemCaseSensitive(settings,"nightMode"))valid=valid && boolean("nightMode",next.nightMode);
@@ -290,6 +298,9 @@ inline std::string portableSettingsJson(const PortableSettings& value){
     cJSON_AddItemToObject(settings,"strongFocus",cJSON_CreateBool(value.strongFocus));
     cJSON_AddItemToObject(settings,"homeClock",cJSON_CreateBool(value.homeClock));
     cJSON_AddNumberToObject(settings,"clockFormat",value.clockFormat);
+    cJSON_AddItemToObject(settings,"titleLogos",cJSON_CreateBool(value.titleLogos));
+    cJSON_AddItemToObject(settings,"qualityBadges",cJSON_CreateBool(value.qualityBadges));
+    cJSON_AddItemToObject(settings,"unwatchedCounts",cJSON_CreateBool(value.unwatchedCounts));
     cJSON_AddItemToObject(settings,"posterBadges",cJSON_CreateBool(value.posterBadges));
     cJSON_AddItemToObject(settings,"nightMode",cJSON_CreateBool(value.nightMode));
     cJSON_AddItemToObject(settings,"lastVideoChoice",cJSON_CreateBool(value.video.last));
@@ -306,6 +317,7 @@ inline std::string portableSettingsJson(const PortableSettings& value){
     cJSON_AddItemToObject(settings,"directHevc",cJSON_CreateBool(value.directHevc));
     cJSON_AddItemToObject(settings,"keepPictures",cJSON_CreateBool(value.keepPictures));
     cJSON_AddItemToObject(settings,"autoFel",cJSON_CreateBool(value.autoFel));
+    cJSON_AddNumberToObject(settings,"tvChannelOrder",value.tvChannelOrder);
     cJSON_AddItemToObject(settings,"groupByServer",cJSON_CreateBool(value.groupByServer));
     cJSON_AddItemToObject(settings,"rotateHome",cJSON_CreateBool(value.rotateHome));
     cJSON_AddStringToObject(settings,"startup",value.startup.c_str());

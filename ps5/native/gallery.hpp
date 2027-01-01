@@ -6,24 +6,29 @@
     void appearanceMenu(bool remember=true,int selected=0){
         show("Appearance","Change the look of Pleazyng on this TV",remember);
         static constexpr const char *sizes[]={"Compact","Fairly compact","Balanced","Fairly comfortable","Comfortable"};
-        add("Poster size","Adjust the grid in libraries and search",sizes[appearance.density-1],[this]{
+        auto toggle=[this](const char* title,const char* detail,bool& setting){
+            auto flag=&setting;
+            add(title,detail,setting?"On":"Off",[this,flag]{
+                *flag=!*flag;
+                if(!save()){*flag=!*flag;page.hint="Unable to save appearance.";return;}
+                appearanceMenu(false,page.pos);
+            });
+        };
+        toggle("Title logos","",appearance.logos);
+        toggle("Quality badges on posters","",appearance.quality);
+        toggle("Show watched indicators","",appearance.badges);
+        toggle("Show unwatched count","",appearance.counts);
+        add("Poster size","",sizes[appearance.density-1],[this]{
             show("Poster size","Choose a size for this TV");
             for(int n=1;n<=5;n++){
                 plztv::Appearance option;option.density=n;
                 int columns=plztv::GridLayout(option.scale()).columns;
                 add(sizes[n-1],std::to_string(columns)+" titles per row",n==appearance.density?"Selected":"",[this,n]{
-                    appearance.density=n;save();back();appearanceMenu(false);
+                    appearance.density=n;save();back();appearanceMenu(false,page.pos);
                 });
             }
             page.pos=appearance.density-1;
         });
-        auto toggle=[this](const char* title,const char* detail,bool& setting){
-            auto flag=&setting;
-            add(title,detail,setting?"On":"Off",[this,flag]{
-                *flag=!*flag;save();appearanceMenu(false,page.pos);
-            });
-        };
-        toggle("List view","Switch between posters and rows. Triangle also switches while browsing.",catalogList);
         toggle("Reduce transparency","Use solid navigation and stronger contrast behind text",appearance.solid);
         toggle("Reduce motion","Skip navigation, poster and spotlight transitions",appearance.still);
         toggle("Show clock","Show the local time on Home",appearance.clock);
@@ -37,7 +42,7 @@
                 }
                 page.pos=static_cast<int>(appearance.clockFormat);
             });
-        toggle("Poster badges","Show watched and favorite labels",appearance.badges);
+        toggle("List view","Switch between posters and rows. Triangle also switches while browsing.",catalogList);
         add("Accessibility","Text size, motion and focus","",[this]{accessibilityMenu();});
         add("Restore appearance","Restore the default poster size and visual settings","",[this]{
             appearance={};catalogList=false;save();appearanceMenu(false);
@@ -181,8 +186,10 @@
         // A watched toggle can change the existing item without replacing its art.
         for(size_t i=0;i<gallery.cards.size();++i){
             if(page.pos==gallery.indices[i])gallery.slot=int(i);
+            auto &card=*gallery.cards[i];
+            card.remaining=page.rows[gallery.indices[i]].remaining;card.videoHeight=0;
             if(auto v=page.rows[gallery.indices[i]].item){
-                auto &card=*gallery.cards[i];
+                card.remaining=v->remaining;card.videoHeight=v->videoHeight;
                 card.favorite=v->favorite;card.watched=page.rows[gallery.indices[i]].watched();
                 card.progress=v->duration>0 && v->resume>0?std::min(1.f,float(v->resume)/v->duration):-1.f;
             }

@@ -89,7 +89,7 @@ def write_review(reference, out, results, destination):
     from PIL import Image
 
     cases = []
-    groups = {"onb": "Sign-in", "set": "Settings", "mus": "Music", "dl": "Downloads"}
+    groups = {"onb": "Sign-in", "liv": "Live TV", "set": "Settings", "mus": "Music", "dl": "Downloads"}
     for name, row in sorted(results.items()):
         if row["outcome"] not in ("equal", "different"):
             raise ValueError(f"Cannot review incomplete comparison for {name}")

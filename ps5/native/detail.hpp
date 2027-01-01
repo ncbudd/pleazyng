@@ -186,6 +186,7 @@
         for(auto it=history.rbegin();it!=history.rend();++it)if(it->details && ++retained>1){
             vector<uint32_t>().swap(it->details->pixels);
             it->details->width=it->details->height=0;
+            it->details->logo.reset();
         }
         auto view=std::make_shared<plztv::Details>();
         page.details=view;
@@ -196,6 +197,10 @@
         if(resumable && item->duration>0)
             view->progress=std::min(1.f,float(item->resume)/item->duration);
         artwork(item->art,view,{},item->provider=="plex");
+        if(appearance.logos && !item->logo.empty()){
+            view->logo=std::make_shared<plztv::Poster>();
+            artwork(item->logo,view->logo,{},item->provider=="plex",{},4000000,768);
+        }
         if(item->folder){
             add("Browse episodes",item->name,"",[this,item]{singleCatalog(item->title,item->provider,"",item->id,0);});
             watchlistAction(item);

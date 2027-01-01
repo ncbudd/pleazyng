@@ -195,6 +195,9 @@
         appearance.strongFocus=value.strongFocus;
         appearance.clock=value.homeClock;
         appearance.clockFormat=static_cast<plztv::ClockFormat>(value.clockFormat);
+        appearance.logos=value.titleLogos;
+        appearance.quality=value.qualityBadges;
+        appearance.counts=value.unwatchedCounts;
         appearance.badges=value.posterBadges;
         padControls=value.streaming;
         correction=value.correction;nightMode=value.nightMode;pleazyng_set_night(nightMode);
@@ -208,6 +211,7 @@
         mosaic.keepPictures=value.keepPictures;
         autoFel=value.autoFel;
         pleazyng_fel_set(autoFel);
+        tvChannelOrder=value.tvChannelOrder;
         groupByServer=value.groupByServer;
         rotateHome=value.rotateHome;
         startup=value.startup;

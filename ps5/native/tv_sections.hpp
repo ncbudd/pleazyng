@@ -126,7 +126,15 @@
                 });
             page.pos=int(appearance.clockFormat);
         });
-        toggle("Show clock","Show the clock on this TV",appearance.clock);
+        add("Advanced","","",[this]{
+            show("Advanced","Language and accessibility");
+            add("Show clock","Show the clock on this TV",appearance.clock?"On":"Off",[this]{
+                appearance.clock=!appearance.clock;
+                if(!save()){appearance.clock=!appearance.clock;page.hint="Unable to save the clock setting.";return;}
+                page.rows[page.pos].badge=i18n::text(appearance.clock?"On":"Off",appLanguage);
+            });
+            add("Accessibility","Text size, motion and focus","",[this]{accessibilityMenu();});
+        });
         page.pos=std::clamp(selected,0,int(page.rows.size())-1);
     }
     void settingsMenu(){
@@ -165,19 +173,13 @@
         category("Appearance","Posters, clock, accessibility and focus",plztv::textSizeName(appearance.textSize),[this]{appearanceMenu();});
         category("Remote and buttons","Controller navigation and shortcuts","",[this]{
             show("Remote and buttons","DualSense controls");
-            add("Home shortcuts","Change or reset the four buttons on Home","",[this]{homeButtonMenu();});
-            add("Reset shortcuts","Restore the original four Home buttons","",[this]{
+            add("Change what a button does","","",[this]{homeButtonMenu();});
+            add("Put all buttons back","","",[this]{
                 homeButtonMenu();
                 resetHomeButtons();
             });
-            add("Square","Open or close the navigation menu","",[this]{openDrawer();});
-            add("Search from Home","Open the TV keyboard","",[this]{search();});
-            add("Options","Manage a selected title or filter the current library","",[this]{help();});
-            add("Multiview","Switch panes, move a picture and mix audio","",[this]{paneMenu();});
-            add("Player settings","Adjust playback controls","",[this]{playerPreferences();});
-            add("Companion remote","Control this console from another device","",[this]{companionSettings();});
         });
-        category("Live TV","Manage sources, schedules and recordings","",[this]{liveSources();});
+        category("Live TV","Manage sources, schedules and recordings","",[this]{liveSettings();});
         category("Downloads","Manage saved copies, rules and active transfers","",[this]{
             show("Downloads","Offline files and subscriptions");
             add("Download queue","Active rules and pending downloads",downloads.active?"Active":"Idle",[this]{downloadQueue();});
@@ -578,7 +580,7 @@
                 if(i==12)badge=languageName();
                 if(i==13)badge=i18n::text(episodeAlerts?"On":"Off",appLanguage);
                 if(i==11)badge=i18n::text(parentalEnabled?"On":"Off",appLanguage);
-                if(i==6)badge=appearance.badges?i18n::text("Badges on",appLanguage):i18n::text("Badges off",appLanguage);
+                if(i==6)badge=i18n::text(appearance.logos?"Logos on":"Logos off",appLanguage);
                 out.sections.push_back({categoryTitle(r.label),r.detail,badge,int(i)==categories->pos});
             }
             out.heading=out.sections[categories->pos].title;
@@ -612,7 +614,8 @@
             for(auto& row:out.rows){
                 if(categories->pos==4 && !page.settingsChild && !out.settings && !out.first && &row==&out.rows.front())
                     row.badge=orderLabel(subtitleOrder);
-                if(categories->pos==10 || (categories->pos==12 && row.title!=i18n::text("Reduce motion",appLanguage)) || categories->pos==14 ||
+                if(categories->pos==10 || (categories->pos==15 && row.title!=i18n::text("Test my connection",appLanguage) && row.title!=i18n::text("Reset Pleazyng",appLanguage)) ||
+                   (categories->pos==12 && row.title!=i18n::text("Reduce motion",appLanguage)) || categories->pos==14 ||
                    (categories->pos==1 && row.badge.empty() && row.title!=i18n::text("Household setup",appLanguage)))
                     row.description.clear();
                 if(categories->pos==10){

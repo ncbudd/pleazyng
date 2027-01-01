@@ -47,6 +47,12 @@
             });
         }
         add("Reset shortcuts","Restore the original Home buttons","",[this]{resetHomeButtons();});
+        add("Square","Open or close the navigation menu","",[this]{openDrawer();});
+        add("Search from Home","Open the TV keyboard","",[this]{search();});
+        add("Options","Manage a selected title or filter the current library","",[this]{help();});
+        add("Multiview","Switch panes, move a picture and mix audio","",[this]{paneMenu();});
+        add("Player settings","Adjust playback controls","",[this]{playerPreferences();});
+        add("Companion remote","Control this console from another device","",[this]{companionSettings();});
         page.pos=cursor;
     }
     void resetHomeButtons(){

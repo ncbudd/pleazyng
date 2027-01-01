@@ -18,6 +18,33 @@ void log(const char* format,...){
     std::fputc('\n',stderr);
 }
 }
+// Program data and clock from test/ng/b7/livetv_test.dart, FakeLive.
+static void guideFrame(hui::gfx::DrawList& list,const hui::ui::Fonts& fonts){
+    setenv("TZ","UTC",1);tzset();
+    std::tm local{};
+    local.tm_year=126;local.tm_mon=11;local.tm_mday=11;local.tm_hour=21;local.tm_min=12;
+    const auto now=std::mktime(&local);
+    plztv::Guide g;
+    g.clock=plztv::ClockFormat::TwelveHour;g.name="Jellyfin";
+    g.total=86;g.from=now-1200;g.col=0;
+    g.stations={{"a","2","KTVU Fox 2",{}},{"b","4","KRON 4",{}},{"c","5","KPIX CBS",{}},
+                {"d","7","KGO ABC 7",{}},{"e","9","KQED PBS",{}},{"f","101","News Now",{}}};
+    auto program=[&](int row,const char* title,int begin,int end){
+        auto& p=g.stations[row].shows.emplace_back();
+        p.title=title;p.id=std::to_string(100*row+begin);
+        p.start=now+(begin-72)*60;p.end=now+(end-72)*60;
+    };
+    program(0,"Evening News",0,90);program(0,"The Simpsons",90,180);
+    g.stations[0].shows[0].info="Tonight's headlines, weather and the late-breaking stories from around the bay.";
+    program(1,"Wheel of Luck",30,90);program(1,"Quiz Night",90,150);program(1,"Late Film: Gravity",150,240);
+    g.stations[1].shows[1].timer="timer";
+    program(2,"The Daily Show",60,90);program(2,"Below Deck",90,210);
+    g.stations[2].shows[0].premiere=true;
+    program(3,"Sunday Night Football",0,210);program(4,"Nature: Coasts",0,90);
+    program(4,"Great Performances",90,180);program(5,"World News Tonight",0,240);
+    overlay::drawGuide(list,fonts,g,plztv::Appearance{},now);
+}
+
 int main(int argc,char** argv){
     assert(argc==3 || argc==4);
     std::string mode=argc==4?argv[3]:"";
@@ -60,6 +87,7 @@ int main(int argc,char** argv){
     m.details.fill("Example Artist  ·  Life Is People");m.lengths={311,207,284,189};
     DrawList list;
     if(panel)panelFrame(mode,list,ctx.fonts,batch,cover,bg);
+    else if(mode=="guide")guideFrame(list,ctx.fonts);
     else if(mode=="speakers"){
         plztv::Panel output;
         output.title="Play on";output.hint="Choose where the music plays";

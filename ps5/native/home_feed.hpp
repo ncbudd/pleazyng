@@ -219,9 +219,11 @@
                 }
             }
             if(item.is_folder && item.detail!=2){
-                addHomeCard(q.band,ref,{title,item.subtitle,q.display,[this,provider,title,id,detail=string(item.subtitle)]{
+                Row folder{title,item.subtitle,q.display,[this,provider,title,id,detail=string(item.subtitle)]{
                     openLibrary(title,provider,id,detail);
-                },item.art_url,nullptr,{},-1,0,item.played && !item.is_live});
+                },item.art_url,nullptr,{},-1,0,item.played && !item.is_live};
+                folder.remaining=item.plz_remaining;
+                addHomeCard(q.band,ref,std::move(folder));
             }else{
                 auto media=toTitle(item,provider,q.display);
                 addHomeCard(q.band,ref,{title,item.subtitle,q.display,[this,media]{titleScreen(media);},
@@ -420,6 +422,14 @@
             launched=artwork(url,target,pendingPosters,src.key.rfind("evo://plex/",0)==0);
         };
         if(view.hero.art && card.row.item)request(card.row.item->art,view.hero.art,card);
+        if(appearance.logos && card.row.item && !card.row.item->logo.empty()){
+            if(!view.hero.logo)view.hero.logo=std::make_shared<plztv::Poster>();
+            auto logo=view.hero.logo;
+            if(!launched && !logo->requested){
+                logo->requested=true;
+                launched=artwork(card.row.item->logo,logo,pendingPosters,card.row.item->provider=="plex",{},4000000,768);
+            }
+        }else view.hero.logo.reset();
         view.rows.clear();
         for(int r=0;r<int(d.visible.size());r++){
             auto &b=d.bands[d.visible[r]];
@@ -436,13 +446,14 @@
                     c.image=std::make_shared<plztv::Poster>();
                     c.image->title=c.row.label;c.image->provider=c.row.badge;c.image->subtitle=c.row.detail;
                     c.image->progress=c.progress;
-                    c.image->watched=c.row.watched();
+                    c.image->watched=c.row.watched();c.image->remaining=c.row.remaining;
                     if(d.visible[r]=="browse")
                         c.image->icon=c.key=="sources"?"icon_folder_tree":destinations.rows[tabIndex(c.key)].badge;
                     else if(d.visible[r]=="libraries")c.image->icon="icon_folder_tree";
                 }
                 if(auto item=c.row.item){
                     c.image->watched=c.row.watched();c.image->favorite=item->favorite;
+                    c.image->remaining=item->remaining;c.image->videoHeight=item->videoHeight;
                     c.image->progress=item->duration>0 && item->resume>0?
                         std::min(1.f,float(item->resume)/item->duration):(item->played?-1.f:c.progress);
                 }

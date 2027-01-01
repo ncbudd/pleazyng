@@ -79,6 +79,8 @@ static char   g_code[16];''')
     replace(app / "addons/include/evo_provider.h", "} evo_provider_item_t;", """
     char plz_series[192],plz_entry[96];
     int plz_movie,plz_year,plz_season1,plz_episode1;
+    int plz_remaining,plz_height;
+    char plz_logo[192];
 } evo_provider_item_t;""")
     replace(plex, '        /* PLEX_EPISODE_TITLE_PREFIX:', """
         plex_xml_attribute(tag+prefix_len,tag_end,"playlistItemID",it->plz_entry,sizeof it->plz_entry);
@@ -95,8 +97,23 @@ static char   g_code[16];''')
                 it->plz_episode1=1+atoi(episode_index);
         }
         /* PLEX_EPISODE_TITLE_PREFIX:""")
+    replace(ms,"ParentBackdropItemId&EnableImageTypes=Primary,Backdrop,Thumb&ImageTypeLimit=1",
+            "ParentBackdropItemId,ParentLogoItemId,MediaSources&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1")
     replace(ms, '    it->duration_sec = runtime;', """
     const char *entry=jstr(o,"PlaylistItemId");
+    const char *logo_id=*jstr(tags,"Logo")?id:jstr(o,"ParentLogoItemId");
+    if(*logo_id && strlen(logo_id)<sizeof it->plz_logo &&
+       !logo_id[strspn(logo_id,"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-")])
+        strcpy(it->plz_logo,logo_id);
+    cJSON *remaining=cJSON_GetObjectItem(ud,"UnplayedItemCount");
+    if(cJSON_IsNumber(remaining) && remaining->valueint==remaining->valuedouble && remaining->valueint>0)
+        it->plz_remaining=remaining->valueint;
+    cJSON *sources=cJSON_GetObjectItem(o,"MediaSources");
+    if(cJSON_IsArray(sources))for(cJSON *v=sources->child;v;v=v->next){
+        cJSON *height=cJSON_GetObjectItem(v,"Height");
+        if(cJSON_IsNumber(height) && height->valueint>it->plz_height && height->valueint<=16384)
+            it->plz_height=height->valueint;
+    }
     if(*entry && strlen(entry)<sizeof it->plz_entry)strcpy(it->plz_entry,entry);
     if(year>0 && year<=9999)it->plz_year=year;
     if(!strcmp(type,"Movie")){

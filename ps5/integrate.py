@@ -399,6 +399,7 @@ def plex_home(app):
             return -1;
         }
         int index = plex_server_index(parent_id);""")
+    replace(source, "static int plex_parse_xml_media(", '#include "pleazyng/plex_poster.h"\nstatic int plex_parse_xml_media(')
     replace(source,'        plex_set_media_artwork(it, server_index, thumb, art);',"""        char views[32]={0};
         plex_xml_attribute(tag + prefix_len, tag_end, "summary", it->overview, sizeof it->overview);
         plex_xml_attribute(tag + prefix_len, tag_end, "viewCount", views, sizeof views);
@@ -407,6 +408,12 @@ def plex_home(app):
         plex_xml_attribute(tag + prefix_len, tag_end, "viewedLeafCount", plz_viewed_leaf_text, sizeof plz_viewed_leaf_text);
         long long plz_leaf_total=strtoll(plz_leaf_total_text,NULL,10);
         it->played = plz_leaf_total>0 && plz_viewed_leaf_text[0] ? strtoll(plz_viewed_leaf_text,NULL,10)>=plz_leaf_total : strtoll(views,NULL,10)>0;
+        if(plz_leaf_total>0 && plz_leaf_total<=2147483647 && *plz_viewed_leaf_text &&
+           !plz_viewed_leaf_text[strspn(plz_viewed_leaf_text,"0123456789")]){
+            long long viewed=strtoll(plz_viewed_leaf_text,NULL,10);
+            if(viewed<plz_leaf_total)it->plz_remaining=(int)(plz_leaf_total-viewed);
+        }
+        plz_plex_poster(it,tag_end,end);
         plex_set_media_artwork(it, server_index, thumb, art);""")
 
 

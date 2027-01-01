@@ -28,6 +28,7 @@ static std::string fit(const ui::FontRef& f,const std::string& value,float size,
 #include "pleazyng/settings_draw.hpp"
 #include "pleazyng/collection_draw.hpp"
 #include "pleazyng/downloads_draw.hpp"
+#include "pleazyng/guide_draw.hpp"
 }
 
 static void load(hui::gfx::Font& font,const char *path){

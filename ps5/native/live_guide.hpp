@@ -2,7 +2,7 @@
 // Included by Hub. Use UTC bounds on the wire and the console clock for display.
     using Guide=plztv::Guide;
     using GuidePtr=std::shared_ptr<Guide>;
-    static int64_t guideNow(){return int64_t(std::time(nullptr))/1800*1800;}
+    static int64_t guideNow(){return int64_t(std::time(nullptr))/60*60-20*60;}
     static string guideDate(int64_t seconds){
         std::time_t now=seconds;
         std::tm t{};
@@ -58,7 +58,7 @@
             openGuide(a,g->from,std::max(0,g->offset-16),g->favorites,false);
         });
         if(favorites)add("All channels","Clear favorites filter","",[this,a,g]{openGuide(a,g->from,0,false,false);});
-        string url="Channels?UserId="+a.user+"&StartIndex="+std::to_string(offset)+"&Limit=16";
+        string url="Channels?UserId="+a.user+"&StartIndex="+std::to_string(offset)+"&Limit=16"+tvChannelSort();
         if(favorites)url+="&IsFavorite=true";
         tvRequest(a,"GET",url,"",[this,a,g,selected](const string& body){
             Json root(cJSON_ParseWithLength(body.data(),body.size()),cJSON_Delete);
@@ -73,6 +73,7 @@
             }
             if(g->stations.empty()){page.hint=g->favorites?"No favorite channels.":"No channels available.";return;}
             auto total=prop(root.get(),"TotalRecordCount");
+            g->total=intField(root.get(),"TotalRecordCount",0);
             g->more=cJSON_IsNumber(total)?g->offset+16<total->valueint:cJSON_GetArraySize(items)>=16;
             guideListings(a,g,0);
         });
@@ -97,7 +98,8 @@
                 string title=str(r,"Name");
                 ch->shows.push_back({id,title.empty()?"Untitled":title,str(r,"EpisodeTitle"),str(r,"Overview").substr(0,4096),
                     str(r,"OfficialRating"),tvId(r,"TimerId"),tvId(r,"SeriesTimerId"),begin,end,
-                    cJSON_IsTrue(prop(r,"IsSeries")) || !tvId(r,"SeriesId").empty()});
+                    cJSON_IsTrue(prop(r,"IsSeries")) || !tvId(r,"SeriesId").empty(),
+                    cJSON_IsTrue(prop(r,"IsPremiere")) || cJSON_IsTrue(prop(r,"IsNew"))});
             }
             auto total=prop(root.get(),"TotalRecordCount");
             if(n && cJSON_IsNumber(total) && start+n<total->valueint){
@@ -109,14 +111,14 @@
             page.hint.clear();page.guide=g;
         });
     }
-    void guideOptions(GuidePtr g){
+    void guideOptions(GuidePtr g,bool search=false){
         auto a=guideAccount(g);
         show("Program guide",g->name+"   ·   "+Guide::label(g->from,g->clock,true));
         auto move=[this,a,g](int64_t from,int offset,bool favorites){
             back();openGuide(a,from,offset,favorites,false,g->stations[g->row].id);
         };
         add("Now","Jump to the current program","",[move,g]{move(guideNow(),g->offset,g->favorites);});
-        add("Search guide","Find a channel or program in this two-hour window","",[this,g]{
+        auto searchWindow=[this,g]{
             prompt("Channel, program or episode",[this,g](string q){
                 show("Guide results",q);
                 auto jump=[this,g](int row,int col){back();back();if(page.guide==g){g->row=row;g->col=col;}};
@@ -132,7 +134,9 @@
                 }
                 if(page.rows.empty())add("No results","Return to the guide options","",[this]{back();});
             });
-        });
+        };
+        add("Search guide","Find a channel or program in this two-hour window","",searchWindow);
+        if(search)searchWindow();
         add(g->favorites?"All channels":"Favorite channels","Filter the lineup","",[move,g]{move(g->from,0,!g->favorites);});
         if(g->offset)add("Previous channels","Previous group","",[move,g]{move(g->from,g->offset-16,g->favorites);});
         if(g->more)add("Next channels","Next group","",[move,g]{move(g->from,g->offset+16,g->favorites);});
@@ -145,20 +149,41 @@
     bool guideInput(uint32_t keys){
         using namespace PadButtons;
         auto g=page.guide;
-        if(!g || g->stations.empty() || (keys&Circle))return false;
+        if(!g || g->stations.empty())return false;
+        if(keys&Circle){
+            if(g->control<0)return false;
+            g->control=-1;return true;
+        }
         auto& ch=g->stations[g->row];
         auto a=guideAccount(g);
         auto move=[this,g,a,&ch](int delta,int offset){
             auto from=std::clamp<int64_t>(g->from+delta,guideNow(),guideNow()+86400*7);
             if(from!=g->from || offset!=g->offset)openGuide(a,from,offset,g->favorites,false,ch.id);
         };
-        if(keys&Options){guideOptions(g);return true;}
+        if(keys&Options){g->control=-1;guideOptions(g);return true;}
+        if(g->control>=0){
+            auto& focus=g->control;
+            bool tools=focus>=3;
+            if(keys&Down){focus=tools?0:-1;return true;}
+            if(keys&Up){if(!tools)focus=3;return true;}
+            if(keys&Left){focus=std::max(tools?3:0,focus-1);return true;}
+            if(keys&Right){focus=std::min(tools?9:2,focus+1);return true;}
+            if(tools && (keys&Cross)){
+                int tab=std::exchange(focus,-1);
+                if(tab==4)tvList(a,TvList::Now,"On now");
+                else if(tab==5)tvList(a,TvList::Recordings,"Recordings");
+                else if(tab==6)tvList(a,TvList::Entertainment,"Movies and shows");
+                else if(tab==7)tvList(a,TvList::Sports,"Sports");
+                else if(tab==8 || tab==9)guideOptions(g,tab==8);
+                return true;
+            }
+        }
         if(keys&Triangle){move(int(guideNow()-g->from),g->offset);return true;}
         if(keys&(L1|R1)){move((keys&L1)?-Guide::span:Guide::span,g->offset);return true;}
         if(keys&(L2|R2)){move((keys&L2)?-86400:86400,g->offset);return true;}
         if(keys&(Up|Down)){
             int next=g->row+((keys&Up)?-1:1);
-            if(next<0){if(g->offset)move(0,g->offset-16);return true;}
+            if(next<0){g->control=0;return true;}
             if(size_t(next)>=g->stations.size()){if(g->more)move(0,g->offset+16);return true;}
             int64_t anchor=g->col<0?g->from:std::max(g->from,ch.shows[g->col].start);
             g->row=next;if(g->col>=0)g->nearest(anchor);
@@ -176,6 +201,17 @@
             if(!selected)for(auto& on:ch.shows)if(on.start<=now && on.end>now){selected=&on;break;}
             Guide::Program empty;
             const auto& v=selected?*selected:empty;
+            int action=std::exchange(g->control,-1);
+            if(action==1){
+                if(v.id.empty()){g->notice="No program available to record.";return true;}
+                if(!v.timer.empty())tvCancel(a,v.timer,v.title,false);
+                else tvRecord(a,ch.id,v.id,v.title,false);
+                return true;
+            }
+            if(action==0 && !future){
+                tvProgram(a,ch.id,ch.name,v.title,v.id,v.timer,v.series,v.info,v.rating,v.repeat,true,true);
+                return true;
+            }
             tvProgram(a,ch.id,ch.name,v.title,v.id,v.timer,v.series,v.info,v.rating,v.repeat,!future);
             if(selected)page.hint=ch.name+"   "+Guide::label(v.start,g->clock)+" – "+Guide::label(v.end,g->clock)+"   "+v.episode;
         }

@@ -123,6 +123,19 @@ int main(void){
     assert(library[0].is_folder && !strcmp(library[0].id,"plzcollection:@first:145"));
     assert(library[1].is_folder && !strcmp(library[1].id,"plzplaylist:@first:367"));
     assert(library[2].is_folder && !strcmp(library[2].id,"plzgenre:@first:12"));
+    // A self-closing record must not acquire metadata from the next item.
+    const char *mixed="<MediaContainer><Directory type=\"show\" ratingKey=\"901\" title=\"Series\" "
+        "leafCount=\"7\" viewedLeafCount=\"3\"/>"
+        "<Video type=\"movie\" ratingKey=\"902\" title=\"Film\">"
+        "<Media height=\"1080\"/><Media height=\"2160\"><Part key=\"part\"/></Media>"
+        "<Image type=\"clearLogo\" url=\"/library/metadata/902/clearLogo/4\"/></Video>"
+        "<Video type=\"movie\" ratingKey=\"903\" title=\"Other\">"
+        "<Image type=\"clearLogo\" url=\"https://other.example/foreign.png\"/></Video></MediaContainer>";
+    evo_provider_item_t posters[3];
+    assert(plex_parse_xml_media(mixed,strlen(mixed),0,posters,3)==3);
+    assert(!posters[0].plz_height && !*posters[0].plz_logo && posters[0].plz_remaining==4);
+    assert(posters[1].plz_height==2160 && !strcmp(posters[1].plz_logo,"/library/metadata/902/clearLogo/4"));
+    assert(!*posters[2].plz_logo && !posters[2].plz_height);
     const char *ep="<Video type=\"episode\" grandparentTitle=\"City Limits\" title=\"Opening night\" "
         "ratingKey=\"67\" duration=\"1800000\" index=\"3\" parentIndex=\"0\"/>";
     evo_provider_item_t special;

@@ -54,7 +54,7 @@ In Settings → Settings backup export `pleazyng-settings.json` to USB. Change H
 
 Never attach a room code, pairing code, password, token, playlist URL or account file to an issue.
 
-For Help → Problem report, verify the phone link on the same network while Pleazyng remains open. Save the current report and, after one relaunch, the previous-run report. Confirm the files land on the USB stick when mounted or in Pleazyng storage otherwise, contain credential-redacted logs, and exclude network-share passwords. Disable the phone link by disconnecting the network or making the log server unavailable; the local save actions must remain visible. The phone page may draft a public issue, but it must not submit or attach a report without an explicit user action.
+For Help → Report a problem, verify the phone link on the same network while Pleazyng remains open. Save the current report and, after one relaunch, the previous-run report. Confirm the files land on the USB stick when mounted or in Pleazyng storage otherwise, contain credential-redacted logs, and exclude network-share passwords. Disable the phone link by disconnecting the network or making the log server unavailable; the local save actions must remain visible. The phone page may draft a public issue, but it must not submit or attach a report without an explicit user action.
 
 The normal controller suite simulates account responses. It exercises the app HTTPS client against a loopback server for Plex pairing, sign-out, DVR HTTP methods and private byte ranges. Set `PLEAZYNG_LIVE_PLEX=1` when running it on a host with libcurl development headers to request a real anonymous Plex code. It checks for four characters, polls once and cancels locally without displaying the code. Use `PLEAZYNG_LIVE_PLEX=native` on a host with direct internet access to exercise the generated provider, app HTTPS worker and packaged certificate bundle together. This mode requires direct HTTPS to plex.tv. The libcurl mode uses the host proxy settings. Console networking, display and account approval still need step 1.
 
@@ -76,7 +76,7 @@ The normal controller suite simulates account responses. It exercises the app HT
 
 ## Companion remote
 
-1. In Settings → Remote and buttons → Companion remote, choose the same account as the phone. Use a private IPv4 network. Test Plex Home, direct Plex, Jellyfin and Emby separately. Check discovery and manual connection to the displayed address and port. Enter the eight groups of four hexadecimal digits. Confirm that connecting hides the code, Circle hides it early and it disappears after two minutes. The pairing itself lasts until forgotten or replaced.
+1. In Settings → Remote and buttons → Change what a button does → Companion remote, choose the same account as the phone. Use a private IPv4 network. Test Plex Home, direct Plex, Jellyfin and Emby separately. Check discovery and manual connection to the displayed address and port. Enter the eight groups of four hexadecimal digits. Confirm that connecting hides the code, Circle hides it early and it disappears after two minutes. The pairing itself lasts until forgotten or replaced.
 2. Check arrows, Select, Back, context actions, section changes and a text search. The console keyboard, PIN entry, connector approval, pairing controls and game input remain local. Try a second phone while the first controls the console. Confirm that only one controller can connect.
 3. Check play, pause, seek limits, intro and credits markers, track menus, stream quality, previous and next songs, volume, mute and stop. Verify that a live source ignores seeks, room controls respect the host policy and bitstream audio remains untouched.
 4. Stop receiving and enable the same source. Confirm the remembered phone reconnects. Forget the pairing and confirm the old phone needs a new code. Switch profiles, sign out and restart separately. Confirm the listener closes, no code appears in saved history or logs, and the receiver stays off on cold launch. Check Wi-Fi loss, recovery and a LAN with broadcast blocked.
@@ -163,6 +163,7 @@ changed pixels across RGBA and measures the mean absolute RGB channel error
 as a fraction of full scale. Each capture has a separate RGB difference image.
 For coverage of the profile settings, album and queued download renderers,
 pass `--panels`. This also needs the deployed icons in the prepared player.
+Use `--guide` to render the Live TV lineup with the Flutter test clock and schedule.
 Pass `--onboarding` to include Welcome, three Plex sign-in states,
 server discovery and selection, Jellyfin
 Quick Connect, profile selection and two PIN states. The QR data and codes
@@ -174,7 +175,7 @@ PS5_TV_FRAME_DIR="$out" bash ps5/tests/controller.sh "$player"
 ```
 
 Use a fresh output directory. The controller runs in a temporary profile.
-This covers 34 states, including Video and HDR, Sound output and Subtitle
+This covers 35 states, including Video and HDR, Sound output and Subtitle
 style. The renderer reads deployed assets and test inputs. Reference images
 are opened only after rendering for comparison and review. Open the generated
 `review.html` to inspect side-by-side frames, a draggable overlay, RGB

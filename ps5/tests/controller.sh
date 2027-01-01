@@ -209,7 +209,7 @@ mkdir -p "$tmp/native-settings"
 (cd "$tmp/native-settings" && "$tmp/controller" settings-panels)
 if [[ -n "${PS5_TV_FRAME_DIR:-}" ]]; then
     python3 -B ps5/tests/music_frames.py "$player" "$PS5_TV_FRAME_DIR" \
-        --panels --onboarding --settings-controller "$tmp/controller" --review "$PS5_TV_FRAME_DIR/review.html"
+        --panels --onboarding --guide --settings-controller "$tmp/controller" --review "$PS5_TV_FRAME_DIR/review.html"
 fi
 music_peer="$(realpath ps5/tests/companion.py)"
 for backend in music-peer emby-peer plex-peer; do

@@ -19,6 +19,16 @@ from prepare_openagc_game_app import prepare as prepare_openagc_game_app
 
 
 class Package(unittest.TestCase):
+    def test_settings_icons_follow_flutter_categories(self):
+        from ps5 import glyphs
+        import re
+
+        root = Path(__file__).resolve().parents[2]
+        source = (root / "ps5/native/settings_draw.hpp").read_text()
+        icons = source.split("icons[]={", 1)[1].split("};", 1)[0]
+        self.assertEqual(re.findall(r'"ng_(\w+)"', icons), glyphs.settings_icons())
+
+
     def test_openagc_vm_lock_is_installed_linked_and_serializes_callers(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "openagc"

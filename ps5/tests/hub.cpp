@@ -2062,7 +2062,7 @@ static void companionChecks(){
         assert(row!=h.page.rows.end());h.page.pos=int(row-h.page.rows.begin());h.input(evo::PadButtons::Cross);
     };
     assert(!h.companion.enabled());
-    h.settingsMenu();click("Remote and buttons");click("Companion remote");click("Plex Home");
+    h.settingsMenu();click("Remote and buttons");click("Change what a button does");click("Companion remote");click("Plex Home");
     assert(verb=="GET" && url=="https://clients.plex.tv/api/v2/home/users" && header=="X-Plex-Token: cloud");
     reply(R"({"id":1,"users":[{"uuid":"guest"}]})");
     assert(!h.companion.enabled());
@@ -2324,6 +2324,7 @@ int main(int argc,char** argv){
         original.catalogList=true;original.libraryDensity=5;original.textSize=2;
         original.reduceTransparency=true;original.reduceMotion=true;original.strongFocus=true;
         original.homeClock=false;original.clockFormat=2;original.posterBadges=false;
+        original.titleLogos=false;original.qualityBadges=false;original.unwatchedCounts=false;
         original.directHeight=1440;original.directFps=120;original.directHevc=false;
         original.steps={90,20,1};
         original.video={12000,0,true};
@@ -2358,6 +2359,7 @@ int main(int argc,char** argv){
                restored.appLanguage=="fr-CA" &&
                restored.reduceTransparency && restored.reduceMotion && restored.strongFocus &&
                !restored.homeClock && restored.clockFormat==2 && !restored.posterBadges &&
+               !restored.titleLogos && !restored.qualityBadges && !restored.unwatchedCounts &&
                restored.directHeight==1440 && restored.directFps==120 && !restored.directHevc &&
                !restored.keepPictures && !restored.autoFel && !restored.groupByServer &&
                !restored.rotateHome && restored.startup=="libraries" &&
@@ -2783,6 +2785,18 @@ int main(int argc,char** argv){
         reply("{\"TotalRecordCount\":4,\"Items\":["+world+","+current+"]}");
         auto grid=h.page.guide;
         assert(grid && grid->stations.size()==2 && grid->stations[0].shows.size()==2 && grid->col==0);
+        h.input(PadButtons::Up);assert(grid->control==0);
+        ProviderHostScreen::promoted.clear();
+        h.input(PadButtons::Cross);assert(ProviderHostScreen::promoted==base+"tv:239" && grid->control<0);
+        h.input(PadButtons::Up);h.input(PadButtons::Up);h.input(PadButtons::Right);
+        assert(grid->control==4);h.input(PadButtons::Cross);
+        assert(url.find("IsAiring=true")!=std::string::npos);reply(R"({"Items":[]})");h.back();
+        assert(h.page.guide==grid && grid->control<0);
+        h.input(PadButtons::Up);h.input(PadButtons::Up);
+        for(int i=0;i<5;++i)h.input(PadButtons::Right);
+        h.input(PadButtons::Cross);assert(kb);enter("Curr");click("Current");
+        assert(h.page.guide==grid && grid->col==0);
+        h.input(PadButtons::Up);h.input(PadButtons::Circle);assert(grid->control<0);
         h.input(PadButtons::Right);h.input(PadButtons::Cross);
         assert(h.page.title=="Later" && std::none_of(h.page.rows.begin(),h.page.rows.end(),[](auto& r){return r.label=="Watch channel";}));
         h.back();assert(h.page.guide==grid && grid->col==1);
@@ -3046,7 +3060,7 @@ int main(int argc,char** argv){
     h.input(PadButtons::Up);h.input(PadButtons::Cross);assert(kb);enter("Reduce mot");
     click("Reduce motion");
     assert(h.page.title=="Appearance" && h.page.rows[h.page.pos].label=="Reduce motion");
-    assert(h.panelView(settingsView) && !settingsView.settings && settingsView.rows[h.page.pos].toggle==0);
+    assert(h.panelView(settingsView) && !settingsView.settings && settingsView.rows.at(h.page.pos-settingsView.first).toggle==0);
     h.input(PadButtons::Left);assert(h.page.route==plz::Route::Settings && h.page.rows[h.page.pos].label=="Appearance");
     click("Appearance");click("Poster size");click("Comfortable");
     assert(h.page.title=="Appearance" && h.appearance.density==5);
@@ -3060,8 +3074,10 @@ int main(int argc,char** argv){
     assert(plztv::formatClock(clockSample,plztv::ClockFormat::TwentyFourHour)=="13:05");
     auto systemClock=plztv::formatClock(clockSample,plztv::ClockFormat::System);
     assert(systemClock=="01:05 PM" || systemClock=="13:05");
-    click("Reduce motion");click("Reduce transparency");click("Show clock");click("Poster badges");
+    click("Reduce motion");click("Reduce transparency");click("Show clock");click("Show watched indicators");
+    click("Title logos");click("Quality badges on posters");click("Show unwatched count");
     {plz::Hub restored;restored.load();auto a=restored.appearance;
+        assert(!a.logos && !a.quality && !a.counts);
         assert(a.density==5 && a.still && a.solid && !a.clock && !a.badges &&
                a.clockFormat==plztv::ClockFormat::TwelveHour);}
     click("Restore appearance");assert(h.appearance.density==3 && h.appearance.textSize==0 && !h.appearance.still &&
@@ -3129,7 +3145,14 @@ int main(int argc,char** argv){
     click("Stronger focus outline");assert(h.appearance.strongFocus!=priorFocus);
     click("Stronger focus outline");assert(h.appearance.strongFocus==priorFocus);
     click("Clock");click("System");assert(h.page.route==plz::Route::Locale);
-    h.back();click("Remote and buttons");click("Home shortcuts");
+    click("Advanced");click("Show clock");assert(!h.appearance.clock);
+    click("Show clock");assert(h.appearance.clock);h.back();
+    h.back();click("Live TV");assert(h.page.rows.size()==3);
+    click("Channel order");click("Name A to Z");
+    assert(h.tvChannelSort()=="&SortBy=SortName&SortOrder=Ascending");
+    {plz::Hub restored;restored.load();assert(restored.tvChannelOrder==1);}
+    click("Channel order");click("Server order");assert(h.tvChannelSort().empty());
+    h.back();click("Remote and buttons");assert(h.page.rows.size()==2);click("Change what a button does");
     click("Search");click("Options");click("Cancel");assert(h.homeKeys=="0123");
     click("Options");click("Swap");assert(h.homeKeys=="1023");
     {plz::Hub restored;restored.start();restored.update();assert(restored.homeKeys=="1023");
@@ -3165,10 +3188,13 @@ int main(int argc,char** argv){
                                               restored.appearance.textScale()==1.4f);}
     h.back();assert(h.page.title=="Appearance");h.back();assert(h.page.title=="Settings");
     click("Help");
-    assert(h.page.title=="Help" && h.page.rows.size()==8);
+    assert(h.page.title=="Help" && h.page.rows.front().label=="Test my connection");
+    click("Test my connection");assert(!callback);h.back();
+    click("Controls and shortcuts");
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Multiview";}));
+    h.back();
     assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Activity log";}));
-    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Problem report";}));
+    assert(std::any_of(h.page.rows.begin(),h.page.rows.end(),[](const auto& row){return row.label=="Report a problem";}));
     {
         plz::Hub report;
         report.problemReport();

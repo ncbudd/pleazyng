@@ -22,8 +22,8 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
     text(f.semibold,v.heading,pane,61,28,right-pane-(v.clock.empty()?0:220),white);
     text(f.semibold,v.clock,1920-plztv::contentRightInset,66,20.8f,205,white,Align::right);
     static constexpr const char* icons[]={
-        "keyboard","listener","hard_drive_download","monitor_play","captions","rows_2","palette","gamepad",
-        "radio","download","link","armchair","languages","activity","settings","lightbulb","about_support"
+        "ng_search","ng_users","ng_server","ng_play","ng_sub","ng_grid","ng_pic","ng_remote",
+        "ng_live","ng_download","ng_link","ng_lock","ng_globe","ng_bell","ng_wrench","ng_help","ng_info"
     };
     int current=0;
     for(size_t i=0;i<v.sections.size();i++)if(v.sections[i].selected)current=int(i);
@@ -123,6 +123,7 @@ static void pleazyngSettings(DrawList& list,const ui::Fonts& f,const plztv::Pane
                 float width=std::clamp(f.semibold.measure(label,20.8f)+38.f,120.f,210.f);
                 Rect option{at-width,cy-21.f*factor,width,42.f*factor};
                 bool chosen=label==r.badge;
+                if(index==5 && (label=="12-hour" || label=="24-hour"))label[2]=' ';
                 if(chosen)list.rounded_rect(option,option.h/2, color.with_alpha(.14f));
                 text(chosen?f.semibold:f.regular,label,option.cx(),cy+8*factor,20.8f,width-16,color,Align::center);
                 at-=width+6;

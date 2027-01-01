@@ -12,7 +12,7 @@
             base=addr;user=uid;auth=field;return true;
         }
     };
-    enum class TvList {Channels,Favorites,Now,Guide,Sports,Recordings,Timers,Series};
+    enum class TvList {Channels,Favorites,Now,Guide,Sports,Recordings,Timers,Series,Entertainment};
     static string tvId(cJSON* obj,const char* key="Id"){
         string id=safeId(str(obj,key));
         return id.size()<=120?id:"";
@@ -87,6 +87,38 @@
             folder(downloadsRoot(),false,true);
         });
     }
+    // Let the server order the full lineup before slicing into channel and
+    // guide pages. A per-page sort would repeat or omit channels at a boundary.
+    int tvChannelOrder=0;
+    string tvChannelSort()const{
+        if(!tvChannelOrder)return {};
+        return string("&SortBy=SortName&SortOrder=")+(tvChannelOrder==1?"Ascending":"Descending");
+    }
+    void liveSettings(){
+        show("Live TV and DVR","Manage your channels and sources");
+        add("Sources","","",[this]{liveSources();});
+        add("Channels","","",[this]{
+            show("Channels","Choose a source to tune in, manage locks or record a program");
+            for(string id:{"jellyfin","emby"}){
+                TvAccount account{id,{},{}};
+                string auth;
+                if(account.read(auth))add(account.name(),"","",[this,account]{tvList(account,TvList::Channels,"Channels");});
+            }
+            add("IPTV","Open playlists and guide","",[this]{openSource("iptv");});
+            add("Xtream","Open live channels","",[this]{openSource("xtream");});
+            add("Sources","Connect another source","",[this]{liveSources();});
+        });
+        add("Channel order","","",[this]{
+            show("Channel order","Order Jellyfin and Emby channels, favorites and guide pages");
+            static const char* labels[]={"Server order","Name A to Z","Name Z to A"};
+            for(int i=0;i<3;++i)add(labels[i],"",tvChannelOrder==i?"Selected":"",[this,i]{
+                int old=tvChannelOrder;tvChannelOrder=i;
+                if(!save()){tvChannelOrder=old;page.hint="Could not save channel order.";return;}
+                back();
+            });
+            page.pos=tvChannelOrder;
+        });
+    }
     void liveSources(){
         show("Live TV","Choose a source to browse channels and schedules",true,Route::LiveSources);
         add("IPTV","M3U playlists and XMLTV guide","",[this]{openSource("iptv");});
@@ -141,11 +173,12 @@
                     kind==TvList::Series?"SeriesTimers":"Programs";
         if(!timers){
             path+="?UserId="+a.user+"&StartIndex="+std::to_string(offset)+"&Limit=50";
-            if(channels)path+="&AddCurrentProgram=true";
+            if(channels)path+="&AddCurrentProgram=true"+tvChannelSort();
             if(kind==TvList::Favorites)path+="&IsFavorite=true";
             if(!channels && !recorded){
                 path+=kind==TvList::Now?"&IsAiring=true":"&HasAired=false";
                 if(kind==TvList::Sports)path+="&IsSports=true";
+                if(kind==TvList::Entertainment)path+="&IsSports=false&IsNews=false";
                 if(!channel.empty())path+="&ChannelIds="+channel;
                 path+="&SortBy=StartDate&SortOrder=Ascending";
             }
@@ -213,19 +246,21 @@
         });
     }
     void tvProgram(TvAccount a,string ch,string station,string title,string pid,string timer,string series,
-                   string info,string rating,bool repeat,bool airing=true){
+                   string info,string rating,bool repeat,bool airing=true,bool tune=false){
         auto t=std::make_shared<TitleItem>();
         t->provider=a.id;t->name=a.name();t->id="tv:"+ch;t->live=true;
         t->video=true;t->rating=std::move(rating);
         t->title=station.empty()?title:station;
         string ref=pickRef(t);
-        show(title.empty()?t->title:title,t->title+"  /  "+a.name());
-        if(airing)add("Watch channel","Tune in live",parentalChannelLocked(ref)?"Locked":"",[this,ref,t]{
+        auto watch=[this,ref,t]{
             parentalAuthorize(true,t->rating,[this,ref,t]{
                 if(!ProviderHostScreen::launchRecent(ref.c_str(),t->title.c_str(),0))
                     page.hint="Could not tune this channel";
             },ref);
-        });
+        };
+        if(tune && airing){watch();return;}
+        show(title.empty()?t->title:title,t->title+"  /  "+a.name());
+        if(airing)add("Watch channel","Tune in live",parentalChannelLocked(ref)?"Locked":"",watch);
         const bool locked=parentalChannelLocked(ref);
         const string lockAction=locked?"Unlock channel":"Lock channel";
         add(lockAction,locked?"Remove this channel lock":"Require a PIN before tuning this channel",

@@ -124,7 +124,7 @@ def source_bundle(tree, target):
                      "assets/motion_models/desktop/D_unet_s_nomv_1080p.onnx", "assets/motion_models/manifest.json",
                      "assets/licenses/ANVIL_MIT_LICENSE.txt", "lib/ng/tv/theme/ng_obsidian.dart", "lib/ng/tv/theme/ng_tokens.dart", "lib/navigation/navigation_tabs.dart", "lib/ng/tv/shell/ng_rail_entries.dart",
                      "lib/ng/tv/player/ng_player_more.dart", "lib/ng/tv/kit/ng_kit_theme.dart",
-                     "lib/ng/tv/kit/ng_tab_settle.dart", "lib/ng/tv/widgets/ng_surfaces.dart",
+                     "lib/ng/tv/kit/ng_glyph_data.dart", "lib/ng/tv/kit/ng_tab_settle.dart", "lib/ng/tv/widgets/ng_surfaces.dart",
                      "lib/ng/tv/library/ng_library_view.dart", "lib/ng/tv/livetv/ng_livetv_guide.dart", "lib/ng/tv/settings/ng_settings.dart", "assets/pleazyng.png", "assets/branding/pleazyng-wordmark-dark.png", "LICENSE", "PRIVACY.md", "pubspec.yaml"):
             tar.add(ROOT / file, "pleazyng/" + file, recursive=False)
         app=tree / "projects/evoplayer"
