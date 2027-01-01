@@ -133,6 +133,12 @@ jobs:
           verify-signature: true
           force-download: true
 
+      - name: Set up the private-network Go toolchain for Linux native assets
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: native/private_network/go.mod
+          cache: false
+
       - name: Build same-source Linux desktop debug app
         shell: bash
         env:

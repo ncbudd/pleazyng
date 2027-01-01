@@ -71,6 +71,22 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertEqual(build["env"], {"GH_TOKEN": "${{ github.token }}"})
         self.assertNotIn("GH_TOKEN", self.workflow.get("env", {}))
 
+    def test_private_network_go_toolchain_is_ready_before_flutter_build_hooks(self):
+        go_setup = next(
+            step
+            for step in self.steps
+            if step.get("name") == "Set up the private-network Go toolchain for Linux native assets"
+        )
+        build = next(step for step in self.steps if step.get("name") == "Build same-source Linux desktop debug app")
+
+        self.assertEqual(
+            go_setup["uses"],
+            "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5",
+        )
+        self.assertEqual(go_setup["with"]["go-version-file"], "native/private_network/go.mod")
+        self.assertEqual(go_setup["with"]["cache"], "false")
+        self.assertLess(self.steps.index(go_setup), self.steps.index(build))
+
     def test_pinned_visualizer_runtime_is_built_before_flutter(self):
         runtime = next(i for i, step in enumerate(self.steps) if step.get("name") == "Build the pinned Linux MilkRust runtime")
         build = next(i for i, step in enumerate(self.steps) if step.get("name") == "Build same-source Linux desktop debug app")
