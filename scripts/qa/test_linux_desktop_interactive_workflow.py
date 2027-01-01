@@ -71,26 +71,35 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertEqual(build["env"], {"GH_TOKEN": "${{ github.token }}"})
         self.assertNotIn("GH_TOKEN", self.workflow.get("env", {}))
 
-    def test_seeded_jellyfin_fixture_provisions_and_uses_docker_in_the_guest(self):
+    def test_pinned_jellyfin_fixture_provisions_docker_and_checks_container_identity(self):
         docker_setup = next(
             i for i, step in enumerate(self.steps)
-            if step.get("name") == "Prepare Docker for the seeded Jellyfin UI fixture"
+            if step.get("name") == "Prepare Docker for the pinned Jellyfin UI fixture"
         )
-        fixture_build = next(i for i, step in enumerate(self.steps) if step.get("name") == "Build the seeded Jellyfin UI fixture")
-        fixture_start = next(i for i, step in enumerate(self.steps) if step.get("name") == "Start Jellyfin and wait for the seeded server")
-        fixture_logs = next(i for i, step in enumerate(self.steps) if step.get("name") == "Capture Jellyfin diagnostics")
-        fixture_cleanup = next(i for i, step in enumerate(self.steps) if step.get("name") == "Remove the task-owned Jellyfin container")
+        fixture = next(
+            i for i, step in enumerate(self.steps)
+            if step.get("name") == "Prepare the pinned Jellyfin container and media fixture"
+        )
+        launch = next(
+            step for step in self.steps
+            if step.get("name") == "Launch Jellyfin and interact with Pleazyng under Xvfb"
+        )
 
-        self.assertLess(docker_setup, fixture_build)
-        self.assertLess(fixture_build, fixture_start)
+        self.assertLess(docker_setup, fixture)
         self.assertIn("sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 docker.io", self.steps[docker_setup]["run"])
         self.assertIn("sudo systemctl start docker", self.steps[docker_setup]["run"])
         self.assertIn("sudo docker info", self.steps[docker_setup]["run"])
-        self.assertIn("sudo docker build", self.steps[fixture_build]["run"])
-        self.assertIn("sudo docker run", self.steps[fixture_start]["run"])
-        self.assertIn("sudo docker logs", self.steps[fixture_start]["run"])
-        self.assertIn("sudo docker logs", self.steps[fixture_logs]["run"])
-        self.assertIn("sudo docker rm", self.steps[fixture_cleanup]["run"])
+        self.assertIn("sudo docker pull --platform", self.steps[fixture]["run"])
+        self.assertIn("@sha256:${jellyfin_digest}", self.steps[fixture]["run"])
+        self.assertIn("sudo docker image inspect", self.steps[fixture]["run"])
+        self.assertIn('[[ "$actual_platform" == "$expected_platform" ]]', self.steps[fixture]["run"])
+        self.assertIn('[[ "$version" == "10.11.11" ]]', self.steps[fixture]["run"])
+        self.assertIn("sudo docker run --detach", launch["run"])
+        self.assertIn('--volume "$media_root:/media:ro"', launch["run"])
+        self.assertIn("--media-root /media", launch["run"])
+        self.assertIn("sudo docker logs", launch["run"])
+        self.assertIn("sudo docker stop", launch["run"])
+        self.assertIn("sudo docker rm", launch["run"])
 
     def test_private_network_go_toolchain_is_ready_before_flutter_build_hooks(self):
         go_setup = next(
@@ -122,7 +131,7 @@ class LinuxDesktopInteractiveWorkflowTests(unittest.TestCase):
         self.assertIn('mkdir -p "$RUNNER_TEMP/pleazyng-linux-ui"', self.steps[identity]["run"])
 
     def test_actual_app_is_launched_under_xvfb_with_loopback_fixture(self):
-        ui = next(step for step in self.steps if step.get("name") == "Launch and interact with Pleazyng under Xvfb")
+        ui = next(step for step in self.steps if step.get("name") == "Launch Jellyfin and interact with Pleazyng under Xvfb")
         self.assertIn("dbus-run-session -- bash", ui["run"])
         self.assertIn("--jellyfin-url http://127.0.0.1:8096", ui["run"])
         self.assertIn("scripts/qa/linux_desktop_interactive_qa.py", ui["run"])
