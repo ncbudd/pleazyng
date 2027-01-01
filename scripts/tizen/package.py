@@ -830,6 +830,32 @@ def resign(args):
     print(result)
 
 
+def development_certificate_command(cli, name, password, output_directory):
+    """Build a non-interactive self-signed certificate request for a tester."""
+    return [
+        str(cli), 'certificate', '-a', name, '-p', password,
+        '-c', 'CA', '-s', 'Saskatchewan', '-ct', 'Regina',
+        '-o', 'PleazyNG', '-u', 'Tester', '-n', 'Pleazyng development handoff',
+        '-e', 'tester-build@example.invalid', '-f', 'author', '--', str(output_directory),
+    ]
+
+
+def safe_tool_diagnostics(result, *redact):
+    """Return bounded CLI output without exposing generated credentials or paths."""
+    chunks = []
+    for value in (getattr(result, 'stdout', None), getattr(result, 'stderr', None)):
+        if isinstance(value, bytes):
+            value = value.decode('utf-8', errors='replace')
+        if isinstance(value, str) and value:
+            chunks.append(value)
+    text = '\n'.join(chunks)
+    for secret in sorted((value for value in redact if value), key=len, reverse=True):
+        text = text.replace(secret, '[redacted]')
+    text = ''.join(char for char in text if char in '\n\t' or ord(char) >= 32 and ord(char) != 127)
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return '\n'.join(lines[-20:])[:1800] or 'The SDK returned no diagnostic output.'
+
+
 def tester_profile(args):
     """Create a local development profile, without Samsung credentials or DUIDs."""
     sdk = Path(args.sdk_root).resolve(strict=True)
@@ -848,10 +874,15 @@ def tester_profile(args):
         cli = cli.with_suffix('.bat')
     # The CLI logs its arguments locally. Never upload SDK logs or this private
     # directory; these credentials are disposable and are not Samsung keys.
-    result = subprocess.run([str(cli), 'certificate', '-a', args.name, '-n', 'Pleazyng development handoff',
-        '-f', 'author', '-p', password, '--', str(private)], capture_output=True)
+    result = subprocess.run(
+        development_certificate_command(cli, args.name, password, private),
+        capture_output=True,
+    )
     if result.returncode:
-        raise ValueError('Development certificate creation failed; inspect local SDK logs')
+        details = safe_tool_diagnostics(result, password, str(private), str(cli), str(sdk))
+        raise ValueError(
+            f'Development certificate creation failed (exit {result.returncode}): {details}'
+        )
     certificate = private / 'author.p12'
     certificate.chmod(0o600)
     # SDK 10 ships an i386 secret-tool that cannot run on every headless x64

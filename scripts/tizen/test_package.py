@@ -23,6 +23,33 @@ def elf(arch='arm'):
 
 
 class PackageTest(unittest.TestCase):
+    def test_development_certificate_is_noninteractive_and_has_complete_identity(self):
+        command = package.development_certificate_command(
+            Path('/sdk/tools/ide/bin/tizen'), 'Pleazyng-Tester', 'task-secret', Path('/tmp/private'),
+        )
+        self.assertEqual(command[1], 'certificate')
+        for option, value in (
+            ('-a', 'Pleazyng-Tester'), ('-p', 'task-secret'), ('-c', 'CA'),
+            ('-s', 'Saskatchewan'), ('-ct', 'Regina'), ('-o', 'PleazyNG'),
+            ('-u', 'Tester'), ('-n', 'Pleazyng development handoff'),
+            ('-e', 'tester-build@example.invalid'), ('-f', 'author'),
+        ):
+            with self.subTest(option=option):
+                self.assertEqual(command[command.index(option) + 1], value)
+        self.assertEqual(command[-2:], ['--', '/tmp/private'])
+
+    def test_tizen_cli_failure_details_redact_generated_secret_and_private_path(self):
+        password = 'ephemeral-test-password'
+        private = '/runner/private/development-certificate'
+        result = SimpleNamespace(
+            stdout=f'Using {private}'.encode(),
+            stderr=f'certificate rejected {password} at {private}'.encode(),
+        )
+        details = package.safe_tool_diagnostics(result, password, private)
+        self.assertIn('certificate rejected [redacted] at [redacted]', details)
+        self.assertNotIn(password, details)
+        self.assertNotIn(private, details)
+
     def test_arm_moonlight_disables_opus_neon_intrinsics(self):
         arm = package.moonlight_cmake_options('arm', Path('/sdk/arm-toolchain.cmake'))
         x64 = package.moonlight_cmake_options('x64', Path('/sdk/x64-toolchain.cmake'))
