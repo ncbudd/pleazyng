@@ -412,7 +412,7 @@
         transferCovers.swap(visibleCovers);
     }
     bool panelView(plztv::Panel& out){
-        if(!visible || busy || game.live() || pairing.provider || sensitive || !privatePairCode.empty() ||
+        if(!visible || busy || game.live() || pairing.provider || shelfPair.active() || sensitive || !privatePairCode.empty() ||
            page.details || page.homeFeed || hasGallery() || rail() || page.route==Route::Report ||
            (reading && !toolsOpen) || mosaic.active)return false;
         out={};

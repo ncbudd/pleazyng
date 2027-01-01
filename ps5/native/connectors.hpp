@@ -14,9 +14,12 @@
         if(client.empty() || code.size()!=4)return {};
         string url="https://app.plex.tv/auth#?clientID="+encode(client)+"&code="+encode(code)+
                    "&context%5Bdevice%5D%5Bproduct%5D=Pleazyng";
-        uint8_t temp[qrcodegen_BUFFER_LEN_FOR_VERSION(10)],bits[qrcodegen_BUFFER_LEN_FOR_VERSION(10)];
+        return loginQr(url,10);
+    }
+    static std::shared_ptr<const plztv::LinkView::Qr> loginQr(const string& url,int maxVersion=25){
+        uint8_t temp[qrcodegen_BUFFER_LEN_FOR_VERSION(25)],bits[qrcodegen_BUFFER_LEN_FOR_VERSION(25)];
         if(!qrcodegen_encodeText(url.c_str(),temp,bits,qrcodegen_Ecc_LOW,
-                                 qrcodegen_VERSION_MIN,10,qrcodegen_Mask_AUTO,false))return {};
+                                 qrcodegen_VERSION_MIN,maxVersion,qrcodegen_Mask_AUTO,false))return {};
         auto qr=std::make_shared<plztv::LinkView::Qr>();
         qr->size=qrcodegen_getSize(bits);
         for(int y=0;y<qr->size;y++)for(int x=0;x<qr->size;){
@@ -38,6 +41,12 @@
                 v.notice=page.hint;
                 for(auto& row:page.rows)v.servers.push_back({row.label,row.detail,row.kind=="Action"});
             }
+            return true;
+        }
+        if(visible && shelfPair.active() && shelfPair.screen==generation){
+            v.service=shelfName(shelfPair.kind);v.qr=shelfPair.qr;v.code=shelfPair.display;
+            v.instructions=page.hint;
+            v.seconds=std::max(0,int(std::chrono::ceil<std::chrono::seconds>(shelfPair.expires-HomeClock::now()).count()));
             return true;
         }
         if(busy || !visible)return false;

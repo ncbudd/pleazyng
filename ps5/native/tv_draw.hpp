@@ -35,6 +35,17 @@ static bool pleazyngLink(DrawList &list,const Context &ctx){
     ui::text(list,f.semibold,"PLEAZYNG",960,123,24,p.text_muted,Align::center);
     ui::text(list,f.display,"Connect "+v.service,960,248,68,kWhite,Align::center);
     ui::text(list,f.regular,fit(f.regular,v.instructions,31,1580),960,327,31,p.text_muted,Align::center);
+    if(v.qr){
+        const int scale=std::max(1,452/(v.qr->size+8));
+        const float width=float(scale*(v.qr->size+8)),x=960-width/2,y=370;
+        list.rounded_rect({x,y,width,width},9,kWhite);
+        for(auto run:v.qr->runs)
+            list.rounded_rect({x+(4+run.x)*scale,y+(4+run.y)*scale,float(run.length*scale),float(scale)},0,Color::rgb(0));
+        ui::text(list,f.semibold,v.code,960,910,56,kWhite,Align::center);
+        auto time=std::to_string(v.seconds/60)+":"+(v.seconds%60<10?"0":"")+std::to_string(v.seconds%60);
+        ui::text(list,f.regular,"Time remaining   "+time+"      Circle   Cancel",960,991,28,p.text_muted,Align::center);
+        return true;
+    }
     if(v.companion){
         for(int line=0;line<2;++line){
             std::string text;

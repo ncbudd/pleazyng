@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- PS5 supports phone approval for Simkl, MDBList, MyAnimeList and AniList, including a user-selected relay for AniList. Search and edit service watchlists, update Hardcover reading status and optionally remember renewable sign-ins per profile.
+
 - PS5 profiles can choose the best or last played version of a video, pick a version on the title screen and set separate home and away quality for Plex, Jellyfin and Emby.
 
 - Windows checks now provision a pinned GnuPG verifier before downloading Java and checking its signature, with the pinned installer available from additional official HTTPS mirrors when the primary endpoints are blocked.

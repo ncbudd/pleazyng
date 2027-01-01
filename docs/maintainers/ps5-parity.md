@@ -417,12 +417,17 @@ tests. Keep device-only qualifications in the console acceptance section of
   automated host-renderer evidence, not physical-console qualification.
   The comparison returns a failure on any pixel difference.
 - **Service lists** in Settings and Watchlist sources include Simkl, AniList,
-  MyAnimeList, MDBList and Hardcover. A masked access token opens the list.
-  Simkl also needs its client ID. The first four show saved or planned titles.
-  Hardcover shows books with their reading status. Selecting a title searches
-  the console and connected libraries. These five adapters are read-only.
-  Interactive provider authorization, automatic renewal, edits and scrobbling
-  still differ from Flutter. The tests use simulated service responses.
+  MyAnimeList, MDBList and Hardcover. Simkl and MDBList support device authorization.
+  MyAnimeList uses the first-party code broker with a device-generated PKCE
+  verifier. AniList uses a user-selected HTTPS relay. The manual token path
+  remains available for all five. Renewable tokens rotate in the profile
+  vault only after Remember sign-in. List reads retry once after renewal.
+  Mutations are never automatically replayed. The four video services offer
+  title search, add and remove. Simkl, AniList and MyAnimeList support
+  viewing status updates. Hardcover loads reading statuses from the account
+  and can change or delete an entry. Search shows up to 30 matches. Automatic
+  playback reporting and the complete Flutter catalog still differ. Tests
+  use simulated service responses.
 - **Audio and subtitles** separates language, style, channel, passthrough and
   music preferences. Night mode uses linked gain across the 48 kHz PCM mix
   and skips the bitstream path. Each profile can order up to 12 of the 30 languages

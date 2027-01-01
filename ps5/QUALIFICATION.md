@@ -107,6 +107,13 @@ The normal controller suite simulates account responses. It exercises the app HT
    and check pagination. Verify that Back during a request cannot replace the
    new screen. Repeat from Watchlist sources. Check expiry, profile changes,
    opt-in saved sign-in, forgetting the saved copy and disconnecting.
+   Repeat with device codes for Simkl and MDBList, the MyAnimeList phone
+   handoff and a user-provided AniList relay. Cancel during polling and
+   confirm the code never reappears. Check that renewal after Back stores
+   the new token only for the original profile. Search and add a test title.
+   Change its status on another client before removing it from PS5. Verify
+   the Simkl, MyAnimeList and AniList guards keep changed entries. Test
+   reading status and removal with a disposable Hardcover book entry.
 2. Turn on new episode alerts in Settings → Notifications. Open Home, let
    it finish loading and verify a quiet first scan. Add a new episode of a
    previously seen show that the server also reports as Next Up. Select

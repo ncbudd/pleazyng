@@ -1691,7 +1691,7 @@ static void trackerChecks(){
     Hub h;h.home();
     auto click=[&](const string& name){
         for(const auto& r:h.page.rows)if(r.label==name){auto run=r.choose;run();return;}
-        std::fprintf(stderr,"Missing %s in %s\n",name.c_str(),h.page.title.c_str());assert(false);
+        std::fprintf(stderr,"Missing %s in %s (%s)\n",name.c_str(),h.page.title.c_str(),h.page.hint.c_str());assert(false);
     };
     auto enter=[&](const char* input){assert(kb);kb(input,context);kb=nullptr;h.update();};
     assert(h.vaultReady() && !h.needsCatalogPin());
@@ -1778,6 +1778,125 @@ static void trackerChecks(){
     h.restoreShelves();stale();assert(!callback && h.page.rows.front().label=="A book");
     for(auto& a:h.shelves)assert(a.token.empty() && !a.remember && !a.user);
     assert(!Hub::validShelfAccess(Shelf::Mdb,"a\nb","") && !Hub::validShelfAccess(Shelf::Simkl,"key",""));
+    auto tick=[&](){h.shelfPair.next={};h.shelfTick();assert(callback);};
+    auto start=[&](Shelf k){
+        h.watchSources();click(Hub::shelfName(k));click("Sign in with a code");
+        if(k==Shelf::AniList)enter("https://relay.example/");
+        else if(Hub::shelfClient(k).empty())enter("app");
+        assert(callback && verb=="POST");
+    };
+    const char* device=R"({"device_code":"private","user_code":"TV-123","verification_uri":"https://simkl.com/pin/","expires_in":300,"interval":2})";
+    start(Shelf::Simkl);
+    assert(url=="https://api.simkl.com/oauth2/device" && post.find("scope=media%3Aread%20media%3Awrite")!=string::npos);
+    reply(device);assert(h.companionBlocked() && h.shelfPair.active());
+    plztv::LinkView login;
+    tick();assert(h.linkView(login) && login.qr && login.code=="TV-123" && post.find("device_code=private")!=string::npos);
+    reply(R"({"error":"authorization_pending"})",400);h.shelfTick();assert(!callback);
+    tick();reply(R"({"error":"slow_down"})",400);assert(h.shelfPair.interval==7);
+    tick();h.input(evo::PadButtons::Circle);
+    reply(R"({"access_token":"ignored","scope":"media:write"})");
+    assert(!h.shelfPair.active() && h.shelves[0].token.empty() && !h.busy);
+    start(Shelf::Simkl);reply(device);h.shelfPair.expires={};h.shelfTick();
+    assert(!h.shelfPair.active() && h.page.hint.find("expired")!=string::npos && !callback);
+    start(Shelf::Simkl);reply(device);tick();reply(R"({"error":"access_denied"})",400);
+    assert(!h.shelfPair.active() && h.shelves[0].token.empty());
+    start(Shelf::Simkl);reply(device);tick();reply(R"({"access_token":"readonly","scope":"media:read"})");
+    assert(!h.shelfPair.active() && h.shelves[0].token.empty());
+    start(Shelf::Simkl);reply(device);tick();
+    reply(R"({"access_token":"first","scope":"media:read media:write","refresh_token":"rotate+1","expires_in":3600})");
+    assert(header=="Authorization: Bearer first" && h.shelves[0].expiry>std::time(nullptr));reply(R"({"movies":[]})");
+    h.back();click("Remember sign-in");h.restoreShelves();click("Watchlist");reply("{}",401);
+    assert(url=="https://api.simkl.com/oauth2/token" && post.find("refresh_token=rotate%2B1")!=string::npos);
+    reply(R"({"access_token":"second","refresh_token":"rotate2","expires_in":3600})");
+    assert(header=="Authorization: Bearer second");reply(R"({"movies":[]})");
+    h.back();h.restoreShelves();assert(h.shelves[0].refresh=="rotate2");
+    h.shelves[0].expiry=1;click("Watchlist");assert(post.find("refresh_token=rotate2")!=string::npos);
+    h.back();reply(R"({"access_token":"third","refresh_token":"rotate3"})");h.restoreShelves();
+    assert(!callback && h.shelves[0].token=="third" && h.shelves[0].refresh=="rotate3");
+    click("Simkl");click("Disconnect");
+    start(Shelf::Mdb);reply(R"({"user_code":"ABC","device_code":"d","expires_in":600,"verification_uri":"https://mdblist.com.bad.example/"})");
+    assert(!h.shelfPair.active());
+    start(Shelf::Mdb);reply(R"({"user_code":"ABC","device_code":"d","expires_in":600})");
+    tick();assert(url=="https://api.mdblist.com/oauth/token/");reply(R"({"access_token":"mdb","refresh_token":"refresh"})");
+    assert(header=="Authorization: Bearer mdb");reply(R"({"movies":[]})");
+    start(Shelf::AniList);assert(url=="https://relay.example/auth/start");
+    reply(R"({"session":"s+1","url":"https://anilist.co/api/v2/oauth/authorize?state=x"})");
+    tick();assert(url=="https://relay.example/auth/result?session=s%2B1");reply("",204);
+    tick();reply(R"({"accessToken":"ani","expiresIn":6000})");assert(header=="Authorization: Bearer ani");
+    reply(R"({"data":{"Viewer":{"id":4}}})");reply(R"({"data":{"MediaListCollection":{"lists":[]}}})");
+    start(Shelf::Mal);assert(url=="https://pleazyng-api.snape.tech/auth/pkce/start");
+    string app=Hub::shelfClient(Shelf::Mal);if(app.empty())app="app";
+    auto authorize="https://myanimelist.net/v1/oauth2/authorize?response_type=code&client_id="+app+
+        "&redirect_uri=https%3A%2F%2Fpleazyng-api.snape.tech%2Fauth%2Fmal%2Fcallback&state=state";
+    string verifyUrl;
+    assert(Hub::malAuthorize(authorize+"&code_challenge=other",app,verifyUrl).empty());
+    assert(Hub::malAuthorize(authorize+"&client_id=other",app,verifyUrl).empty());
+    reply(Hub::object({{"url",authorize},{"session","mal-session"}}));
+    auto verifier=h.shelfPair.verifier;assert(verifier.size()==64);tick();
+    assert(header=="Authorization: Bearer mal-session" && url=="https://pleazyng-api.snape.tech/auth/result");
+    reply(R"({"authorizationCode":"short+code"})");
+    assert(url=="https://myanimelist.net/v1/oauth2/token" && post.find("code=short%2Bcode")!=string::npos &&
+        post.find("code_verifier="+verifier)!=string::npos);
+    reply(R"({"access_token":"mal","refresh_token":"new"})");assert(header=="Authorization: Bearer mal");
+    reply(R"({"data":[]})");
+    h.restoreShelves();assert(!callback && !h.shelfPair.active());
+    auto openWatch=[&](Shelf k){
+        h.shelves[size_t(k)]={"token",k==Shelf::Simkl?"app":"",false,1};
+        h.shelfMenu(k);click(k==Shelf::Hardcover?"My books":"Watchlist");
+    };
+    auto remove=[&](){click("Remove from watchlist");assert(!callback);click("Confirm");};
+    openWatch(Shelf::Simkl);
+    const char* film=R"({"movies":[{"movie":{"title":"Film","ids":{"simkl":"100"}}}]})";
+    reply(film);click("Film");remove();
+    assert(verb=="GET" && url.find("plantowatch")!=string::npos);reply(R"({"movies":[]})");
+    assert(!callback && h.page.hint.find("changed")!=string::npos);
+    remove();reply(film);assert(verb=="POST" && url.find("/sync/history/remove?")!=string::npos &&
+        post==R"({"movies":[{"ids":{"simkl":100}}]})" && codec=="simkl-api-key: app");
+    reply("{}");reply(R"({"movies":[]})");assert(h.page.hint=="No saved titles");
+    h.back();click("Search Simkl");click("TV shows");enter("A Show");
+    assert(url.find("/search/tv?q=A%20Show")!=string::npos);
+    reply(R"([{"title":"Show","ids":{"simkl":11}}])");click("Show");click("Add to watchlist");
+    assert(url.find("sync/add-to-list")!=string::npos && post==R"({"shows":[{"to":"plantowatch","ids":{"simkl":11}}]})");reply("{}");
+
+    openWatch(Shelf::Mal);reply(R"({"data":[{"node":{"title":"Anime","id":5}}]})");
+    click("Anime");remove();assert(url.find("anime/5?fields=my_list_status")!=string::npos);
+    reply(R"({"id":5,"my_list_status":{"status":"plan_to_watch","num_episodes_watched":1}})");
+    assert(!callback && h.page.hint.find("kept")!=string::npos);
+    click("Mark as watching");reply(R"({"id":5,"my_list_status":{"status":"plan_to_watch"}})");
+    assert(verb=="PUT" && post=="status=watching" && range==Hub::shelfForm);reply(R"({"status":"watching"})");
+    reply(R"({"data":[]})");h.back();click("Search MyAnimeList");enter("Anime");
+    reply(R"({"data":[{"node":{"title":"Anime","id":5}}]})");click("Anime");click("Add to watchlist");
+    reply(R"({"id":5,"my_list_status":{"status":"completed"}})");assert(!callback);
+
+    openWatch(Shelf::AniList);
+    reply(R"({"data":{"MediaListCollection":{"lists":[{"entries":[{"id":25,"media":{"id":7,"title":{"english":"Animation"}}}]}]}}})");
+    click("Animation");remove();assert(post.find("Media(id:7")!=string::npos);
+    reply(R"({"data":{"Media":{"mediaListEntry":{"id":25,"status":"PLANNING","notes":"keep me"}}}})");
+    assert(!callback && h.page.hint.find("kept")!=string::npos);
+    remove();reply(R"({"data":{"Media":{"mediaListEntry":{"id":26,"status":"PLANNING"}}}})");assert(!callback);
+    remove();reply(R"({"data":{"Media":{"mediaListEntry":{"id":25,"status":"PLANNING"}}}})");
+    assert(post.find("DeleteMediaListEntry(id:25)")!=string::npos);reply(R"({"data":{"DeleteMediaListEntry":{"deleted":true}}})");
+    reply(R"({"data":{"MediaListCollection":{"lists":[]}}})");h.back();click("Search AniList");enter("Anime");
+    assert(post.find("variables")!=string::npos);reply(R"({"data":{"Page":{"media":[{"id":71,"title":{"native":"Anime"}}]}}})");
+    click("Anime");click("Add to watchlist");reply(R"({"data":{"Media":{"mediaListEntry":null}}})");
+    assert(post.find("mediaId:71,status:PLANNING")!=string::npos);reply(R"({"data":{"SaveMediaListEntry":{"id":1,"mediaId":71}}})");
+    assert(h.page.hint=="Added to watchlist");
+
+    openWatch(Shelf::Mdb);reply(R"({"movies":[{"title":"Movie","ids":{"imdbid":"tt1234567"}}]})");
+    click("Movie");remove();
+    assert(url=="https://api.mdblist.com/watchlist/items/remove" && post==R"({"movies":[{"imdb":"tt1234567"}]})");
+    reply("{}");reply(R"({"movies":[]})");h.back();click("Search MDBList");enter("Series");
+    reply(R"({"search":[{"title":"Series","type":"series","id":123}]})");click("Series");click("Add to watchlist");
+    assert(post==R"({"shows":[{"tmdb":123}]})");reply("{}",401);assert(!callback);
+
+    openWatch(Shelf::Hardcover);const char* books=R"({"data":{"user_books":[{"id":123,"book":{"title":"Book"}}]}})";
+    reply(books);click("Book");click("Change reading status");reply(R"({"data":{"user_book_statuses":[{"id":9,"status":"Reading"}]}})");
+    click("Reading");assert(post.find("update_user_book(id:123,object:{status_id:9}")!=string::npos);
+    reply(R"({"data":{"update_user_book":{"user_book":{"id":123,"status_id":9}}}})");reply(books);
+    click("Book");click("Remove from my books");click("Cancel");assert(!callback);
+    click("Remove from my books");click("Confirm");assert(post.find("delete_user_book(id:123)")!=string::npos);
+    reply(R"({"data":{"delete_user_book":{"id":111}}})");assert(!callback && h.page.hint.find("confirm")!=string::npos);
+    auto delayed=h.page.rows.back().choose;h.restoreShelves();delayed();click("Confirm");assert(!callback);
 }
 
 static void subscriptionChecks(){

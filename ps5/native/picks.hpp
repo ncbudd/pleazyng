@@ -176,11 +176,18 @@
         });
         string title=item->series.empty()?item->title:item->series;
         if(!title.empty() && title.find("://")==string::npos && title.size()<=200)
-            add("Service watchlists","Choose a service and confirm a matching movie or show","",[this,title]{
+            add("Service watchlists","Choose a service and confirm a matching movie or show","",[this,title,film=item->movie]{
                 show("Service watchlists","Choose where to search for "+title);
                 add("Search Plex Discover",title,"",[this,title]{loadTracking(false,title,0,true);});
                 if(!traktAccess.empty())add("Search Trakt",title,"",[this,title]{loadTracking(true,title,0,true);});
                 else add("Connect Trakt","Sign in with a device code","",[this]{traktConnect();});
+                for(auto k:{Shelf::Simkl,Shelf::AniList,Shelf::Mal,Shelf::Mdb}){
+                    if(shelves[size_t(k)].token.empty())continue;
+                    add("Search "+string(shelfName(k)),title,"",[this,k,title,film]{
+                        searchShelf(k,film?"movie":"tv",title);
+                    });
+                    if(k==Shelf::Simkl)add("Search Simkl anime",title,"",[this,title]{searchShelf(Shelf::Simkl,"anime",title);});
+                }
             });
     }
     void showWatchlist(bool remember=true){

@@ -440,11 +440,14 @@ def integrate(app):
     if n!=8:raise ValueError("Check native Emby/Jellyfin image routes")
     images.write_text(source)
     shutil.copytree(Path(__file__).parent / "native", app / "include/pleazyng")
-    client=os.environ.get("PLEAZYNG_TRAKT_CLIENT_ID","").strip()
-    if client and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}",client):
-        raise ValueError("Check PLEAZYNG_TRAKT_CLIENT_ID")
-    (app / "include/pleazyng/trakt_client.h").write_text(
-        f'#pragma once\ninline constexpr char plz_trakt_client[]="{client}";\n')
+    clients=["#pragma once"]
+    for service in ("trakt","simkl","mal","mdblist"):
+        key=f"PLEAZYNG_{service.upper()}_CLIENT_ID"
+        client=os.environ.get(key,"").strip()
+        if client and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}",client):
+            raise ValueError("Check "+key)
+        clients.append(f'inline constexpr char plz_{service}_client[]="{client}";')
+    (app / "include/pleazyng/trakt_client.h").write_text("\n".join(clients)+"\n")
     for shared in ("game_shelf.h", "record_ts.h", "record_hls.h", "record_window.h"):
         shutil.copyfile(Path(__file__).resolve().parents[1] / "console/common" / shared, app / "include/pleazyng" / shared)
     if __package__:

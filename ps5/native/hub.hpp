@@ -24,7 +24,7 @@
 #if __has_include("trakt_client.h")
 #include "trakt_client.h"
 #else
-inline constexpr char plz_trakt_client[]="";
+inline constexpr char plz_trakt_client[]="",plz_mal_client[]="",plz_simkl_client[]="",plz_mdblist_client[]="";
 #endif
 #include <fcntl.h>
 #include <cerrno>
@@ -34,6 +34,7 @@ inline constexpr char plz_trakt_client[]="";
 #include <deque>
 #include <random>
 #include <openssl/sha.h>
+#include <openssl/rand.h>
 #include "parental_controls.hpp"
 #include "profiles.hpp"
 #include "profile_credentials.h"
@@ -98,7 +99,7 @@ using Action=std::function<void()>;
 using Json=std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 inline PrivateGateway& privateGateway(){static PrivateGateway gateway;return gateway;}
 inline cJSON* prop(cJSON* item,const char* name){
-    return item ? cJSON_GetObjectItemCaseSensitive(item,name) : nullptr;
+    return cJSON_IsObject(item) ? cJSON_GetObjectItemCaseSensitive(item,name) : nullptr;
 }
 inline string str(cJSON* item,const char* name) {
     auto s=prop(item,name);return s && cJSON_IsString(s) && s->valuestring ? s->valuestring : "";
@@ -1642,6 +1643,7 @@ struct Hub {
     void back(){
         if(!entryPin.id.empty()){clearProfileEntry();return;}
         if(page.route==Route::StartupPicker)return;
+        shelfPair={};
         runningSelection.reset();
         hdmiControl.cancel(hdmiClock());
         cancelPairing();
@@ -1677,6 +1679,7 @@ struct Hub {
     }
     void leave(){
         clearProfileEntry();page.plexRetry={};crossPending=false;cancelPairing();parentalLockNow();catalogGrant.clear();
+        shelfPair={};
         if(!privatePairCode.empty())cancelPrivatePairing();
         closeTools();
         if(mosaic.reading)mosaic.close();
@@ -1696,7 +1699,7 @@ struct Hub {
     }
     void update(){
         settleLibraryTab();
-        traktTick();
+        traktTick();shelfTick();
         if(visible && !busy && !overlay && page.transferList && page.queueStamp!=downloads.serial){
             int index=page.pos;
             string label=size_t(index)<page.rows.size()?page.rows[index].label:"";
@@ -1772,12 +1775,13 @@ struct Hub {
         }
     }
     using Result=std::function<void(const string&)>;
-    struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit;bool ranged;std::function<void(int)> failure;Result stale; };
+    using ErrorBody=std::function<void(int,const string&)>;
+    struct Request { Hub* owner; unsigned generation; Result done; bool account;size_t limit;bool ranged;std::function<void(int)> failure;Result stale;ErrorBody errorBody; };
     void fetch(string url,string body,string credential,Result done,bool privateCall=true,size_t limit=4u<<20,string extraHeader="",bool patch=false,bool video=false){
         request(patch?"PATCH":body.empty()?"GET":"POST",url,body,credential,std::move(done),privateCall,limit,extraHeader,video);
     }
     void request(const char* method,const string& url,const string& body,const string& credential,Result done,
-                 bool privateCall=true,size_t limit=4u<<20,const string& extraHeader="",bool video=false,const vector<string>& otherHeaders={},std::function<void(int)> failure=nullptr,Result stale=nullptr){
+                 bool privateCall=true,size_t limit=4u<<20,const string& extraHeader="",bool video=false,const vector<string>& otherHeaders={},std::function<void(int)> failure=nullptr,Result stale=nullptr,ErrorBody errorBody=nullptr){
         if(busy || !web(url) || (privateCall && url.compare(0,8,"https://")) ||
            credential.find_first_of("\r\n")!=string::npos){page.hint="Check the server address and credentials";return;}
         const char* headers[10]={"X-Pleazyng-Private: 1",credential.c_str(),nullptr};
@@ -1788,7 +1792,7 @@ struct Hub {
             if(count>=9 || h.empty() || h.find_first_of("\r\n")!=string::npos){page.hint="Invalid request header";return;}
             headers[count++]=h.c_str();
         }
-        auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit,extraHeader.rfind("Range: bytes=",0)==0,std::move(failure),std::move(stale)};
+        auto req=new Request{this,generation,std::move(done),credential.find("Authorization: Bearer ")==0 && url.find("https://billing.pleazyng.app/account/v1/")==0,limit,extraHeader.rfind("Range: bytes=",0)==0,std::move(failure),std::move(stale),std::move(errorBody)};
         busy=true;
         int status=evo_net_request_async(method,url.c_str(),body.empty()?nullptr:body.c_str(),
             headers,count,
@@ -1812,6 +1816,10 @@ struct Hub {
                     h->page.hint="The server ignored the requested byte range";return;
                 }
                 if(!ok || code<200 || code>=300 || size>r->limit || (!bytes && size)){
+                    if(r->errorBody){
+                        r->errorBody(code,bytes && size<=r->limit?string(bytes,size):string{});
+                        return;
+                    }
                     if(r->failure){r->failure(code);return;}
                     h->page.hint=code>0?"Request failed (HTTP "+std::to_string(code)+")":"Could not connect. Check the address and certificate.";
                     return;
@@ -2228,6 +2236,10 @@ struct Hub {
         return input(pressed);
     }
     bool input(uint32_t keys){
+        if(shelfPair.active()){
+            if(keys&PadButtons::Circle)back();
+            return true;
+        }
         if(companionShowing()){
             if(keys&(PadButtons::Circle|PadButtons::Cross))hideCompanion();
             return true;
