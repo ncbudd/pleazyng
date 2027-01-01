@@ -155,9 +155,14 @@ jobs:
           & $sevenZip.Source i
           if ($LASTEXITCODE -ne 0) { throw 'The public Windows runner 7-Zip is not usable' }
 
+      - name: Set up Python for pinned Flutter SDK loader
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.14.8"
+
       - name: Load pinned Flutter SDK
         shell: pwsh
-        run: python3 scripts/flutter/load_sdk_pin.py --github-env
+        run: python scripts/flutter/load_sdk_pin.py --github-env
 
       - name: Set up pinned Flutter for Windows x64
         id: setup_flutter_windows
