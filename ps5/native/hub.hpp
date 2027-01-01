@@ -483,8 +483,15 @@ struct Hub {
         string screen=range==1?"SDR":range==2?"HDR":"Unknown";
         if(w>0 && h>0)screen+="  /  "+std::to_string(w)+" x "+std::to_string(h);
         add("Display status",screen,"VideoOut",refresh);
-        add("Dolby Vision Profile 7",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
-            std::to_string(pleazyng_fel_count(0))+" base layer.","FEL",refresh);
+        auto external=plzdv::bridgeReport();
+        if(external.profile==7 && external.shown){
+            add("Dolby Vision Profile 7",std::to_string(external.felShown)+" of "+
+                std::to_string(external.shown)+" unique pictures used FEL reconstruction.",
+                external.rehearsal?"Rehearsal":external.active()?"Playing":"Last run",refresh);
+        }else{
+            add("Dolby Vision Profile 7",std::to_string(pleazyng_fel_count(1))+" reconstructed  /  "+
+                std::to_string(pleazyng_fel_count(0))+" base layer.","App session",refresh);
+        }
         auto dv=pleazyng_dv_status();
         string result="Use the next eligible Profile 5, 7 or 8 frame. No pixels are saved.";
         if(dv.state==PLZ_DV_ARMED)result="Waiting for a reconstructed Dolby Vision picture";
@@ -512,7 +519,6 @@ struct Hub {
         const auto& link=sampleLink.link;
         const auto& active=link.active;
         const int read=sampleLink.read;
-        auto external=plzdv::bridgeReport();
         auto output=plzdv::sony::inspect(sampleLink,external);
         add("Dolby Vision HDMI",output.detail(),
             output.ready()?"Ready":output.state==plzdv::sony::State::Submitted?"Submitted":
@@ -746,6 +752,7 @@ struct Hub {
             number(root.get(),"dvBridgeSurfaces",external.surfaces);
             number(root.get(),"dvBridgeQueued",external.queued);
             number(root.get(),"dvBridgeShown",external.shown);
+            number(root.get(),"dvBridgeFelShown",external.felShown);
             number(root.get(),"dvBridgeHeld",external.held);
             number(root.get(),"dvBridgeSkipped",external.skipped);
             number(root.get(),"dvBridgeMetadataChanges",external.metadataChanges);

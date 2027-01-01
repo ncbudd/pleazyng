@@ -469,6 +469,10 @@ def _presentation(probe, realtime, framed, simulated):
     require(number(probe, "dvBridgeVic") in (93, 95, 96, 97), "invalid 4K timing")
     profile = number(probe, "dvBridgeProfile")
     require(profile in (5, 7, 8), "unknown Dolby Vision profile")
+    # App-wide decode totals include other titles, queued and skipped pictures.
+    fel = None
+    if "dvBridgeFelShown" in probe:
+        fel = number(probe, "dvBridgeFelShown", 0, shown if profile == 7 else 0)
     number(probe, "dvBridgeQueued", shown)
     marker = probe.get("dvBridgeMarker")
     require(isinstance(marker, str) and re.fullmatch(r"[1-9][0-9]{0,19}", marker) and
@@ -511,11 +515,16 @@ def _presentation(probe, realtime, framed, simulated):
         timings["realtimeFixture"] = realtime
     return {**timings, "simulatedController": simulated, "consoleVsifSubmitted": not simulated,
             "hardwareVerified": False, "mailboxExercised": framed,
-            "fullRun": shown >= 2880, "profile": profile, "pictures": shown,
+            "fullRun": shown >= 2880, "profile": profile, "pictures": shown, "felPictures": fel,
             "directPacked": direct, "registrationResult": code if requested else None,
             "held": number(probe, "dvBridgeHeld"), "skipped": skipped,
             "intervalsOverSource": over, "longestGapUs": peak, "elapsedMinusSourceUs": span-source,
             "picturesPerSecond": round((shown-1)*1000000/span, 3)}
+
+
+def require_fel(report):
+    require(report["profile"] == 7 and report["felPictures"] == report["pictures"],
+            "expected FEL reconstruction for every retired Profile 7 picture")
 
 
 def readiness(probe):
@@ -794,6 +803,8 @@ if __name__ == "__main__":
     parser.add_argument("--windows", type=Path, help="three synchronized off/on/off capture samples")
     parser.add_argument("--require-realtime", choices=REHEARSAL_CLIPS,
                         help="require uninterrupted playback at the specified receiver kit cadence")
+    parser.add_argument("--require-fel", action="store_true",
+                        help="require every unique retired picture to use Profile 7 FEL reconstruction")
     parser.add_argument("--require-automatic", action="store_true",
                         help="reject manually armed onboard sessions")
     parser.add_argument("--trace", type=Path, help="complete per-refresh analyzer JSONL")
@@ -808,6 +819,8 @@ if __name__ == "__main__":
         parser.error("use --trace, --carrier-prefixes and --refresh together with onboard --require-realtime")
     if args.require_realtime and args.operation not in ("rehearsal", "session", "onboard"):
         parser.error("--require-realtime needs rehearsal, session or onboard")
+    if args.require_fel and args.operation not in ("rehearsal", "session", "onboard"):
+        parser.error("--require-fel needs rehearsal, session or onboard")
     if args.require_automatic and args.operation != "onboard":
         parser.error("--require-automatic needs onboard")
     if bool(args.windows) != (args.operation in ("sony-control", "onboard")):
@@ -847,6 +860,8 @@ if __name__ == "__main__":
                 report = scanout(raw, args.rgb)
             else:
                 report = {"reference": reference, "sequence": sequence, "compare": compare}[args.operation](raw)
+        if args.require_fel:
+            require_fel(report)
     except (ValueError, TypeError, KeyError, OSError, OverflowError, RecursionError) as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))

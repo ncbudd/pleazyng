@@ -23,6 +23,7 @@ struct BridgeSession {
     struct Slot {
         Transport::Picture picture;
         uint64_t token=0;
+        bool reconstructed=false;
     };
     std::optional<FlavaRehearsal> model;
     std::optional<RehearsalController> simulator;
@@ -244,6 +245,9 @@ static uint64_t prepareBridge(const std::shared_ptr<BridgeSession>& run,const vo
         ++bridgeStats.skipped;
     }else{
         slot.token=s.newest;
+        // The decoder uses zero only for a composed FEL picture. Explicit
+        // profile 7 carries a single-layer picture through the same queue.
+        slot.reconstructed=profile==0;
         slot.picture.metadata.scene_refresh|=s.cut;
         s.cut=false;
         s.slots[s.count++]=std::move(slot);
@@ -448,6 +452,7 @@ extern "C" void pleazyng_dv_bridge_retire(uint64_t marker,const plz_output_sampl
         s.firstFlip=now;
     }
     bridgeStats.pts=s.current.picture.pts;
+    if(s.current.reconstructed)++bridgeStats.felShown;
     ++bridgeStats.shown;
     bridgeStats.state=BridgeState::Playing;
     if(s.model && bridgeStats.shown==2880)endBridgeLocked(BridgeState::Complete);

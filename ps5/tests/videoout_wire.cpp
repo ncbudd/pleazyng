@@ -565,6 +565,7 @@ static void sequence_test(const StandardDvMetadata& m,const uint16_t *yuv){
     wire_analyzer(omitted,27,edid.data(),0,capture.data());
     assert(check==rgbCrc(capture.data(),capture.size()));
     assert(bridgeReport().held==2 && bridgeReport().skipped==3 && bridgeReport().shown==25);
+    assert(bridgeReport().felShown==25);
     wire_analyzer(queue(28),28,edid.data(),0,nullptr);
     wire_compatibility(0,0,edid.data(),0);
     assert(bridgeReport().state==BridgeState::Stopped);

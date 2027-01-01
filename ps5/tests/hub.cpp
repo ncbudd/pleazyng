@@ -2603,7 +2603,11 @@ int main(int argc,char** argv){
         assert(bridgeFixture.active() && bridgeFixture.directRequested);
         view.page.pos=analyzer-2;view.input(evo::PadButtons::Cross);
         assert(!bridgeFixture.active());
-        bridgeFixture.shown=24;bridgeFixture.marker=9007199254740995ULL;
+        bridgeFixture.profile=7;bridgeFixture.shown=24;bridgeFixture.felShown=17;
+        bridgeFixture.marker=9007199254740995ULL;
+        view.page.pos=2;view.input(evo::PadButtons::Cross);
+        assert(view.page.rows[2].detail=="17 of 24 unique pictures used FEL reconstruction.");
+        assert(view.page.rows[2].badge=="Last run");
         bridgeFixture.recordTime(95000,40000);
         bridgeFixture.recordTime(99000,80000);
         bridgeFixture.recordTime(124000,130000);
@@ -2652,6 +2656,7 @@ int main(int argc,char** argv){
         assert(raw.find("SECRET_TOKEN")==std::string::npos && raw.find("private")==std::string::npos);
         plz::Json saved(cJSON_Parse(raw.c_str()),cJSON_Delete);
         assert(plz::prop(saved.get(),"dvBridgeShown")->valueint==24);
+        assert(plz::prop(saved.get(),"dvBridgeFelShown")->valueint==17);
         assert(plz::prop(saved.get(),"dvBridgeMissedNextPts")->valueint==1);
         assert(plz::prop(saved.get(),"dvBridgeMaxLateUs")->valueint==55000);
         assert(plz::prop(saved.get(),"dvBridgeMaxEarlyUs")->valueint==6000);

@@ -2,6 +2,8 @@
 import hashlib
 import io
 import json
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -105,6 +107,49 @@ class VendorPath(unittest.TestCase):
                      ("dvOfferGeneration", "dvOfferEdidBytes", "dvFirstAcceptedMarker", "dvFirstAcceptedReplies")):
             with self.assertRaises(ValueError):
                 vp.session({k: v for k, v in run.items() if k not in keys})
+
+    def test_fel_evidence_tracks_unique_pictures_in_this_run(self):
+        run, windows = self.onboard_measurements()
+        run.update(dvBridgeProfile=7, felReconstructed=9999, felBase=1)
+        legacy = vp.onboard(run, windows)
+        self.assertIsNone(legacy["felPictures"])
+        with self.assertRaises(ValueError):
+            vp.require_fel(legacy)
+        for count in (0, 1, 239, 240):
+            report = vp.onboard(dict(run, dvBridgeFelShown=count), windows)
+            self.assertEqual(report["felPictures"], count)
+            if count == 240:
+                vp.require_fel(report)
+            else:
+                with self.assertRaises(ValueError):
+                    vp.require_fel(report)
+        for count in (-1, 241, True, 0.0, None):
+            with self.assertRaises(ValueError):
+                vp.onboard(dict(run, dvBridgeFelShown=count), windows)
+        for profile in (5, 8):
+            with self.assertRaises(ValueError):
+                vp.onboard(dict(run, dvBridgeProfile=profile, dvBridgeFelShown=1), windows)
+
+    def test_require_fel_cli_rejects_mel_even_with_prior_reconstruction(self):
+        run, _ = self.onboard_measurements()
+        run.update(dvBridgeProfile=7, dvBridgeRehearsal=True, dvBridgeOnboard=False,
+                   dvBridgeAutomatic=False, dvBridgeConsoleVsif=False, dvBridgeModelEnabled=True,
+                   dvBridgeModelRevealed=True, dvBridgeModelRestored=True, dvIccLastId=2,
+                   dvIccNotifications=0, dvIccPolled=1, felReconstructed=240)
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "playback.json"
+            command = [sys.executable, "-B", vp.__file__, "rehearsal", str(source), "--require-fel"]
+            for count in (240, 0):
+                source.write_text(json.dumps(dict(run, dvBridgeFelShown=count)))
+                check = subprocess.run(command, capture_output=True, text=True)
+                if count:
+                    self.assertEqual(check.returncode, 0, check.stderr)
+                    result = json.loads(check.stdout)
+                    self.assertEqual(result["felPictures"], 240)
+                    self.assertFalse(result["hardwareVerified"])
+                else:
+                    self.assertEqual(check.returncode, 2)
+                    self.assertIn("expected FEL reconstruction", check.stderr)
 
     def test_continuous_capture_matches_retired_metadata_through_rollover(self):
         from test_hdmi_capture import AVI, VENDOR, capture, samples

@@ -112,6 +112,7 @@ struct BridgeReport {
     unsigned surfaces=0;
     unsigned vic=0,profile=0,queued=0,shown=0,held=0,skipped=0,metadataChanges=0;
     uint32_t metadataCrc=0;
+    unsigned felShown=0;
     uint64_t marker=0;
     int64_t pts=INT64_MIN;
     icc::Report controller{};

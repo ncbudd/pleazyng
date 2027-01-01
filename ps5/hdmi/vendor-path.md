@@ -660,6 +660,14 @@ pausing, or changing refresh rate. For the long Profile 7 clip, run
 python3 -B ps5/hdmi/vendor_path.py rehearsal pleazyng-playback.json --require-realtime p7-120s
 ```
 
+Add `--require-fel` to `rehearsal`, `session` or `onboard` for FEL fixtures.
+It checks that every unique picture retired from the current session used FEL
+reconstruction. Held refreshes and skipped pictures do not increment
+`dvBridgeFelShown`. The checker reports this count as `felPictures` or null
+for older exports. A Profile 7 label alone cannot distinguish MEL from FEL.
+The app-wide `felReconstructed` and `felBase` counters include other playback.
+A rehearsal measures processing only and cannot verify HDMI reception.
+
 Use `p7-10s` for the ten-second FEL and MEL clips and `p8-10s` for the
 Profile 8 clips. The check requires the matching profile, picture count,
 source cadence, complete mailbox measurements and zero skipped pictures.

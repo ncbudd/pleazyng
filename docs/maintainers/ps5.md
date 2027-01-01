@@ -63,6 +63,8 @@ cancellation, fallback and per-title track/sync persistence on console.
 
 The native client uses the EVO media engine, its FFmpeg fallback and native controller interface. The console and connected display determine the actual decoder, audio route and HDR output. A tone-mapped Dolby Vision stream does not prove native Dolby Vision output or Profile 7 FEL playback.
 
+In **Playback diagnostics → Dolby Vision Profile 7**, look for the number of unique pictures that used FEL reconstruction. **Playing**, **Last run** and **Rehearsal** refer to one presentation session. **App session** shows decoder totals across titles. A repeated refresh does not add a picture to the per-run count. Save measurements before starting another test. See the [FEL and timing checks](../../ps5/hdmi/vendor-path.md#check-timing-on-the-console) for verification.
+
 ### Sign in on a TV
 
 Open **Connectors → Plex**. Scan the QR code with your phone or enter the four characters at [plex.tv/link](https://plex.tv/link). Both methods use the same short-lived PIN. The console checks approval every few seconds. Use Left and Right to choose **Get a new code** or **Other ways to connect**, then press Cross. Triangle replaces a code and Circle cancels. Expiry removes the PIN and QR code and focuses the retry action. A rejected request opens a retry screen. After approval, a provider with catalog support opens its library automatically. If the connector has no catalog, select it from Connectors.

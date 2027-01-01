@@ -137,7 +137,9 @@ extern "C" int begin_test(unsigned expected){
     return 0;
 }
 
-static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile){
+static int displayPicture(uint64_t token,int64_t pts,int index,unsigned sourceProfile){
+    const bool fel=sourceProfile==0;
+    const unsigned profile=fel?7u:sourceProfile;
     using namespace plzdv;
     if(continuous){
         if(!token || index!=int(pictures%24))return 0;
@@ -161,6 +163,7 @@ static int displayPicture(uint64_t token,int64_t pts,int index,unsigned profile)
         if(rehearsal && pictures==2880){
             if(report.state!=BridgeState::Complete || !report.modelRestored)return 0;
         }else if(!report.active())return 0;
+        if(report.felShown!=(fel?pictures:0u))return 0;
         if(report.shown!=pictures || report.pts!=pts || report.profile!=profile ||
            report.skipped || report.held || pleazyng_dv_observed())return 0;
         if(checks){
@@ -268,7 +271,7 @@ class PacedDisplay {
             guard.unlock();
             const auto due=origin+Us(frame.pts);
             const auto deadline=origin+Us(av_rescale_q(shown+1,
-                 frame.profile==7?AVRational{1001,24000}:AVRational{1,24},AVRational{1,1000000}));
+                 (frame.profile==0 || frame.profile==7)?AVRational{1001,24000}:AVRational{1,24},AVRational{1,1000000}));
             if(frame.ready>due){
                 ++starved;
                 maxWait=std::max<int64_t>(maxWait,std::chrono::duration_cast<Us>(frame.ready-due).count());
@@ -344,5 +347,5 @@ extern "C" int retire_profile(uint64_t token,int64_t pts,int index,unsigned prof
 }
 
 extern "C" int retire_picture(uint64_t token,int64_t pts,int index){
-    return retire_profile(token,pts,index,7);
+    return retire_profile(token,pts,index,0);
 }
