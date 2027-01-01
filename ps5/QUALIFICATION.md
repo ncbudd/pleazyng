@@ -1037,8 +1037,9 @@ app does not call payload-CRT kernel credential helpers or alter process
 credentials. Its `/dev/gc` open is the runtime capability check; inaccessible
 GPU access returns to CPU ANVIL. The unqualified payload-only VideoOut patch
 path is not linked into the app. This integration has passed host regressions,
-but the updated cross-build, PS5 shader output and hardware timing remain
-unqualified.
+and the PS5 and PS5 Pro Linux cross-build and staged package verification
+passed in [private build run 53051477910](https://github.com/snapetech-org/pleazyng/actions/runs/53051477910).
+Physical PS5 shader output and hardware timing remain unqualified.
 
 The compiler and reflection API come from
 [OpenAGC PSBC](https://github.com/OpenAGC/openagc-psbc/tree/7a6974f8d143e6cec561cbc418527604336082d2).
