@@ -106,6 +106,22 @@ class AndroidMinifiedInteractiveWorkflowTests(unittest.TestCase):
         self.assertEqual(go_setup["with"]["cache"], "false")
         self.assertLess(steps.index(go_setup), steps.index(build))
 
+    def test_source_interaction_apk_installs_the_pinned_native_cmake(self):
+        steps = self.foldable["jobs"]["fold"]["steps"]
+        cmake_setup = next(
+            step
+            for step in steps
+            if step.get("name") == "Install pinned Android SDK CMake for native assets"
+        )
+        build = next(
+            step
+            for step in steps
+            if step.get("name") == "Build same-source interaction-test APK"
+        )
+        self.assertEqual(cmake_setup["if"], "${{ inputs.build_source || inputs.source_only }}")
+        self.assertEqual(cmake_setup["run"], "sdkmanager --install 'cmake;4.1.2'")
+        self.assertLess(steps.index(cmake_setup), steps.index(build))
+
     def test_minified_instrumentation_runs_on_the_owned_emulator(self):
         steps = self.universal["jobs"]["tablet"]["steps"]
         instrumentation = next(

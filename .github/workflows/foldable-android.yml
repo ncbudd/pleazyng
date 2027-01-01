@@ -231,6 +231,10 @@ jobs:
         with:
           cmdline-tools-version: '15859902'
           log-accepted-android-sdk-licenses: false
+      - name: Install pinned Android SDK CMake for native assets
+        if: ${{ inputs.build_source || inputs.source_only }}
+        shell: bash
+        run: sdkmanager --install 'cmake;4.1.2'
       - name: Load the pinned Flutter version
         if: ${{ inputs.build_source || inputs.source_only }}
         shell: bash
